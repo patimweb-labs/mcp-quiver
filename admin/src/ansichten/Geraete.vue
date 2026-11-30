@@ -481,6 +481,15 @@ onMounted(laden);
 </template>
 
 <style scoped>
+/* Stand, Client-Version und „veraltet“ nebeneinander, mit Abstand; bricht
+   in schmalen Spalten zeilenweise um, statt die Teile aneinanderzukleben. */
+.stand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wp-space-1) var(--wp-space-2);
+}
+
 .seite {
   display: flex;
   flex-direction: column;

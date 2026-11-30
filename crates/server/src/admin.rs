@@ -529,28 +529,56 @@ fn besitzer_von(conn: &rusqlite::Connection, oid: Option<&str>) -> anyhow::Resul
 pub(crate) async fn geraete_liste(
     State(zustand): State<Arc<Zustand>>,
 ) -> Ergebnis<Json<Vec<GeraetStand>>> {
-    let mut staende = db(&zustand, |conn| {
+    let mit_soll = db(&zustand, |conn| {
         let bestand = speicher::bestand(conn)?;
         let mut aus = Vec::new();
         for zeile in speicher::alle_geraete(conn)? {
             let besitzer = besitzer_von(conn, zeile.oid.as_deref())?;
-            aus.push(GeraetStand {
-                besitzer,
-                soll_revision: soll_aus(&bestand, &zeile.geraet)?.revision,
-                geraet: zeile.geraet,
-                meldung: zeile.meldung,
-                zuletzt_gesehen: zeile.zuletzt_gesehen,
-                verbunden: false,
-            });
+            let soll = soll_aus(&bestand, &zeile.geraet)?;
+            aus.push((
+                GeraetStand {
+                    besitzer,
+                    soll_revision: String::new(),
+                    geraet: zeile.geraet,
+                    meldung: zeile.meldung,
+                    zuletzt_gesehen: zeile.zuletzt_gesehen,
+                    verbunden: false,
+                },
+                soll,
+            ));
         }
         Ok(aus)
     })
     .await?;
+    let mut staende = mit_revision(&zustand, mit_soll).await?;
     let verbunden = zustand.verbundene();
     for stand in &mut staende {
         stand.verbunden = verbunden.contains(&stand.geraet.id);
     }
     Ok(Json(staende))
+}
+
+/// Setzt in jedem Stand die Soll-Revision so, wie das Gerät sie bekommt: mit
+/// den Programmen für sein System. Die Prüfsummen der Programme rechnet die
+/// Ablage beim ersten Mal über viele Megabyte – das gehört nicht in die
+/// Datenbank-Sperre, sondern auf eine eigene blockierende Aufgabe.
+async fn mit_revision(
+    zustand: &Arc<Zustand>,
+    mit_soll: Vec<(GeraetStand, quiver_domain::Soll)>,
+) -> Ergebnis<Vec<GeraetStand>> {
+    let ablage = zustand.programme.clone();
+    tokio::task::spawn_blocking(move || {
+        mit_soll
+            .into_iter()
+            .map(|(mut stand, soll)| {
+                stand.soll_revision =
+                    crate::soll_revision_fuer_geraet(soll, stand.meldung.as_ref(), &ablage);
+                stand
+            })
+            .collect()
+    })
+    .await
+    .map_err(|fehler| FehlerAntwort::intern_mit_kennung(&fehler))
 }
 
 /// Darf dieser Rechtesatz Rollen vergeben? (Eine Rolle ist eine Menge von
@@ -635,16 +663,23 @@ pub(crate) async fn geraet_setzen(
         let bestand = speicher::bestand(conn)?;
         let soll = soll_aus(&bestand, &geraet)?;
         let besitzer = besitzer_von(conn, zeile.oid.as_deref())?;
-        Ok(Ok(GeraetStand {
-            besitzer,
-            soll_revision: soll.revision,
-            geraet,
-            meldung: zeile.meldung,
-            zuletzt_gesehen: zeile.zuletzt_gesehen,
-            verbunden: false,
-        }))
+        Ok(Ok((
+            GeraetStand {
+                besitzer,
+                soll_revision: String::new(),
+                geraet,
+                meldung: zeile.meldung,
+                zuletzt_gesehen: zeile.zuletzt_gesehen,
+                verbunden: false,
+            },
+            soll,
+        )))
     })
     .await??;
+    let stand = mit_revision(&zustand, vec![stand])
+        .await?
+        .pop()
+        .expect("ein Gerät hinein, ein Gerät heraus");
     zustand.melde_aenderung();
     let mut stand = stand;
     stand.verbunden = zustand.verbundene().contains(&stand.geraet.id);

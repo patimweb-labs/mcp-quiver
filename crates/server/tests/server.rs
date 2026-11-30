@@ -2218,6 +2218,67 @@ async fn das_soll_nennt_das_programm_fuer_das_system() {
     assert_ne!(vorher, nachher.revision, "neue Fassung, neue Revision");
 }
 
+/// Ein Gerät, das sein Soll mit Programmen bekommen und genau diese Revision
+/// gemeldet hat, ist in der Verwaltung „aktuell“: Die Verwaltung rechnet die
+/// Soll-Revision mit den Programmen für das System des Geräts, nicht ohne.
+/// (Vorher stand jedes Gerät mit verteilten Programmen dauerhaft auf „wird
+/// aktualisiert“.)
+#[tokio::test]
+async fn die_verwaltung_rechnet_die_revision_mit_den_programmen_des_geraets() {
+    let p = Pruefung::neu().await;
+    p.programm_ablegen("quiver-devops", "macos", "arm64", b"programm-mac");
+    p.programm_ablegen("quiver-devops", "linux", "x64", b"programm-linux");
+    let geraet = p.aufbau_verteilt("quiver-devops").await;
+
+    let (status, rumpf) = p.soll_mit_system(&geraet.token, "macos", "arm64").await;
+    assert_eq!(status, StatusCode::OK, "{rumpf}");
+    let soll: Soll = als(&rumpf);
+    assert_eq!(soll.programme.len(), 1);
+
+    let meldung = Meldung {
+        revision: soll.revision.clone(),
+        client_version: "0.7.0".into(),
+        eintraege: vec![(
+            EintragId::neu("devops"),
+            EintragZustand::Laeuft { tools: 1 },
+        )],
+        programme: soll.programme.clone(),
+    };
+    let (status, _) = p
+        .anfrage(
+            "POST",
+            "/geraet/meldung",
+            Some(&geraet.token),
+            Some(json!(meldung)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, rumpf) = p.admin("GET", "/admin/geraete", None).await;
+    assert_eq!(status, StatusCode::OK, "{rumpf}");
+    let staende: Vec<GeraetStand> = als(&rumpf);
+    assert_eq!(staende.len(), 1);
+    assert_eq!(
+        staende[0].soll_revision, soll.revision,
+        "gemeldet ist, was der Server dem Gerät gab – also aktuell"
+    );
+
+    // Ändert sich das Programm für dieses System, hinkt das Gerät nach …
+    std::thread::sleep(Duration::from_millis(20));
+    p.programm_ablegen("quiver-devops", "macos", "arm64", b"programm-mac-v2");
+    let (_, rumpf) = p.admin("GET", "/admin/geraete", None).await;
+    let staende: Vec<GeraetStand> = als(&rumpf);
+    assert_ne!(staende[0].soll_revision, soll.revision, "neues Programm");
+
+    // … ein neues Programm für ein anderes System dagegen ändert nichts.
+    p.programm_ablegen("quiver-devops", "macos", "arm64", b"programm-mac");
+    std::thread::sleep(Duration::from_millis(20));
+    p.programm_ablegen("quiver-devops", "linux", "x64", b"programm-linux-v2");
+    let (_, rumpf) = p.admin("GET", "/admin/geraete", None).await;
+    let staende: Vec<GeraetStand> = als(&rumpf);
+    assert_eq!(staende[0].soll_revision, soll.revision, "anderes System");
+}
+
 /// Das Programm kommt gestreamt, mit `ETag`, und nur für ein zugewiesenes
 /// Gerät. Ein Entzug wirkt sofort.
 #[tokio::test]
