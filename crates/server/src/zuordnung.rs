@@ -344,6 +344,7 @@ mod tests {
             titel: "   ".into(),
             saetze: Vec::new(),
             entra: Vec::new(),
+            rolle: None,
         };
         assert_eq!(titel_von(&gruppe), "team");
         let gruppe = Gruppe {

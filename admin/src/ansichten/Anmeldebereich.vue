@@ -31,7 +31,7 @@ const farbschemen = THEMEN.map((wert) => ({
   wert,
   name: THEMA_TEXT[wert],
 }));
-/** Wer nicht verwalten darf, erfährt hier, wer er ist. */
+/** Wer keinen Zugang hat, erfährt hier, wer er ist. */
 const kennung = computed(() =>
   props.lage.art === "kein_zugang"
     ? `${anzeige_name(props.lage.ich.benutzer)} · ${rollen_text(props.lage.ich.benutzer.rolle)}`
@@ -79,13 +79,14 @@ const kennung = computed(() =>
 
       <Karte
         v-else-if="lage.art === 'kein_zugang'"
-        titel="Keine Rolle für die Verwaltung"
+        titel="Kein Zugang"
         titel_als="h1"
         :unter="kennung"
       >
         <p>
-          Angemeldet ist ein Konto ohne Verwaltungsrecht. Ein Admin vergibt die
-          Rolle – danach hilft ein Neuladen.
+          Diesem Konto ist keine Gruppe zugeordnet (Aufgabe 24: ohne Gruppe kein
+          Zugang). Ein Admin nimmt es in eine Gruppe auf – danach hilft ein
+          Neuladen.
         </p>
         <div class="bereich__aktion">
           <WpButton label="Abmelden" @press="emit('abmelden')" />

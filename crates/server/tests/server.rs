@@ -428,6 +428,7 @@ fn gruppe(id: &str, saetze: &[&str]) -> Gruppe {
         titel: format!("Gruppe {id}"),
         saetze: saetze.iter().map(|s| SatzId::neu(*s)).collect(),
         entra: Vec::new(),
+        rolle: None,
     }
 }
 
@@ -1458,6 +1459,17 @@ async fn jede_aendernde_verwaltungsroute_schreibt_in_die_pruefspur() {
                     methode,
                     &format!("/api/v1/admin/gruppen/zuordnung/mitglieder/{BENUTZER}"),
                     Some(json!({ "vorhanden": true })),
+                )
+                .await
+                .0
+            }
+            // Aufgabe 24: die Rolle einer Gruppe gilt für alle Mitglieder.
+            ("PUT", "/api/v1/admin/gruppen/{id}/rolle") => {
+                admin_voll(
+                    &p,
+                    methode,
+                    "/api/v1/admin/gruppen/zuordnung/rolle",
+                    Some(json!({ "rolle": "admin", "selbst_bestaetigt": true })),
                 )
                 .await
                 .0

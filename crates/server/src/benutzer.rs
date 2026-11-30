@@ -273,11 +273,22 @@ pub(crate) async fn ich(
     State(zustand): State<Arc<Zustand>>,
     axum::Extension(kontext): axum::Extension<SitzungKontext>,
 ) -> Ergebnis<Json<Ich>> {
-    let kennung = kontext.benutzer.oid.clone();
     let eigen = kontext.benutzer.clone();
+    // Rolle und Herkunft stehen schon im Kontext (frisch aus der Datenbank, in
+    // dieser Anfrage gerechnet). Sie hier noch einmal aus der Rolle am Benutzer
+    // zu rechnen ginge schief: der Kontext trägt bereits die **wirkende**
+    // Rolle, und „Admin über Gruppe X“ ließe sich daraus nicht mehr ableiten.
+    let herkunft = kontext.herkunft.clone();
     let stand = db(&zustand, move |conn| {
-        let geraete = speicher::geraete_von_user(conn, &kennung)?.len();
-        sicht_aus(conn, &eigen, u32::try_from(geraete).unwrap_or(u32::MAX))
+        let geraete = speicher::geraete_von_user(conn, &eigen.oid)?.len();
+        let gruppen = crate::zuordnung::benutzer_gruppen_sicht(conn, &eigen)?;
+        Ok(sicht_mit_gruppen(
+            &eigen,
+            eigen.rolle,
+            herkunft,
+            u32::try_from(geraete).unwrap_or(u32::MAX),
+            gruppen,
+        ))
     })
     .await?;
     Ok(Json(Ich {
@@ -315,12 +326,15 @@ pub(crate) async fn abmelden(
 // -------------------------------------------------------------- Verwaltung
 
 pub(crate) fn sicht(benutzer: &Benutzer, geraete: u32) -> BenutzerSicht {
-    sicht_mit_gruppen(benutzer, geraete, Vec::new())
+    sicht_mit_gruppen(benutzer, benutzer.rolle, None, geraete, Vec::new())
 }
 
-/// Die Sicht eines Benutzers mit seinen wirksamen Gruppen (Aufgabe 33).
+/// Die Sicht eines Benutzers mit seinen wirksamen Gruppen (Aufgabe 33) und der
+/// **wirkenden** Rolle samt Herkunft (Aufgabe 24).
 pub(crate) fn sicht_mit_gruppen(
     benutzer: &Benutzer,
+    rolle: Rolle,
+    rolle_herkunft: Option<String>,
     geraete: u32,
     gruppen: Vec<BenutzerGruppe>,
 ) -> BenutzerSicht {
@@ -328,24 +342,32 @@ pub(crate) fn sicht_mit_gruppen(
         oid: benutzer.oid.clone(),
         email: benutzer.email.clone(),
         name: benutzer.name.clone(),
-        rolle: benutzer.rolle,
+        rolle,
         gesperrt: benutzer.gesperrt,
         entra: benutzer.entra.clone(),
         zuletzt: benutzer.zuletzt.clone(),
         token_stand: benutzer.token_stand.clone(),
         geraete,
         gruppen,
+        rolle_herkunft,
     }
 }
 
 /// Sicht eines Benutzers samt wirksamen Gruppen – braucht eine Verbindung.
+///
+/// Die Rolle ist die **wirkende** (höchste aus Benutzer und Gruppen, Aufgabe
+/// 24): die Verwaltung zeigt „Admin über Gruppe X“ und nicht „Mitarbeiter“ für
+/// jemanden, der über eine Gruppe Admin ist.
 pub(crate) fn sicht_aus(
     conn: &rusqlite::Connection,
     benutzer: &Benutzer,
     geraete: u32,
 ) -> anyhow::Result<BenutzerSicht> {
     let gruppen = crate::zuordnung::benutzer_gruppen_sicht(conn, benutzer)?;
-    Ok(sicht_mit_gruppen(benutzer, geraete, gruppen))
+    let (rolle, herkunft) = speicher::wirksame_rolle(conn, benutzer)?;
+    Ok(sicht_mit_gruppen(
+        benutzer, rolle, herkunft, geraete, gruppen,
+    ))
 }
 
 pub(crate) async fn benutzer_liste(
@@ -371,7 +393,7 @@ pub(crate) async fn benutzer_setzen(
     State(zustand): State<Arc<Zustand>>,
     axum::Extension(akteur): axum::Extension<SitzungKontext>,
     AxumPath(oid): AxumPath<String>,
-    Json(aenderung): Json<BenutzerAendern>,
+    Koerper(aenderung): Koerper<BenutzerAendern>,
 ) -> Ergebnis<Json<BenutzerSicht>> {
     let jetzt = zustand.uhr.jetzt();
     let wer = akteur.benutzer.oid.clone();
@@ -400,18 +422,33 @@ pub(crate) async fn benutzer_setzen(
                 "der Root-Benutzer lässt sich nicht sperren",
             )));
         }
+        // Selbstentzug – Sperre oder Herabstufung – nur mit Rückfrage
+        // (Aufgabe 24). Ein Root lässt sich ohnehin nicht herabstufen; das
+        // steht schon oben.
+        let stuft_herab = aenderung
+            .rolle
+            .is_some_and(|rolle| rolle.rang() < benutzer.rolle.rang());
         if kennung == wer
-            && (aenderung.gesperrt == Some(true)
-                || matches!(aenderung.rolle, Some(Rolle::Benutzer)))
+            && (aenderung.gesperrt == Some(true) || stuft_herab)
             && !aenderung.selbst_bestaetigt
         {
             return Ok(Err(FehlerAntwort::konflikt(
-                "sich selbst entziehen nur mit selbst_bestaetigt",
+                "sich selbst entziehen oder herabstufen nur mit selbst_bestaetigt",
             )));
         }
         if !rolle_wer.darf_verwalten() {
             return Ok(Err(FehlerAntwort::verboten(
                 "diese Rolle darf die Verwaltung nicht benutzen",
+            )));
+        }
+        // Rollen vergeben ist ein eigenes Recht (Aufgabe 24). Heute haben es
+        // Root und Admin; die Prüfung steht hier, damit eine spätere Rolle
+        // nicht stillschweigend mitvergeben darf.
+        if aenderung.rolle.is_some_and(|rolle| rolle != benutzer.rolle)
+            && !rolle_wer.darf(quiver_domain::Recht::RollenVergeben)
+        {
+            return Ok(Err(FehlerAntwort::verboten(
+                "diese Rolle darf keine Rollen vergeben",
             )));
         }
         if let Some(rolle) = aenderung.rolle {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Überblick: Zähler aus `/admin/ueberblick`, dazu die Geräte, die Aufmerk-
+// Übersicht: Zähler aus `/admin/ueberblick`, dazu die Geräte, die Aufmerk-
 // samkeit brauchen (Fehler oder fehlende Angaben).
 import { onMounted, shallowRef } from "vue";
 import { RefreshCw } from "lucide-vue-next";
@@ -104,7 +104,7 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Überblick"
+      titel="Übersicht"
       unter="Was der Server kennt und wo es noch hakt."
     />
 

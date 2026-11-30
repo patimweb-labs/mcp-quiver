@@ -40,7 +40,12 @@ pub const UNBEGRENZT: &str = "unbegrenzt";
 /// 5 = Aufgabe 33: `benutzer_gruppen` – von Hand vergebene Zugehörigkeiten.
 /// 6 = Aufgabe 34: `update_stand` merkt sich die zuletzt gelesene
 ///     Veröffentlichung (eine Zeile; sonst fragte jeder Neustart sofort).
-pub const SCHEMA_VERSION: i64 = 6;
+/// 7 = Aufgabe 24: Rollen an Gruppen (`Gruppe.rolle`) sind Teil des Modells.
+///     Keine neue Spalte – die Gruppe liegt als JSON –, aber ein Bestand kann
+///     eine `root`-Rolle an einer Gruppe tragen (von Hand in die Ablage
+///     gekommen): die wird entfernt, denn Root kommt nie über eine
+///     Mitgliedschaft.
+pub const SCHEMA_VERSION: i64 = 7;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS eintraege (id TEXT PRIMARY KEY, json TEXT NOT NULL);
@@ -338,7 +343,54 @@ fn migrieren(conn: &Connection) -> anyhow::Result<()> {
             [],
         )?;
     }
+    // Aufgabe 24: Rollen an Gruppen. Ein Bestand von vorher kennt das Feld
+    // nicht; Serde liest es als „keine Rolle“, das ist die richtige Vorgabe.
+    // Was es **nicht** geben darf, ist eine `root`-Rolle an einer Gruppe (sie
+    // käme nur von Hand in die Ablage): sonst gäbe es über eine Mitgliedschaft
+    // einen zweiten Root, und der Notzugang wäre nicht mehr genau einer.
+    if version < 7 {
+        rollen_an_gruppen_bereinigen(conn)?;
+    }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    Ok(())
+}
+
+/// Migration 7 (Aufgabe 24): eine `root`-Rolle an einer Gruppe entfernen.
+///
+/// Jede andere Rolle bleibt, wie sie ist – sie ist eine Entscheidung einer
+/// Person. Der Schritt ist wiederholbar: steht nichts zu ändern, wird nichts
+/// geschrieben.
+fn rollen_an_gruppen_bereinigen(conn: &Connection) -> anyhow::Result<()> {
+    let mut stmt = conn.prepare("SELECT id, json FROM gruppen")?;
+    let zeilen = stmt
+        .query_map([], |zeile| {
+            Ok((zeile.get::<_, String>(0)?, zeile.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, json) in zeilen {
+        let Ok(mut gruppe) = serde_json::from_str::<Gruppe>(&json) else {
+            // Was sich nicht lesen lässt, fasst die Migration nicht an: das
+            // ist eine Aufgabe für einen Menschen, nicht für einen Automaten.
+            continue;
+        };
+        if gruppe.rolle != Some(Rolle::Root) {
+            continue;
+        }
+        tracing::warn!("Gruppe {id}: root-Rolle entfernt (Root kommt nie über eine Gruppe)");
+        gruppe.rolle = None;
+        let json = serde_json::to_string(&gruppe)?;
+        conn.execute(
+            "UPDATE gruppen SET json = ?2 WHERE id = ?1",
+            params![id, json],
+        )?;
+        pruefspur_schreiben(
+            conn,
+            hilfen::jetzt(),
+            "rolle",
+            "migration",
+            &format!("{id}: root-Rolle an einer Gruppe entfernt"),
+        )?;
+    }
     Ok(())
 }
 
@@ -1721,6 +1773,7 @@ pub fn entra_gruppen_merken(
             titel: titel_fuer(conn, &id)?,
             saetze: Vec::new(),
             entra: vec![id.clone()],
+            rolle: None,
         };
         setze(conn, GRUPPEN, &id, &gruppe)?;
         anzahl += 1;
@@ -1867,6 +1920,7 @@ pub fn entra_gruppe_aufnehmen(
                 titel: titel_fuer(conn, &id)?,
                 saetze: Vec::new(),
                 entra: vec![id.clone()],
+                rolle: None,
             }
         }
     };
@@ -1990,6 +2044,56 @@ pub fn wirksame_gruppen_benutzer(conn: &Connection, oid: &str) -> anyhow::Result
     }
     aus.sort();
     Ok(aus)
+}
+
+/// Die **wirkende** Rolle eines Benutzers (Aufgabe 24): die höchste aus der
+/// Rolle am Benutzer und den Rollen seiner wirksamen Gruppen.
+///
+/// Dazu der Titel der Gruppe, die die Rolle vergibt – für „Admin über Gruppe
+/// X“ im Kopf der Verwaltung. `None` heißt: die Rolle steht am Benutzer selbst
+/// (oder es ist die Vorgabe Mitarbeiter).
+///
+/// **Frisch aus der Datenbank**, bei jeder Anfrage: es gibt kein Recht in der
+/// Sitzung (Aufgabe 24). Ein Rollenentzug wirkt damit sofort.
+pub fn wirksame_rolle(
+    conn: &Connection,
+    benutzer: &Benutzer,
+) -> anyhow::Result<(Rolle, Option<String>)> {
+    let mut rolle = benutzer.rolle;
+    let mut herkunft = None;
+    if rolle == Rolle::Root {
+        // Der Notzugang ändert sich nicht durch Gruppen.
+        return Ok((rolle, herkunft));
+    }
+    let ids = wirksame_gruppen_benutzer(conn, &benutzer.oid)?;
+    if ids.is_empty() {
+        return Ok((rolle, herkunft));
+    }
+    let gruppen: Vec<Gruppe> = liste(conn, GRUPPEN)?;
+    for gruppe in gruppen {
+        if !ids.contains(&gruppe.id) {
+            continue;
+        }
+        // Eine Gruppe trägt nie Root (`Rolle::als_gruppenrolle`); die Prüfung
+        // steht auch beim Schreiben – hier nur als zweite Wand.
+        let Some(gruppenrolle) = gruppe.rolle.and_then(Rolle::als_gruppenrolle) else {
+            continue;
+        };
+        if gruppenrolle.rang() > rolle.rang() {
+            rolle = gruppenrolle;
+            herkunft = Some(gruppe.titel.clone());
+        }
+    }
+    Ok((rolle, herkunft))
+}
+
+/// Hat dieser Benutzer überhaupt eine Gruppe? Ohne Gruppe und ohne Rolle gibt
+/// es keinen Zugang (Aufgabe 24: „sonst kein Zugang“).
+pub fn hat_gruppe(conn: &Connection, benutzer: &Benutzer) -> anyhow::Result<bool> {
+    if benutzer.rolle != Rolle::Benutzer {
+        return Ok(true);
+    }
+    Ok(!wirksame_gruppen_benutzer(conn, &benutzer.oid)?.is_empty())
 }
 
 // ------------------------------------------- Zugehörigkeiten von Hand (33)
@@ -2307,6 +2411,7 @@ mod tests {
                 titel: "Team".into(),
                 saetze: Vec::new(),
                 entra: Vec::new(),
+                rolle: None,
             };
             setze(&conn, GRUPPEN, "team", &gruppe).unwrap();
             conn.execute(
@@ -2345,6 +2450,120 @@ mod tests {
         let _ = std::fs::remove_dir_all(&ordner);
     }
 
+    /// Aufgabe 24: Ein Bestand von vor Schema 7 kennt keine Rollen an
+    /// Gruppen. Er wird gelesen (Vorgabe: keine Rolle), eine Rolle lässt sich
+    /// danach setzen – und eine `root`-Rolle, die von Hand in die Ablage kam,
+    /// entfernt die Migration: Root kommt nie über eine Mitgliedschaft.
+    #[test]
+    fn migration_aus_altdaten_ohne_gruppenrolle() {
+        let ordner = ordner("rollen-migration");
+        let pfad = ordner.join("quiver.db");
+        {
+            let conn = Connection::open(&pfad).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE eintraege (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+                 CREATE TABLE saetze    (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+                 CREATE TABLE gruppen   (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+                 CREATE TABLE geraete (
+                    id TEXT PRIMARY KEY, json TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                    zuletzt_gesehen TEXT, meldung_json TEXT, oid TEXT, tid TEXT,
+                    manuell_json TEXT NOT NULL DEFAULT '[]',
+                    token_erstellt TEXT, token_zuletzt TEXT);
+                 CREATE TABLE benutzer (
+                    oid TEXT PRIMARY KEY, tid TEXT NOT NULL, email TEXT, name TEXT,
+                    rolle TEXT NOT NULL DEFAULT 'benutzer',
+                    gesperrt INTEGER NOT NULL DEFAULT 0,
+                    entra_json TEXT NOT NULL DEFAULT '[]', token TEXT, passwort TEXT,
+                    token_erneuert TEXT, token_stand TEXT NOT NULL DEFAULT 'neu_anmelden',
+                    erstellt TEXT, zuletzt TEXT);
+                 PRAGMA user_version = 6;",
+            )
+            .unwrap();
+            // Ein alter Satz ohne `rolle` (so schrieb Schema 6) …
+            conn.execute(
+                "INSERT INTO gruppen (id, json) VALUES ('team', ?1)",
+                params![r#"{"id":"team","titel":"Team","saetze":[],"entra":[]}"#],
+            )
+            .unwrap();
+            // … und einer, in dem von Hand `root` steht.
+            conn.execute(
+                "INSERT INTO gruppen (id, json) VALUES ('frech', ?1)",
+                params![r#"{"id":"frech","titel":"Frech","saetze":[],"entra":[],"rolle":"root"}"#],
+            )
+            .unwrap();
+        }
+        let conn = oeffnen(&pfad).unwrap();
+        assert!(
+            ordner
+                .join(format!("quiver.db.vor-{SCHEMA_VERSION}"))
+                .exists(),
+            "Sicherung vor der Migration liegt daneben"
+        );
+        let gruppen = liste::<Gruppe>(&conn, GRUPPEN).unwrap();
+        let team = gruppen
+            .iter()
+            .find(|gruppe| gruppe.id.als_str() == "team")
+            .expect("alte Gruppe bleibt");
+        assert!(
+            team.rolle.is_none(),
+            "Altdaten ohne Rolle bleiben ohne Rolle"
+        );
+        assert_eq!(team.titel, "Team", "Titel bleibt");
+        let frech = gruppen
+            .iter()
+            .find(|gruppe| gruppe.id.als_str() == "frech")
+            .expect("Gruppe bleibt");
+        assert!(
+            frech.rolle.is_none(),
+            "eine root-Rolle an einer Gruppe wird entfernt"
+        );
+        // Und eine Rolle lässt sich danach setzen und wieder lesen.
+        let mut team = team.clone();
+        team.rolle = Some(Rolle::Admin);
+        setze(&conn, GRUPPEN, "team", &team).unwrap();
+        let wieder = liste::<Gruppe>(&conn, GRUPPEN).unwrap();
+        let team = wieder
+            .iter()
+            .find(|gruppe| gruppe.id.als_str() == "team")
+            .unwrap();
+        assert_eq!(team.rolle, Some(Rolle::Admin));
+        assert_eq!(
+            pruefspur_liste(&conn, 10)
+                .unwrap()
+                .iter()
+                .filter(|zeile| zeile.text.contains("root-Rolle"))
+                .count(),
+            1,
+            "die Migration steht in der Prüfspur"
+        );
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    /// Aufgabe 24: Eine Gruppe, die der Server aus einer Entra-Id anlegt,
+    /// trägt **nie** eine Rolle. Eine Rolle ist eine Entscheidung einer Person
+    /// (mit Rückfrage), nicht eine Nebenwirkung der Anmeldung.
+    #[test]
+    fn aus_entra_angelegte_gruppen_haben_nie_eine_rolle() {
+        let conn = gedaechtnis();
+        let neu = entra_gruppen_merken(
+            &conn,
+            &[String::from("33333333-3333-3333-3333-333333333333")],
+            jetzt(),
+        )
+        .unwrap();
+        assert_eq!(neu.len(), 1);
+        assert!(
+            neu[0].rolle.is_none(),
+            "eine automatisch angelegte Gruppe hat keine Rolle"
+        );
+        // Auch nach dem Wiederaufnehmen nicht (Aufgabe 23).
+        let gruppe = &neu[0];
+        loesche(&conn, GRUPPEN, gruppe.id.als_str()).unwrap();
+        entra_gruppe_loeschen_merken(&conn, &gruppe.entra, jetzt()).unwrap();
+        let wieder = entra_gruppe_aufnehmen(&conn, &gruppe.entra[0], Some("Neu"), jetzt()).unwrap();
+        assert!(wieder.rolle.is_none());
+    }
+
     /// Aufgabe 33: Zugehörigkeiten von Hand sind einmalig, bleiben stehen und
     /// verschwinden mit Benutzer oder Gruppe.
     #[test]
@@ -2355,6 +2574,7 @@ mod tests {
             titel: "Team".into(),
             saetze: Vec::new(),
             entra: Vec::new(),
+            rolle: None,
         };
         setze(&conn, GRUPPEN, "team", &team).unwrap();
         assert!(
@@ -2399,6 +2619,7 @@ mod tests {
             titel: id.to_string(),
             saetze: Vec::new(),
             entra,
+            rolle: None,
         };
         setze(
             &conn,
@@ -2440,6 +2661,7 @@ mod tests {
             titel: "Team".into(),
             saetze: Vec::new(),
             entra: Vec::new(),
+            rolle: None,
         };
         setze(&conn, GRUPPEN, "team", &gruppe).unwrap();
         conn.execute(
@@ -2680,6 +2902,7 @@ mod tests {
                 titel: format!("G{n}"),
                 saetze: Vec::new(),
                 entra: vec![id],
+                rolle: None,
             };
             setze(&conn, GRUPPEN, gruppe.id.als_str(), &gruppe).unwrap();
         }
@@ -2733,12 +2956,14 @@ mod tests {
             titel: "A".into(),
             saetze: Vec::new(),
             entra: vec!["entra-a".into()],
+            rolle: None,
         };
         let b = Gruppe {
             id: GruppeId::neu("b"),
             titel: "B".into(),
             saetze: Vec::new(),
             entra: vec!["entra-b".into()],
+            rolle: None,
         };
         setze(&conn, GRUPPEN, "a", &a).unwrap();
         setze(&conn, GRUPPEN, "b", &b).unwrap();

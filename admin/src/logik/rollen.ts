@@ -2,10 +2,11 @@
 // prüfen keine Namen: Sie lesen diese Tabelle. Kommt eine Rolle dazu, wird
 // hier ein Eintrag ergänzt – Filter, Anzeige und Rang folgen von selbst.
 //
-// Der Server bleibt die Wahrheit über Rechte (`Rolle::darf_verwalten` in
-// `crates/protocol`). Hier steht nur, wie die Verwaltung sie zeigt.
+// Der Server bleibt die Wahrheit über Rechte (`Rolle::rechte` in
+// `quiver-domain`, geprüft in `crates/server/src/zugriff.rs`). Hier steht
+// dieselbe Tabelle für Menü und Anzeige; ein Test vergleicht beide Seiten.
 
-import type { Rolle } from "../api/typen";
+import type { Recht, Rolle } from "../api/typen";
 import type { Ton } from "./ton";
 
 export interface RollenEintrag {
@@ -20,9 +21,24 @@ export interface RollenEintrag {
   fest: boolean;
   /** Bedeutung der Farbe in der Tabelle. */
   ton: Ton;
+  /**
+   * Die Rechte dieser Rolle (Spiegel von `Rolle::rechte` in `quiver-domain`,
+   * Aufgabe 24). Menüs und Adressen fragen danach, nie nach dem Rang.
+   */
+  rechte: Recht[];
   /** Rolle, die der Knopf setzt; `null` oder weggelassen heißt: kein Wechsel. */
   wechsel?: Rolle | null;
 }
+
+/** Root und Admin dürfen alles; der Unterschied ist der Schutz, nicht das Recht. */
+const RECHTE_ALLE: Recht[] = [
+  "eigenes-sehen",
+  "eigene-geraete",
+  "verwalten",
+  "benutzer-verwalten",
+  "rollen-vergeben",
+  "pruefspur-sehen",
+];
 
 export const ROLLEN: readonly RollenEintrag[] = [
   {
@@ -32,6 +48,7 @@ export const ROLLEN: readonly RollenEintrag[] = [
     rang: 2,
     fest: true,
     ton: "akzent",
+    rechte: RECHTE_ALLE,
     wechsel: null,
   },
   {
@@ -41,6 +58,7 @@ export const ROLLEN: readonly RollenEintrag[] = [
     rang: 1,
     fest: false,
     ton: "normal",
+    rechte: RECHTE_ALLE,
     wechsel: "benutzer",
   },
   {
@@ -50,6 +68,7 @@ export const ROLLEN: readonly RollenEintrag[] = [
     rang: 0,
     fest: false,
     ton: "leise",
+    rechte: ["eigenes-sehen", "eigene-geraete"],
     wechsel: "admin",
   },
 ];
@@ -78,9 +97,45 @@ export function rolle_fest(rolle: Rolle): boolean {
   return rolle_eintrag(rolle).fest;
 }
 
-/** Darf diese Rolle die Verwaltung benutzen? (Rust: `Rolle::darf_verwalten`.) */
+/** Darf diese Rolle dieses Recht? Ein Nachschlagen, kein Rangvergleich. */
+export function darf(rolle: Rolle, recht: Recht): boolean {
+  return rolle_eintrag(rolle).rechte.includes(recht);
+}
+
+/** Darf diese Rolle die Verwaltung (Bibliothek, Sätze, Gruppen, Geräte)? */
 export function darf_verwalten(rolle: Rolle): boolean {
-  return rang(rolle) > 0;
+  return darf(rolle, "verwalten");
+}
+
+/** Alle Rechte der Rolle – für Hinweise und Tests. */
+export function rechte(rolle: Rolle): Recht[] {
+  return [...rolle_eintrag(rolle).rechte];
+}
+
+/** Die Farbe einer Rolle in der Tabelle. */
+export function rolle_ton(rolle: Rolle): Ton {
+  return rolle_eintrag(rolle).ton;
+}
+
+/** Was die Rolle bedeutet – für Hinweise und Rückfragen. */
+export function rolle_unter(rolle: Rolle): string {
+  return rolle_eintrag(rolle).unter;
+}
+
+/** Der Teil einer Sicht, der die Herkunft der Rolle nennt. */
+export interface Herkunftstraeger {
+  rolle: Rolle;
+  rolle_herkunft?: string | null;
+}
+
+/**
+ * „Admin über Gruppe Betrieb“ (Aufgabe 24) – oder `""`, wenn die Rolle am
+ * Benutzer selbst steht.
+ */
+export function rolle_herkunft_text(stand: Herkunftstraeger): string {
+  const herkunft = stand.rolle_herkunft;
+  if (!herkunft) return "";
+  return `${rollen_text(stand.rolle)} über Gruppe ${herkunft}`;
 }
 
 /** Die höhere von zwei Rollen (der Server nimmt die höchste). */

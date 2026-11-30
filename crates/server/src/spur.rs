@@ -66,6 +66,11 @@ pub const AENDERNDE_ROUTEN: &[(&str, &str, &str)] = &[
     ),
     (
         "PUT",
+        "/api/v1/admin/gruppen/{id}/rolle",
+        "Gruppenrolle geändert",
+    ),
+    (
+        "PUT",
         "/api/v1/admin/entra-gruppen/{id}",
         "Entra-Gruppe aufgenommen",
     ),

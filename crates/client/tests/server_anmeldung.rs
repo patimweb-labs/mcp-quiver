@@ -541,6 +541,7 @@ impl Pruefung {
                 titel: "Team".into(),
                 saetze: vec![SatzId::neu("basis")],
                 entra: vec![GRUPPE_ENTRA.to_string()],
+                rolle: None,
             })),
         )
         .await;
@@ -821,6 +822,7 @@ async fn gesperrt_und_kein_zugriff_stoppen_alle_tools() {
         titel: "Team".into(),
         saetze: vec![SatzId::neu("basis")],
         entra: Vec::new(),
+        rolle: None,
     };
     p.admin("PUT", "/admin/gruppen/team", Some(json!(ohne)))
         .await;

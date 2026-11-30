@@ -14,6 +14,7 @@ import {
   pruefstand,
   rollen_aendern,
   rollen_frage,
+  rollen_hinweis,
   rollenknopf,
   sortiert,
   sperre_aendern,
@@ -252,6 +253,14 @@ describe("Aktionen", () => {
       selbst_bestaetigt: true,
     });
     expect(rollen_aendern(benutzer({ rolle: "root" }), false)).toBeNull();
+    // Aufgabe 24: kommt die Rolle über eine Gruppe, gibt es keinen Knopf am
+    // Benutzer – er würde nichts ändern und trotzdem so aussehen.
+    const ueber_gruppe = benutzer({ rolle: "admin", rolle_herkunft: "Betrieb" });
+    expect(zielrolle(ueber_gruppe)).toBeNull();
+    expect(rollen_aendern(ueber_gruppe, false)).toBeNull();
+    expect(rollenknopf(ueber_gruppe)).toBe("Rolle aus Gruppe");
+    expect(rollen_hinweis(ueber_gruppe)).toContain("Betrieb");
+    expect(rollen_hinweis(benutzer())).toBe("");
     expect(sperre_aendern(benutzer(), false)).toEqual({
       gesperrt: true,
       selbst_bestaetigt: false,

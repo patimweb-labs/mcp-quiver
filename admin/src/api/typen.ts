@@ -203,6 +203,12 @@ export interface Gruppe {
   saetze: SatzId[];
   /** Entra-Objekt-Ids, die auf diese Gruppe abgebildet werden. */
   entra: string[];
+  /**
+   * Rolle, die Mitglieder dieser Gruppe bekommen (Aufgabe 24). Höchste gilt;
+   * `null`/fehlend heißt: diese Gruppe vergibt keine Rolle. Eine Gruppe trägt
+   * nie `root`.
+   */
+  rolle?: Rolle | null;
 }
 
 /**
@@ -361,6 +367,20 @@ export interface Fehler {
 /** Rolle eines Benutzers; `root` ist der Notzugang, genau einer. */
 export type Rolle = "root" | "admin" | "benutzer";
 
+/**
+ * Was jemand darf (Aufgabe 24; in Rust `quiver_domain::Recht`).
+ *
+ * Eine Rolle ist eine **Menge** dieser Rechte (`logik/rollen.ts`); die
+ * Prüfung am Server steht an genau einer Stelle je Route.
+ */
+export type Recht =
+  | "eigenes-sehen"
+  | "eigene-geraete"
+  | "verwalten"
+  | "benutzer-verwalten"
+  | "rollen-vergeben"
+  | "pruefspur-sehen";
+
 /** Woher die Sitzung kommt. */
 export type Anmeldeart = "root" | "entra";
 
@@ -380,6 +400,74 @@ export interface BenutzerSicht {
   geraete: number;
   /** Alle wirksamen Gruppen mit Herkunft (Aufgabe 33). */
   gruppen: BenutzerGruppe[];
+  /**
+   * Woher die wirkende Rolle kommt, wenn über eine Gruppe (Aufgabe 24):
+   * der Titel der Gruppe, z. B. „Admin über Gruppe Betrieb“.
+   */
+  rolle_herkunft?: string | null;
+}
+
+/**
+ * `GET /api/v1/mir/profil` (Aufgabe 24): das eigene Profil.
+ *
+ * Eigener, kleinerer Typ als `BenutzerSicht`: kein `token_stand`, keine
+ * Entra-Ids, keine fremden Gruppen.
+ */
+export interface MeinProfil {
+  oid: string;
+  email: string | null;
+  name: string | null;
+  /** Die wirkende Rolle (höchste aus Benutzer und Gruppen). */
+  rolle: Rolle;
+  /** „Admin über Gruppe X“, wenn die Rolle über eine Gruppe kommt. */
+  rolle_herkunft?: string | null;
+  /** Die eigenen wirksamen Gruppen – nur Kennung und Titel. */
+  gruppen: MeineGruppe[];
+  geraete: number;
+  tools: number;
+}
+
+/** Eine eigene Gruppe in der Mitarbeiter-Sicht. */
+export interface MeineGruppe {
+  gruppe: GruppeId;
+  titel: string;
+}
+
+/**
+ * Ein eigenes zugewiesenes Tool – **nur** Kennung, Titel und Beschreibung.
+ * Nie Befehl, Umgebung, Werte oder Vorgaben.
+ */
+export interface MeinTool {
+  id: EintragId;
+  titel: string;
+  beschreibung: string;
+}
+
+/** Ein eigenes Gerät (`MeinGeraet`). */
+export interface MeinGeraet {
+  id: GeraetId;
+  name: string;
+  gesperrt: boolean;
+  verbunden: boolean;
+  /** RFC 3339; `null`, wenn es sich noch nie gemeldet hat. */
+  zuletzt_gesehen: string | null;
+  /** Wie viele Tools auf dem Gerät laufen (aus der letzten Meldung). */
+  tools: number;
+}
+
+/** `PUT /api/v1/mir/geraete/{id}`: das eigene Gerät umbenennen. */
+export interface MeinGeraetAendern {
+  name: string;
+}
+
+/**
+ * `PUT /api/v1/admin/gruppen/{id}/rolle` (Aufgabe 24): die Rolle, die
+ * Mitglieder dieser Gruppe bekommen. `rolle: null` heißt: keine Rolle.
+ */
+export interface GruppenRolleAendern {
+  rolle: Rolle | null;
+  /** Nötig: die Rückfrage nennt die Zahl der betroffenen Benutzer. */
+  selbst_bestaetigt?: boolean;
 }
 
 /**
@@ -528,6 +616,7 @@ export type Seite =
   | "gruppen"
   | "benutzer"
   | "geraete"
+  | "meine-geraete"
   | "pruefspur";
 
 /** Die drei Themes, sonst nichts (AGENTS.md §2.7). */

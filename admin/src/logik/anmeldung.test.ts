@@ -19,6 +19,7 @@ import {
   lage_aus_stand,
   lage_nach_401,
   lage_ohne_stand,
+  ohne_zugang,
   passwort_fehler,
   rollen_text,
   weiter_nach_anmeldung,
@@ -51,6 +52,18 @@ function benutzer(teil: Partial<BenutzerSicht> = {}): BenutzerSicht {
     ...teil,
   };
 }
+
+/** Eine wirksame Gruppe – ohne sie gibt es keinen Zugang (Aufgabe 24). */
+const GRUPPE = {
+  gruppe: "team",
+  titel: "Team",
+  aus_entra: true,
+  von_hand: false,
+  aus_geraet: false,
+  von: null,
+  seit: null,
+  entra_ids: [],
+};
 
 function ich(rolle: Rolle, teil: Partial<BenutzerSicht> = {}): Ich {
   return { benutzer: benutzer({ rolle, ...teil }), art: "root" };
@@ -122,12 +135,21 @@ describe("Lage nach der Anmeldung", () => {
     expect(lage_aus_ich(ich("root")).art).toBe("bereit");
   });
 
-  it("sperrt die Rolle Mitarbeiter aus", () => {
+  it("lässt Mitarbeiter herein – sie sehen nur ihre eigenen Seiten (Aufgabe 24)", () => {
     expect(darf_verwalten("benutzer")).toBe(false);
+    expect(lage_aus_ich(ich("benutzer", { gruppen: [GRUPPE] })).art).toBe(
+      "bereit",
+    );
+  });
+
+  it("ohne Gruppe gibt es keinen Zugang", () => {
     expect(lage_aus_ich(ich("benutzer"))).toEqual({
       art: "kein_zugang",
       ich: ich("benutzer"),
     });
+    expect(ohne_zugang({ rolle: "root", gruppen: [] })).toBe(false);
+    expect(ohne_zugang({ rolle: "admin", gruppen: [] })).toBe(false);
+    expect(ohne_zugang({ rolle: "benutzer", gruppen: [GRUPPE] })).toBe(false);
   });
 });
 

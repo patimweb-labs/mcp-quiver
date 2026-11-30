@@ -1142,6 +1142,7 @@ impl Pruefung {
             titel: "Team".into(),
             saetze: vec![SatzId::neu("basis")],
             entra: vec![GRUPPE_ENTRA.to_string()],
+            rolle: None,
         };
         let antwort = self
             .admin("PUT", "/admin/gruppen/team", Some(json!(gruppe)))
@@ -1639,6 +1640,7 @@ async fn gesperrt_und_kein_zugriff_liefern_grund() {
                     titel: "Team".into(),
                     saetze: vec![SatzId::neu("basis")],
                     entra: Vec::new(),
+                    rolle: None,
                 })),
             )
             .await;
@@ -1717,6 +1719,7 @@ async fn zuordnungen_von_hand_wirken_sofort_und_ueberleben_die_auffrischung() {
             titel: "Handverlesen".into(),
             saetze: Vec::new(),
             entra: Vec::new(),
+            rolle: None,
         };
         let angelegt = p
             .admin("PUT", "/admin/gruppen/hand", Some(json!(hand)))
@@ -1882,6 +1885,7 @@ async fn selbst_aussperren_nur_mit_bestaetigung() {
             titel: "Handverlesen".into(),
             saetze: Vec::new(),
             entra: Vec::new(),
+            rolle: None,
         };
         assert_eq!(
             p.admin("PUT", "/admin/gruppen/hand", Some(json!(hand)))
@@ -2033,10 +2037,40 @@ async fn verwaltungssitzung_nur_fuer_admins_und_rechte_frisch() {
         // Der Benutzer existiert nach einer Geräteanmeldung.
         p.geraet_anmelden("Rechner", 51234).await;
 
-        // Ohne Rolle: Verwaltungsanmeldung abgelehnt.
+        // Ohne Rolle: seit Aufgabe 24 kommt ein Mitarbeiter in die Verwaltung,
+        // sieht dort aber nur sein eigenes Zeug – keine Verwaltungsroute.
         let ohne = p.oidc(true, "", 0).await;
         let antwort = p.callback(&ohne.0, &ohne.1, &ohne.2).await;
-        assert_eq!(antwort.status, StatusCode::FORBIDDEN);
+        assert_eq!(antwort.status, StatusCode::SEE_OTHER, "{}", antwort.text);
+        let mitarbeiter_cookie = cookie_aus(&antwort, "quiver_sitzung");
+        let ich = p
+            .anfrage(
+                "GET",
+                "/auth/ich",
+                None,
+                Some(&mitarbeiter_cookie),
+                &[],
+                None,
+            )
+            .await;
+        assert_eq!(ich.status, StatusCode::OK);
+        assert_eq!(ich.json["benutzer"]["rolle"], "benutzer");
+        let gesperrt = p
+            .admin_mit(&mitarbeiter_cookie, "GET", "/admin/ueberblick", None)
+            .await;
+        assert_eq!(gesperrt.status, StatusCode::FORBIDDEN);
+        // Die eigene Sicht ist offen.
+        let profil = p
+            .anfrage(
+                "GET",
+                "/mir/profil",
+                None,
+                Some(&mitarbeiter_cookie),
+                &[],
+                None,
+            )
+            .await;
+        assert_eq!(profil.status, StatusCode::OK, "{}", profil.text);
 
         // Root ernennt den Benutzer zum Admin.
         let ernannt = p
@@ -2657,6 +2691,7 @@ fn qd_gruppe() -> quiver_domain::Gruppe {
         titel: "Team".into(),
         saetze: Vec::new(),
         entra: Vec::new(),
+        rolle: None,
     }
 }
 

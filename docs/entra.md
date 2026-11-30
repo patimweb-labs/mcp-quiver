@@ -180,7 +180,8 @@ az ad app credential reset --id "$APP" --append --cert @quiver.crt --display-nam
 | "groups-Überlauf" | Too many groups in the token. In step 2, choose "Groups assigned to the application" |
 | Signed in, but no tools | The group has no set yet, or the user is only a member through a nested group |
 | Group does not appear | No direct member has signed in yet, or it is not assigned to the app |
-| "Kein Zugriff" in the administration | The account lacks the admin role (step 7) |
+| "No access" after signing in | No group is assigned to the account (task 24). An admin adds it to a group |
+| Menu without library, groups, devices, users | The role is member (task 24). It only sees Overview and My devices; a role is set on the user or on a group |
 | "Host passt nicht zur Basis-URL" | Call exactly the address from `QUIVER_OEFFENTLICH` (`localhost` is not `127.0.0.1`) |
 
 ## Security

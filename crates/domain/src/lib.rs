@@ -14,7 +14,10 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub mod rechte;
 pub mod updates;
+
+pub use rechte::{Recht, Rolle};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -353,6 +356,11 @@ pub struct Gruppe {
     /// Namen sind änderbar und deshalb keine Grundlage für Rechte.
     #[serde(default)]
     pub entra: Vec<String>,
+    /// Rolle, die Mitglieder dieser Gruppe bekommen (Aufgabe 24). Höchste
+    /// gilt. `None` heißt: diese Gruppe vergibt keine Rolle. Der Server legt
+    /// eine Gruppe aus Entra **nie** mit einer Rolle an.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rolle: Option<Rolle>,
 }
 
 /// Ein eingebundenes Gerät.

@@ -179,7 +179,7 @@ async function main() {
     await seite.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
     await seite.getByLabel("Passwort wiederholen").fill(PASSWORT);
     await seite.getByRole("button", { name: "Root anlegen und anmelden" }).click();
-    await seite.getByRole("heading", { level: 1, name: "Überblick" }).waitFor();
+    await seite.getByRole("heading", { level: 1, name: "Übersicht" }).waitFor();
     console.log("ok: eingerichtet und angemeldet");
 
     // 2. Daten anlegen (mit der Sitzung des Browsers): ein Eintrag, ein Satz.
@@ -217,7 +217,7 @@ async function main() {
     if (!/passwort/i.test(text)) {
       throw new Error(`unerwartete Meldung beim falschen Passwort: ${text}`);
     }
-    if (await seite.getByRole("heading", { level: 1, name: "Überblick" }).count()) {
+    if (await seite.getByRole("heading", { level: 1, name: "Übersicht" }).count()) {
       throw new Error("falsches Passwort hat angemeldet");
     }
     console.log("ok: falsches Passwort abgewiesen");
@@ -225,7 +225,7 @@ async function main() {
     // 5. Richtiges Passwort: die Übersicht lädt mit Daten.
     await seite.getByLabel("Passwort").fill(PASSWORT);
     await seite.getByRole("button", { name: "Anmelden" }).click();
-    await seite.getByRole("heading", { level: 1, name: "Überblick" }).waitFor();
+    await seite.getByRole("heading", { level: 1, name: "Übersicht" }).waitFor();
     await seite.getByText("Einträge", { exact: false }).first().waitFor();
     console.log("ok: angemeldet und Übersicht geladen");
 

@@ -356,6 +356,7 @@ mod tests {
             titel: String::from("Gruppe"),
             saetze: Vec::new(),
             entra: Vec::new(),
+            rolle: None,
         };
         assert_eq!(gruppe_pruefen(&gruppe), Ok(()));
         let mut zu_viel = gruppe.clone();

@@ -274,6 +274,7 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
         titel: "Team".into(),
         saetze,
         entra: Vec::new(),
+        rolle: None,
     };
     p.put("/admin/gruppen/team", &gruppe(Vec::new())).await;
 
@@ -497,6 +498,7 @@ async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
             titel: "Team".into(),
             saetze: vec![SatzId::neu("basis")],
             entra: Vec::new(),
+            rolle: None,
         },
     )
     .await;
@@ -774,6 +776,7 @@ async fn eingebunden_mit_echo(p: &Pruefung) -> rmcp::service::RunningService<Rol
             titel: "Team".into(),
             saetze: vec![SatzId::neu("basis")],
             entra: Vec::new(),
+            rolle: None,
         },
     )
     .await;

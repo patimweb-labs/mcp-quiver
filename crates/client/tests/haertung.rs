@@ -173,6 +173,7 @@ impl Pruefung {
                 titel: "Team".into(),
                 saetze: vec![SatzId::neu("basis")],
                 entra: Vec::new(),
+                rolle: None,
             },
         )
         .await;

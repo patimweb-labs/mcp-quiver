@@ -49,7 +49,12 @@ import {
   zielrolle,
 } from "../logik/benutzer";
 import { zeitpunkt } from "../logik/format";
-import { ROLLEN, rolle_eintrag, rollen_text } from "../logik/rollen";
+import {
+  ROLLEN,
+  rolle_eintrag,
+  rolle_herkunft_text,
+  rollen_text,
+} from "../logik/rollen";
 import { type Zustand, fehler, fertig, laedt } from "../logik/seite";
 import GruppenVonBenutzer from "./GruppenVonBenutzer.vue";
 
@@ -452,6 +457,13 @@ onMounted(laden);
                 :ton="rolle_eintrag(benutzer.rolle).ton"
                 :text="rollen_text(benutzer.rolle)"
               />
+              <!-- Aufgabe 24: die Herkunft steht dabei („Admin über Gruppe X“). -->
+              <span
+                v-if="rolle_herkunft_text(benutzer) !== ''"
+                class="klein leise kurz"
+                :title="rolle_herkunft_text(benutzer)"
+                >{{ rolle_herkunft_text(benutzer) }}</span
+              >
             </td>
             <td data-label="Gruppen">
               <ul v-if="gruppen(benutzer).length > 0" class="chips">
