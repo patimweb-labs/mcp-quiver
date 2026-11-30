@@ -308,6 +308,11 @@ impl Ablage {
         }
     }
 
+    /// Liegt die Liste dieser Fassung schon geprüft im Profil?
+    pub fn freigabe_vorhanden(&self, version: &str) -> bool {
+        self.freigabe.gespeichert(version).is_some()
+    }
+
     /// Die Liste der Fassung holen, falls sie noch nicht im Profil liegt.
     pub async fn freigabe_holen(
         &self,

@@ -58,6 +58,8 @@ pub const AUSKUNFT_BYTES_MAX: usize = 4 * 1024 * 1024;
 pub const ARCHIV_BYTES_MAX: u64 = 128 * 1024 * 1024;
 /// So lange darf eine Auskunft höchstens dauern.
 pub const AUSKUNFT_FRIST: Duration = Duration::from_secs(30);
+/// Frist für ein ganzes Archiv (ältere Releases, bis 128 MiB).
+pub const ARCHIV_FRIST: Duration = Duration::from_secs(180);
 /// So viele Weiterleitungen werden höchstens verfolgt.
 pub const WEITERLEITUNGEN_MAX: usize = 5;
 /// Nur zu diesen Hosts darf eine Weiterleitung führen.
@@ -480,7 +482,11 @@ impl Freigabe {
             }
             let antwort = http
                 .get(url.clone())
-                .timeout(AUSKUNFT_FRIST)
+                .timeout(if groesse_max > AUSKUNFT_BYTES_MAX {
+                    ARCHIV_FRIST
+                } else {
+                    AUSKUNFT_FRIST
+                })
                 .send()
                 .await
                 .map_err(Gekommen::netz)?;

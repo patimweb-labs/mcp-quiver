@@ -1085,6 +1085,10 @@ pub(crate) struct Innen {
     pub(crate) programm_wache: tokio::sync::Mutex<()>,
     /// Abstand und Fehlversuche der Programmliste (zweite Quelle).
     pub(crate) freigabe_lage: Mutex<FreigabeLage>,
+    /// Nur **ein** Abruf der Programmliste zugleich: starten viele Einträge auf
+    /// einmal, wartet der Rest auf das Ergebnis des ersten, statt dieselbe
+    /// Liste (bei älteren Releases ein ganzes Archiv) vielfach zu laden.
+    pub(crate) freigabe_wache: tokio::sync::Mutex<()>,
     /// Ist der erste Abgleich dieses Laufs noch offen? Dann zeigt das Fenster
     /// danach kurz „Alles aktuell“ (Nachtrag zu Aufgabe 37).
     pub(crate) erster_abgleich: AtomicBool,
@@ -1306,6 +1310,11 @@ impl Innen {
     /// Die Liste einer Tools-Fassung holen – mit wachsendem Abstand, damit ein
     /// fehlendes GitHub nicht im Takt abgefragt wird.
     pub(crate) async fn freigabe_holen(&self, version: &str) -> anyhow::Result<()> {
+        let _wache = self.freigabe_wache.lock().await;
+        // Hat ein anderer Eintrag sie inzwischen geholt, ist nichts zu tun.
+        if self.ablage.freigabe_vorhanden(version) {
+            return Ok(());
+        }
         {
             let lage = self
                 .freigabe_lage
@@ -3303,6 +3312,7 @@ impl Kern {
             system: quiver_domain::System::dieses(),
             programm_wache: tokio::sync::Mutex::new(()),
             freigabe_lage: Mutex::new(FreigabeLage::default()),
+            freigabe_wache: tokio::sync::Mutex::new(()),
             erster_abgleich: AtomicBool::new(true),
             fertig_zeigen: AtomicBool::new(false),
             aufstellung: konfig.aufstellung.clone(),
