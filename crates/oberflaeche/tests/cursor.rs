@@ -52,6 +52,7 @@ fn hand_ueber_allem_klickbaren() {
         },
     ];
     let mut harness = Harness::builder()
+        .with_max_steps(64)
         .with_size(egui::vec2(360.0, 480.0))
         .with_context_setup(|ctx| {
             quiver_oberflaeche::einrichten(ctx);

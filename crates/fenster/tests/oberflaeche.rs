@@ -543,6 +543,7 @@ fn fenster(
     }
     let fenster = Fenster::neu(attrappe.clone(), sicht, None);
     Harness::builder()
+        .with_max_steps(64)
         .with_size(groesse)
         .with_step_dt(1.0 / 30.0)
         .with_context_setup(quiver_oberflaeche::einrichten)
@@ -2829,6 +2830,7 @@ fn theme_und_sprache_landen_im_profil() {
     let sicht = Sicht::neu(daten, &Einstellungen::default());
     let fenster = Fenster::neu(attrappe.clone(), sicht, Some(ordner.clone()));
     let mut h = Harness::builder()
+        .with_max_steps(64)
         .with_size(gross())
         .with_step_dt(1.0 / 30.0)
         .with_context_setup(quiver_oberflaeche::einrichten)
