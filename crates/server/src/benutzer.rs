@@ -742,6 +742,17 @@ pub(crate) async fn entra_gruppe_setzen(
     }))
 }
 
+/// `GET /admin/pruefspur/stand`: hängen die Zeilen der Prüfspur aneinander?
+pub(crate) async fn pruefspur_stand(
+    State(zustand): State<Arc<Zustand>>,
+) -> Ergebnis<Json<quiver_protocol::PruefspurStand>> {
+    let stand = db(&zustand, |conn| speicher::pruefspur_pruefen(conn)).await?;
+    Ok(Json(quiver_protocol::PruefspurStand {
+        unveraendert: stand.unveraendert,
+        zeilen: stand.zeilen,
+    }))
+}
+
 pub(crate) async fn pruefspur(
     State(zustand): State<Arc<Zustand>>,
     axum::extract::Query(abfrage): axum::extract::Query<std::collections::HashMap<String, String>>,

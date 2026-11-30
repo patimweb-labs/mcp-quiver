@@ -48,16 +48,22 @@ pub(crate) async fn anmelden(
     let anfrage: Anmelden = serde_json::from_slice(&bytes)
         .map_err(|_| FehlerAntwort::ungueltig("Rumpf ist kein JSON mit code und name"))?;
 
+    // Die Form des Codes steht im Vertrag (`XXXX-XXXX`, neun Zeichen). Was
+    // länger ist, kann keiner sein: das wird abgewiesen, **bevor** daraus ein
+    // Schlüssel für die Drossel wird.
+    if anfrage.code.trim().chars().count() > CODE_EINGABE_MAX {
+        return Err(FehlerAntwort::ungueltig(
+            "Code hat nicht die Form XXXX-XXXX",
+        ));
+    }
     let jetzt = zustand.uhr.jetzt();
     let ip_schluessel = crate::drossel::ip_schluessel(ip);
-    let code_schluessel = format!(
-        "code:{}",
-        anfrage
-            .code
-            .trim()
-            .to_ascii_uppercase()
-            .replace(['-', ' '], "")
-    );
+    // Der Schlüssel ist ein Hash über die **normalisierte** Form: die Karte
+    // hält nie eine Eingabe in voller Länge, aus dem Schlüssel lässt sich kein
+    // Code ablesen, und Schreibweisen desselben Codes zählen zusammen.
+    let normalisiert = hilfen::code_normalisieren(&anfrage.code)
+        .unwrap_or_else(|| anfrage.code.trim().to_ascii_uppercase());
+    let code_schluessel = format!("code:{}", hilfen::hash(&normalisiert));
     for schluessel in [&ip_schluessel, &code_schluessel] {
         if let Some(sekunden) = zustand.drossel.wartezeit(schluessel, jetzt) {
             return Err(FehlerAntwort::neu(
@@ -78,6 +84,10 @@ pub(crate) async fn anmelden(
     ergebnis
 }
 
+/// So lang darf die Eingabe eines Einmal-Codes höchstens sein (Vertragsform
+/// `XXXX-XXXX` mit Luft für Bindestriche und Leerzeichen).
+pub const CODE_EINGABE_MAX: usize = 16;
+
 /// Ist der Rumpf an der Grenze gescheitert (und nicht an der Leitung)?
 fn ist_zu_gross(fehler: &axum::Error) -> bool {
     use std::error::Error as _;
@@ -96,6 +106,17 @@ async fn anmelden_intern(
     let name = anfrage.name.trim().to_string();
     if name.is_empty() {
         return Err(FehlerAntwort::ungueltig("Name fehlt"));
+    }
+    // Derselbe Name wie überall: er steht in der Verwaltung, im Soll und in
+    // jeder Meldung des Geräts.
+    if name.chars().count() > crate::grenzen::NAME_MAX {
+        return Err(FehlerAntwort::unverarbeitbar(format!(
+            "Name ist zu lang (höchstens {} Zeichen)",
+            crate::grenzen::NAME_MAX
+        )));
+    }
+    if name.chars().any(char::is_control) {
+        return Err(FehlerAntwort::unverarbeitbar("Name enthält Steuerzeichen"));
     }
     let token = hilfen::token_erzeugen();
     let hash = hilfen::hash(&token);

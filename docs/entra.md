@@ -89,11 +89,18 @@ Alternative **secret** (if allowed): create it under **Client secrets** and stor
 ```bash
 docker run -d --name quiver --restart unless-stopped \
   -p 127.0.0.1:8740:8740 \
+  --read-only --tmpfs /tmp:size=32m,mode=1777 \
+  --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --memory 512m --pids-limit 256 \
   -e QUIVER_OEFFENTLICH=<ADRESSE> \
   -e QUIVER_ENTRA_TENANT=<TENANT> \
   -e QUIVER_ENTRA_CLIENT_ID=<APP> \
   -v quiver-daten:/daten mcp-quiver-server
 ```
+
+The same limits as in [betrieb.md](betrieb.md): the root file system is not
+writable, `/tmp` is a tmpfs, there are no kernel capabilities, no setuid
+escalation, and fixed limits for memory and processes.
 
 The log shows "Entra-Mandant …". From now on there are **no device codes** any more. Devices that were connected with a code before keep running until `QUIVER_ALTGERAETE=gesperrt` is set.
 

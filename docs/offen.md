@@ -84,8 +84,13 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       neues Gerät; das alte bleibt in der Verwaltung stehen.
 - [ ] Die Prüfspur der Kommandozeile nennt als Akteur `root-setzen`, nicht die
       E-Mail des Aufrufers.
-- [ ] Abgelaufene Einmal-Codes und OIDC-Zustände werden im Hintergrund
-      aufgeräumt (alle 60 s), nicht in einem eigenen Takt je Tabelle.
+- [ ] Abgelaufene Einmal-Codes werden im Hintergrund aufgeräumt (alle 60 s),
+      OIDC-Zustände zusätzlich beim Anlegen eines neuen Vorgangs (vor dem
+      Zählen). Für die Einmal-Codes gibt es keinen Takt je Tabelle.
+- [ ] Der Start verwirft Programmordner, die der Dienstbenutzer beschreiben
+      kann – geprüft wird das im Programm `quiver-server` (nach dem Lesen der
+      Umgebung). Wer die Bibliothek einbettet und `Konfig::programme` selbst
+      setzt, umgeht die Prüfung.
 
 ## Client
 - [ ] Vorbelegung (Aufgabe 36): ein **fester** Wert wirkt erst beim nächsten

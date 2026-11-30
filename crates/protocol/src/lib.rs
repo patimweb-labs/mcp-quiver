@@ -455,6 +455,16 @@ fn eins() -> u32 {
     1
 }
 
+/// Ist die Prüfspur unverändert? (Härtung: die Zeilen hängen als Kette
+/// aneinander.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PruefspurStand {
+    /// Hängen alle Zeilen aneinander, wie sie sollen?
+    pub unveraendert: bool,
+    /// Wie viele Zeilen geprüft wurden.
+    pub zeilen: u32,
+}
+
 /// Eine in Anmeldungen gesehene Entra-Gruppe (Aufgabe 23).
 ///
 /// Der Server legt für jede Id **einmal** eine quiver-Gruppe an; Titel und

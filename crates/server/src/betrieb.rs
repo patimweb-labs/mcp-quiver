@@ -31,6 +31,10 @@ use tokio::sync::Semaphore;
 /// Zeitlimit für die Kopfzeilen einer Anfrage.
 pub const KOPF_ZEIT: Duration = Duration::from_secs(10);
 /// So viele Verbindungen dürfen gleichzeitig offen sein.
+///
+/// Davon nimmt ein Ereignis-Strom einen Platz, aber die Ströme haben ein
+/// eigenes, kleineres Kontingent ([`crate::STROEME_GESAMT`]): Anmeldung und
+/// Verwaltung finden immer einen freien Platz.
 pub const VERBINDUNGEN: usize = 256;
 /// So lange dürfen offene Anfragen beim Herunterfahren noch laufen.
 pub const ENDE_ZEIT: Duration = Duration::from_secs(5);
