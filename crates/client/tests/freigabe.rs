@@ -477,6 +477,11 @@ async fn ein_programm_ohne_release_wartet_auf_bestaetigung() {
 
 /// Ein hängender Programm-Download hält keinen anderen Eintrag an und lässt
 /// sich sofort abbrechen.
+///
+/// Nur unter Unix: der Test löscht die Datei eines **laufenden** Programms,
+/// was Windows nicht zulässt. Die geprüfte Logik (Laden außerhalb der Sperre,
+/// Abbruch) ist auf allen Systemen dieselbe.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ein_haengendes_laden_haelt_andere_eintraege_nicht_an() {
     let inhalt = attrappe();
