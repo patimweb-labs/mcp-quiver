@@ -562,6 +562,10 @@ struct Stand {
     lokale_werte: BTreeMap<EintragId, Werte>,
     /// Geheimwerte im Speicher (Quelle bleibt der Tresor).
     geheim: BTreeMap<EintragId, Werte>,
+    /// Zählt jede Änderung an `geheim` am Gerät. Der Abgleich liest den Tresor
+    /// außerhalb der Sperre; hat sich der Zähler inzwischen bewegt, schreibt er
+    /// seinen älteren Stand **nicht** zurück, sondern liest neu.
+    geheim_stand: u64,
     /// Zugänge je Eintrag: Name → nicht-geheime Werte (Aufgabe 14).
     zugaenge: BTreeMap<EintragId, BTreeMap<String, Werte>>,
     /// Geheimwerte der Zugänge im Speicher (Quelle bleibt der Tresor).
@@ -1613,7 +1617,25 @@ impl Innen {
     /// und zwar in `spawn_blocking`: ein Dateizugriff gehört nicht in den
     /// async-Aufgabenbereich, in dem die Oberfläche weiterläuft (Paket 3).
     pub(crate) async fn geheim_laden(self: &Arc<Self>, soll: &Soll) {
-        let gespeicherte_zugaenge = self.stand().zugaenge.clone();
+        // Wird während des Lesens am Gerät ein Geheimnis gesetzt, ist das
+        // Gelesene veraltet: dann noch einmal (höchstens ein paar Mal).
+        for _ in 0..5 {
+            if self.geheim_laden_einmal(soll).await {
+                return;
+            }
+        }
+        tracing::warn!(
+            "Geheimwerte änderten sich während jedes Abgleichs; der nächste holt sie nach"
+        );
+    }
+
+    /// Ein Durchgang von [`Innen::geheim_laden`]; `false` heißt: während des
+    /// Lesens hat sich am Gerät etwas geändert, nichts wurde übernommen.
+    async fn geheim_laden_einmal(self: &Arc<Self>, soll: &Soll) -> bool {
+        let (gespeicherte_zugaenge, stand_vorher) = {
+            let stand = self.stand();
+            (stand.zugaenge.clone(), stand.geheim_stand)
+        };
         // Erst sammeln, was gebraucht wird – in derselben Reihenfolge, in der
         // es nachher zugeordnet wird.
         let mut schluessel: Vec<String> = Vec::new();
@@ -1665,7 +1687,7 @@ impl Innen {
             Err(fehler) => {
                 tracing::warn!("Tresor nicht lesbar: {fehler:#}");
                 self.tresor_fehler_setzen(Some(format!("{fehler:#}")));
-                return;
+                return true;
             }
         };
 
@@ -1694,8 +1716,12 @@ impl Innen {
             alle.insert(id, eigene);
         }
         let mut stand = self.stand();
+        if stand.geheim_stand != stand_vorher {
+            return false;
+        }
         stand.geheim = alle;
         stand.zugang_geheim = zugangs_geheim;
+        true
     }
 
     /// Den Zustand des Tresors im Modell führen (Paket 3): das Fenster zeigt
@@ -3135,7 +3161,22 @@ impl Kern {
         }
         // Eine Sperre je Profil: zwei Kerne auf demselben Ordner würden sich
         // gegenseitig die Dateien überschreiben.
-        let profil_sperre = profil_sperren(&konfig.profil)?;
+        // Ein Neustart (nach einem Update, oder gleich nach dem Beenden) kann
+        // das alte Programm noch beim Aufräumen treffen: kurz warten, statt
+        // sofort „schon benutzt“ zu melden. Ein wirklich zweiter Kern bleibt
+        // ausgeschlossen – nach der Frist kommt dieselbe Meldung.
+        let profil_sperre = {
+            let ende = std::time::Instant::now() + Duration::from_secs(2);
+            loop {
+                match profil_sperren(&konfig.profil) {
+                    Ok(sperre) => break sperre,
+                    Err(_) if std::time::Instant::now() < ende => {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                    Err(fehler) => return Err(fehler),
+                }
+            }
+        };
         let (mut gespeichert, mut profil_hinweis) =
             profil::Profil::laden_mit_hinweis(&konfig.profil);
         if let Some(hinweis) = rechte_hinweis {
@@ -3193,6 +3234,7 @@ impl Kern {
                 .map(|(id, werte)| (EintragId::neu(id.clone()), werte.clone()))
                 .collect(),
             geheim: BTreeMap::new(),
+            geheim_stand: 0,
             zugaenge: gespeichert
                 .zugaenge
                 .iter()
@@ -3976,6 +4018,7 @@ impl Kern {
                     gespeichert.insert(name, wert);
                 }
             }
+            stand.geheim_stand += 1;
             let gespeichert = stand.geheim.entry(eintrag.clone()).or_default();
             for (name, wert) in geheim {
                 if wert.is_empty() {
@@ -4165,6 +4208,7 @@ impl Kern {
                     let Some(eintrag) = bekannt.get(id) else {
                         continue;
                     };
+                    stand.geheim_stand += 1;
                     let gespeichert = stand.geheim.entry(eintrag.clone()).or_default();
                     for (feld, wert) in werte {
                         if !wert.trim().is_empty() {
