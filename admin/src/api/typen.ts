@@ -536,6 +536,14 @@ export interface BenutzerAendern {
   selbst_bestaetigt?: boolean;
 }
 
+/** Ist die Prüfspur unverändert? (`PruefspurStand`) */
+export interface PruefspurStand {
+  /** Hängen alle Zeilen aneinander, wie sie sollen? */
+  unveraendert: boolean;
+  /** Wie viele Zeilen geprüft wurden. */
+  zeilen: number;
+}
+
 /** Ein Eintrag der Prüfspur (`PruefspurEintrag`); ohne Geheimnisse. */
 export interface PruefspurEintrag {
   /** RFC 3339. */

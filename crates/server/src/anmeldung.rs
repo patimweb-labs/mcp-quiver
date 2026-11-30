@@ -54,8 +54,15 @@ const FEHLERTEXT_MAX: usize = 200;
 ///
 /// Jeder Start legt eine Zeile in `oidc_zustand` an. Die Zahl der offenen
 /// Vorgänge bleibt begrenzt, damit Tabelle und Datenbankverbindung im Rahmen
-/// bleiben; darüber antwortet der Start mit 503 und einem Hinweis.
+/// bleiben. Ist die Grenze erreicht, weicht der **älteste** Vorgang: ein
+/// einzelner Dritter soll die Anmeldung nicht für alle sperren können.
 pub const OFFENE_VORGAENGE_MAX: usize = 2_000;
+/// So viele offene Vorgänge darf **eine** Adresse anhäufen.
+///
+/// Das ist der Selbstschutz: wer von einer Adresse aus Vorgänge startet ohne
+/// sie zu beenden, bekommt dort 503 – die anderen Adressen merken davon
+/// nichts.
+pub const OFFENE_VORGAENGE_JE_ADRESSE: usize = 50;
 
 /// Ein Weiterleitung, wahlweise mit einem Cookie (Set-Cookie).
 fn weiter(status: StatusCode, ziel: &str, cookie: Option<String>) -> Response {
@@ -131,7 +138,7 @@ pub(crate) async fn geraet_start(
     if let Some(fehler) = start_drosseln(&zustand, ip) {
         return fehler.seite(sprache);
     }
-    match start(&zustand, &abfrage).await {
+    match start(&zustand, &abfrage, ip).await {
         Ok(antwort) => antwort,
         Err(fehler) => fehler.seite(sprache),
     }
@@ -152,6 +159,7 @@ fn abfrage_aus(req: &axum::extract::Request) -> HashMap<String, String> {
 async fn start(
     zustand: &Arc<Zustand>,
     abfrage: &HashMap<String, String>,
+    ip: Option<std::net::IpAddr>,
 ) -> Result<Response, SeitenFehler> {
     if zustand.oidc.is_none() {
         return Err(SeitenFehler::nicht_gefunden(
@@ -193,7 +201,16 @@ async fn start(
         )));
     }
 
-    starte(zustand, "geraet", &challenge, port, &geraetezustand, &name).await
+    starte(
+        zustand,
+        "geraet",
+        &challenge,
+        port,
+        &geraetezustand,
+        &name,
+        ip,
+    )
+    .await
 }
 
 /// Den OIDC-Vorgang anlegen und den Browser zu Entra schicken.
@@ -204,6 +221,7 @@ async fn starte(
     port: u16,
     geraetezustand: &str,
     name: &str,
+    ip: Option<std::net::IpAddr>,
 ) -> Result<Response, SeitenFehler> {
     let Some(oidc) = zustand.oidc.as_ref() else {
         return Err(SeitenFehler::nicht_gefunden(Paar::neu(
@@ -213,6 +231,8 @@ async fn starte(
     };
     let jetzt = zustand.uhr.jetzt();
     let offene_max = zustand.konfig.offene_vorgaenge_max;
+    let je_adresse = zustand.konfig.offene_vorgaenge_je_adresse;
+    let ip_schluessel = crate::drossel::ip_schluessel(ip);
     let state = krypto::zufall_b64(32);
     let nonce = krypto::zufall_b64(32);
     let verifier = krypto::zufall_b64(32);
@@ -233,19 +253,31 @@ async fn starte(
         let name = name.clone();
         let modus = modus.clone();
         move |conn| {
-            // Obergrenze offener Vorgänge: darüber 503 statt weiterer Zeilen.
-            // Aufgeräumt wird im Hintergrund (`refresh::hintergrund`), nicht
-            // hier im Anfragepfad.
-            if speicher::oidc_offen(conn)? >= offene_max {
+            // Abgelaufene Vorgänge zählen nicht mit: sie werden hier gelöscht,
+            // bevor gezählt wird (Index auf `gueltig_bis`).
+            speicher::oidc_aufraeumen(conn, jetzt)?;
+            // Je Adresse gilt ein eigenes, kleineres Kontingent: wer von hier
+            // Vorgänge anhäuft, bekommt hier 503.
+            if speicher::oidc_offen_je(conn, &ip_schluessel)? >= je_adresse {
                 return Ok(Err(SeitenFehler::nicht_verfuegbar(Paar::neu(
-                    "gerade laufen zu viele Anmeldungen; bitte in einigen Minuten erneut versuchen",
-                    "too many sign-in attempts are pending; please try again in a few minutes",
+                    "von dieser Adresse laufen gerade zu viele Anmeldungen; \
+                     bitte in einigen Minuten erneut versuchen",
+                    "too many sign-in attempts are pending from this address; \
+                     please try again in a few minutes",
                 ))));
+            }
+            // Die Gesamtgrenze schützt die Tabelle: ist sie erreicht, weicht
+            // der älteste Vorgang. Ein Dritter soll die Anmeldung für alle
+            // nicht sperren können.
+            if speicher::oidc_offen(conn)? >= offene_max {
+                let weg = speicher::oidc_offen(conn)?.saturating_sub(offene_max) + 1;
+                speicher::oidc_verdraengen(conn, weg)?;
             }
             speicher::oidc_anlegen(
                 conn,
                 &hilfen::hash(&state),
                 &OidcZustand {
+                    ip: ip_schluessel,
                     cookie_hash: hilfen::hash(&cookie),
                     verifier,
                     nonce,
@@ -296,7 +328,7 @@ pub(crate) async fn admin_start(
     if let Some(fehler) = start_drosseln(&zustand, ip) {
         return fehler.seite(sprache);
     }
-    match starte(&zustand, "admin", "", 0, "", "").await {
+    match starte(&zustand, "admin", "", 0, "", "", ip).await {
         Ok(antwort) => antwort,
         Err(fehler) => fehler.seite(sprache),
     }

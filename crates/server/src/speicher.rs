@@ -21,6 +21,7 @@ use time::OffsetDateTime;
 
 use crate::hilfen;
 use quiver_protocol::Rolle;
+use sha2::{Digest, Sha256};
 
 pub const EINTRAEGE: &str = "eintraege";
 pub const SAETZE: &str = "saetze";
@@ -45,7 +46,9 @@ pub const UNBEGRENZT: &str = "unbegrenzt";
 ///     eine `root`-Rolle an einer Gruppe tragen (von Hand in die Ablage
 ///     gekommen): die wird entfernt, denn Root kommt nie über eine
 ///     Mitgliedschaft.
-pub const SCHEMA_VERSION: i64 = 7;
+/// 8 = Härtung: jede Zeile der Prüfspur trägt den Hash der vorherigen
+///     (`kette`); der Bestand wird bei der Migration einmal nachgerechnet.
+pub const SCHEMA_VERSION: i64 = 8;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS eintraege (id TEXT PRIMARY KEY, json TEXT NOT NULL);
@@ -96,7 +99,8 @@ CREATE TABLE IF NOT EXISTS pruefspur (
     art           TEXT NOT NULL,
     akteur        TEXT NOT NULL,
     text          TEXT NOT NULL,
-    anzahl        INTEGER NOT NULL DEFAULT 1
+    anzahl        INTEGER NOT NULL DEFAULT 1,
+    kette         TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS pruefspur_zeit ON pruefspur (zeit);
 CREATE INDEX IF NOT EXISTS pruefspur_art_akteur ON pruefspur (art, akteur, zeit);
@@ -114,9 +118,11 @@ CREATE TABLE IF NOT EXISTS oidc_zustand (
     port          INTEGER NOT NULL,
     geraetezustand TEXT NOT NULL,
     name          TEXT NOT NULL,
-    gueltig_bis   TEXT NOT NULL
+    gueltig_bis   TEXT NOT NULL,
+    ip            TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS oidc_zustand_gueltig ON oidc_zustand (gueltig_bis);
+CREATE INDEX IF NOT EXISTS oidc_zustand_ip ON oidc_zustand (ip);
 CREATE TABLE IF NOT EXISTS bestaetigungen (
     token_hash    TEXT PRIMARY KEY,
     cookie_hash   TEXT NOT NULL,
@@ -342,6 +348,24 @@ fn migrieren(conn: &Connection) -> anyhow::Result<()> {
             "ALTER TABLE pruefspur ADD COLUMN anzahl INTEGER NOT NULL DEFAULT 1",
             [],
         )?;
+    }
+    // Härtung: offene Anmeldevorgänge werden je Adresse gezählt; dafür merkt
+    // sich die Zeile, von welcher Adresse sie stammt.
+    if !spalte_existiert(conn, "oidc_zustand", "ip")? {
+        conn.execute(
+            "ALTER TABLE oidc_zustand ADD COLUMN ip TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    // Härtung: die Prüfspur wird zu einer Kette. Was schon da ist, bekommt
+    // seine Hashes einmal nachgerechnet – sonst wäre jede alte Zeile ein
+    // Bruch.
+    if !spalte_existiert(conn, "pruefspur", "kette")? {
+        conn.execute(
+            "ALTER TABLE pruefspur ADD COLUMN kette TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+        kette_nachrechnen(conn)?;
     }
     // Aufgabe 24: Rollen an Gruppen. Ein Bestand von vorher kennt das Feld
     // nicht; Serde liest es als „keine Rolle“, das ist die richtige Vorgabe.
@@ -1221,6 +1245,60 @@ pub fn sitzungen_aufraeumen(conn: &Connection, jetzt: OffsetDateTime) -> anyhow:
 /// Wie lange die Prüfspur bleibt.
 pub const PRUEFSPUR_TAGE: i64 = 180;
 
+/// Der Hash einer Zeile: er nimmt den Hash der vorherigen mit auf.
+///
+/// Damit hängt jede Zeile an der davor: eine geänderte, eingefügte oder
+/// entfernte Zeile in der Mitte fällt beim Nachrechnen auf. `anzahl` gehört
+/// nicht dazu – ein Fehlversuchszähler wächst im selben Eintrag, ohne dass die
+/// Zeile eine andere wird.
+fn kette_berechnen(vorherige: &str, zeit: &str, art: &str, akteur: &str, text: &str) -> String {
+    let mut h = Sha256::new();
+    for teil in [vorherige, zeit, art, akteur, text] {
+        h.update(teil.as_bytes());
+        h.update(b"\n");
+    }
+    hex::encode(h.finalize())
+}
+
+/// Die Kette über einen ganzen Bestand legen (Migration und Nachrechnen).
+fn kette_nachrechnen(conn: &Connection) -> anyhow::Result<()> {
+    let mut stmt = conn.prepare("SELECT id, zeit, art, akteur, text FROM pruefspur ORDER BY id")?;
+    let zeilen = stmt
+        .query_map([], |zeile| {
+            Ok((
+                zeile.get::<_, i64>(0)?,
+                zeile.get::<_, String>(1)?,
+                zeile.get::<_, String>(2)?,
+                zeile.get::<_, String>(3)?,
+                zeile.get::<_, String>(4)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(stmt);
+    let mut vorherige = String::new();
+    for (id, zeit, art, akteur, text) in zeilen {
+        let kette = kette_berechnen(&vorherige, &zeit, &art, &akteur, &text);
+        conn.execute(
+            "UPDATE pruefspur SET kette = ?2 WHERE id = ?1",
+            params![id, kette],
+        )?;
+        vorherige = kette;
+    }
+    Ok(())
+}
+
+/// Die letzte Kette der Spur (leer, wenn es keine Zeile gibt).
+fn letzte_kette(conn: &Connection) -> anyhow::Result<String> {
+    Ok(conn
+        .query_row(
+            "SELECT kette FROM pruefspur ORDER BY id DESC LIMIT 1",
+            [],
+            |zeile| zeile.get::<_, String>(0),
+        )
+        .optional()?
+        .unwrap_or_default())
+}
+
 pub fn pruefspur_schreiben(
     conn: &Connection,
     jetzt: OffsetDateTime,
@@ -1228,11 +1306,59 @@ pub fn pruefspur_schreiben(
     akteur: &str,
     text: &str,
 ) -> anyhow::Result<()> {
+    let zeit = hilfen::als_text(jetzt);
+    let kette = kette_berechnen(&letzte_kette(conn)?, &zeit, art, akteur, text);
     conn.execute(
-        "INSERT INTO pruefspur (zeit, art, akteur, text) VALUES (?1, ?2, ?3, ?4)",
-        params![hilfen::als_text(jetzt), art, akteur, text],
+        "INSERT INTO pruefspur (zeit, art, akteur, text, kette) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![zeit, art, akteur, text, kette],
     )?;
     Ok(())
+}
+
+/// Was beim Nachrechnen der Kette herauskam.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpurStand {
+    /// Wie viele Zeilen geprüft wurden.
+    pub zeilen: u32,
+    /// Hängen alle Zeilen aneinander, wie sie sollen?
+    pub unveraendert: bool,
+}
+
+/// Die Kette der Prüfspur nachrechnen.
+///
+/// Geprüft wird ab der ältesten vorhandenen Zeile: sie ist der Anker (ihr Hash
+/// nennt einen Vorgänger, der beim Aufräumen weggefallen sein kann). Jede
+/// weitere Zeile muss den Hash ihrer Vorgängerin tragen.
+pub fn pruefspur_pruefen(conn: &Connection) -> anyhow::Result<SpurStand> {
+    let mut stmt =
+        conn.prepare("SELECT zeit, art, akteur, text, kette FROM pruefspur ORDER BY id")?;
+    let zeilen = stmt
+        .query_map([], |zeile| {
+            Ok((
+                zeile.get::<_, String>(0)?,
+                zeile.get::<_, String>(1)?,
+                zeile.get::<_, String>(2)?,
+                zeile.get::<_, String>(3)?,
+                zeile.get::<_, String>(4)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut unveraendert = true;
+    let mut vorherige: Option<String> = None;
+    let mut anzahl = 0u32;
+    for (zeit, art, akteur, text, kette) in zeilen {
+        if let Some(vorherige) = &vorherige {
+            if kette_berechnen(vorherige, &zeit, &art, &akteur, &text) != kette {
+                unveraendert = false;
+            }
+        }
+        vorherige = Some(kette);
+        anzahl = anzahl.saturating_add(1);
+    }
+    Ok(SpurStand {
+        zeilen: anzahl,
+        unveraendert,
+    })
 }
 
 /// Ein Fehlversuch je Adresse und Stunde: ein Eintrag mit Zähler statt einer
@@ -1256,9 +1382,11 @@ pub fn pruefspur_fehlschlag(
     if getroffen > 0 {
         return Ok(());
     }
+    let kette = kette_berechnen(&letzte_kette(conn)?, &zeit, "fehlschlag", akteur, text);
     conn.execute(
-        "INSERT INTO pruefspur (zeit, art, akteur, text, anzahl) VALUES (?1, 'fehlschlag', ?2, ?3, 1)",
-        params![zeit, akteur, text],
+        "INSERT INTO pruefspur (zeit, art, akteur, text, anzahl, kette) \
+         VALUES (?1, 'fehlschlag', ?2, ?3, 1, ?4)",
+        params![zeit, akteur, text, kette],
     )?;
     Ok(())
 }
@@ -1328,6 +1456,8 @@ pub fn pruefspur_liste(conn: &Connection, limit: u32) -> anyhow::Result<Vec<Prue
 /// Ein laufender Entra-Anmeldevorgang (vor der Rückkehr).
 #[derive(Debug, Clone)]
 pub struct OidcZustand {
+    /// Von welcher Adresse der Vorgang gestartet wurde (Drossel-Schlüssel).
+    pub ip: String,
     pub cookie_hash: String,
     pub verifier: String,
     pub nonce: String,
@@ -1348,8 +1478,8 @@ pub fn oidc_anlegen(
 ) -> anyhow::Result<()> {
     conn.execute(
         "INSERT INTO oidc_zustand (state_hash, cookie_hash, verifier, nonce, challenge, modus, \
-         port, geraetezustand, name, gueltig_bis) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         port, geraetezustand, name, gueltig_bis, ip) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             state_hash,
             zustand.cookie_hash,
@@ -1360,7 +1490,8 @@ pub fn oidc_anlegen(
             zustand.port,
             zustand.geraetezustand,
             zustand.name,
-            zustand.gueltig_bis
+            zustand.gueltig_bis,
+            zustand.ip
         ],
     )?;
     Ok(())
@@ -1433,6 +1564,8 @@ pub fn oidc_nehmen(
             geraetezustand,
             name,
             gueltig_bis,
+            // Beim Nehmen nicht mehr gebraucht: der Vorgang ist unterwegs.
+            ip: String::new(),
         },
         gueltig,
     )))
@@ -1457,6 +1590,28 @@ pub fn oidc_offen(conn: &Connection) -> anyhow::Result<usize> {
         zeile.get(0)
     })?;
     Ok(usize::try_from(n).unwrap_or(usize::MAX))
+}
+
+/// Wie viele offene Anmeldevorgänge von dieser Adresse stammen?
+pub fn oidc_offen_je(conn: &Connection, ip: &str) -> anyhow::Result<usize> {
+    let n: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM oidc_zustand WHERE ip = ?1",
+        params![ip],
+        |zeile| zeile.get(0),
+    )?;
+    Ok(usize::try_from(n).unwrap_or(usize::MAX))
+}
+
+/// Die ältesten offenen Vorgänge verdrängen, damit ein neuer Platz hat.
+///
+/// Die ältesten zuerst: die laufen ohnehin bald ab, und wer zuerst angefangen
+/// hat, hat am längsten gewartet. Gibt zurück, wie viele Zeilen wichen.
+pub fn oidc_verdraengen(conn: &Connection, anzahl: usize) -> anyhow::Result<usize> {
+    Ok(conn.execute(
+        "DELETE FROM oidc_zustand WHERE state_hash IN \
+         (SELECT state_hash FROM oidc_zustand ORDER BY gueltig_bis ASC, rowid ASC LIMIT ?1)",
+        params![i64::try_from(anzahl).unwrap_or(i64::MAX)],
+    )?)
 }
 
 /// Eine wartende Bestätigung nach der Rückkehr von Entra.
@@ -2824,6 +2979,80 @@ mod tests {
         assert_eq!(liste.len(), 1);
         assert_eq!(liste[0].text, "neu");
         assert_eq!(liste[0].anzahl, 1);
+    }
+
+    /// Die Prüfspur ist eine Kette: eine geänderte Zeile in der Mitte fällt
+    /// beim Nachrechnen auf, eine unveränderte nicht.
+    #[test]
+    fn die_pruefspur_haengt_aneinander() {
+        let conn = gedaechtnis();
+        let zeit = jetzt();
+        for (nummer, text) in ["erst", "dann", "zuletzt"].iter().enumerate() {
+            pruefspur_schreiben(&conn, zeit, "test", "wer", text).unwrap();
+            assert_eq!(
+                nummer + 1,
+                pruefspur_pruefen(&conn).unwrap().zeilen as usize
+            );
+        }
+        let stand = pruefspur_pruefen(&conn).unwrap();
+        assert!(stand.unveraendert, "unverändert heißt unverändert");
+
+        // Ein Fehlversuchszähler wächst im selben Eintrag – das ist keine
+        // Änderung der Zeile.
+        pruefspur_fehlschlag(&conn, zeit, "ip:203.0.113.9", "Root-Anmeldung").unwrap();
+        pruefspur_fehlschlag(&conn, zeit, "ip:203.0.113.9", "Root-Anmeldung").unwrap();
+        assert!(pruefspur_pruefen(&conn).unwrap().unveraendert);
+
+        // Eine Zeile in der Mitte geändert: die Kette bricht.
+        conn.execute(
+            "UPDATE pruefspur SET text = 'etwas anderes' WHERE text = 'dann'",
+            [],
+        )
+        .unwrap();
+        assert!(!pruefspur_pruefen(&conn).unwrap().unveraendert);
+    }
+
+    /// Eine Zeile entfernt: die Kette bricht an der Lücke.
+    #[test]
+    fn eine_entfernte_zeile_faellt_auf() {
+        let conn = gedaechtnis();
+        let zeit = jetzt();
+        for text in ["erst", "weg", "zuletzt"] {
+            pruefspur_schreiben(&conn, zeit, "test", "wer", text).unwrap();
+        }
+        conn.execute("DELETE FROM pruefspur WHERE text = 'weg'", [])
+            .unwrap();
+        assert!(!pruefspur_pruefen(&conn).unwrap().unveraendert);
+    }
+
+    /// Ein Bestand ohne Kette (vor der Migration) wird beim Öffnen
+    /// nachgerechnet: alte Zeilen sind kein Bruch.
+    #[test]
+    fn ein_alter_bestand_wird_nachgerechnet() {
+        let ordner = ordner("spur-kette-migration");
+        let pfad = ordner.join("quiver.db");
+        {
+            let conn = Connection::open(&pfad).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE pruefspur (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    zeit TEXT NOT NULL, art TEXT NOT NULL, akteur TEXT NOT NULL,
+                    text TEXT NOT NULL, anzahl INTEGER NOT NULL DEFAULT 1);
+                 INSERT INTO pruefspur (zeit, art, akteur, text) VALUES
+                    ('2026-01-01T10:00:00Z', 'test', 'wer', 'erst'),
+                    ('2026-01-01T11:00:00Z', 'test', 'wer', 'dann');
+                 PRAGMA user_version = 7;",
+            )
+            .unwrap();
+        }
+        let conn = oeffnen(&pfad).unwrap();
+        let stand = pruefspur_pruefen(&conn).unwrap();
+        assert_eq!(stand.zeilen, 2);
+        assert!(stand.unveraendert, "alte Zeilen sind kein Bruch");
+        // Und es geht weiter wie gewohnt.
+        pruefspur_schreiben(&conn, jetzt(), "test", "wer", "neu").unwrap();
+        assert!(pruefspur_pruefen(&conn).unwrap().unveraendert);
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 
     fn jetzt() -> OffsetDateTime {

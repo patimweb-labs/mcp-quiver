@@ -57,6 +57,13 @@ const PAKET_FRIST: Duration = Duration::from_secs(30 * 60);
 const PRUEFSUMMEN_BYTES_MAX: usize = 256 * 1024;
 /// So viele Zeilenstücke liefert ein Strom höchstens (64 KiB je Stück).
 const STROM_STUECK: u64 = 64 * 1024;
+/// So groß darf `<daten>/updates` insgesamt werden. Ist die Ablage größer,
+/// weicht die **älteste** Version – die neueste braucht der nächste Abruf.
+pub const PAKETE_GESAMT_MAX: u64 = 2 * 1024 * 1024 * 1024;
+/// So viel Platz muss auf dem Dateisystem der Ablage frei bleiben. Darunter
+/// wird nichts mehr geladen: die Pakete liegen im selben Verzeichnis wie die
+/// Datenbank, und eine volle Platte hielte jede Schreiboperation an.
+pub const PLATZ_FREI_MIN: u64 = 1024 * 1024 * 1024;
 
 /// Was der Server über die Veröffentlichung weiß.
 #[derive(Default)]
@@ -214,6 +221,127 @@ async fn pruefen(zustand: &Arc<Zustand>) -> anyhow::Result<()> {
 /// Der Ordner der Pakete einer Version: `<daten>/updates/<version>`.
 fn paket_ordner(zustand: &Zustand, version: &str) -> PathBuf {
     zustand.konfig.daten.join("updates").join(version)
+}
+
+/// Die Wurzel der Paketablage: `<daten>/updates`.
+fn ablage_ordner(zustand: &Zustand) -> PathBuf {
+    zustand.konfig.daten.join("updates")
+}
+
+/// Wie groß ist die Ablage, und wie viele Versionen liegen darin?
+pub fn ablage_stand(ordner: &Path) -> (u64, usize) {
+    let Ok(eintraege) = std::fs::read_dir(ordner) else {
+        return (0, 0);
+    };
+    let mut bytes = 0u64;
+    let mut versionen = 0usize;
+    for eintrag in eintraege.flatten() {
+        if !eintrag.file_type().map(|art| art.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        versionen += 1;
+        bytes = bytes.saturating_add(ordner_groesse(&eintrag.path()));
+    }
+    (bytes, versionen)
+}
+
+/// Die Summe der Dateigrößen eines Ordners (eine Ebene: die Pakete einer
+/// Version liegen flach).
+fn ordner_groesse(ordner: &Path) -> u64 {
+    let Ok(eintraege) = std::fs::read_dir(ordner) else {
+        return 0;
+    };
+    eintraege
+        .flatten()
+        .filter_map(|eintrag| eintrag.metadata().ok())
+        .filter(|meta| meta.is_file())
+        .map(|meta| meta.len())
+        .fold(0u64, u64::saturating_add)
+}
+
+/// Die Ablage auf die Gesamtgrenze bringen: die **älteste** Version weicht
+/// zuerst, `behalten` bleibt liegen.
+///
+/// Aufgerufen wird das beim Start und nach jedem neuen Paket – nicht bei jedem
+/// Abruf. Gibt zurück, wie viele Bytes frei wurden.
+pub fn ablage_aufraeumen(ordner: &Path, behalten: Option<&str>, grenze: u64) -> u64 {
+    let (mut gesamt, _) = ablage_stand(ordner);
+    if gesamt <= grenze {
+        return 0;
+    }
+    let Ok(eintraege) = std::fs::read_dir(ordner) else {
+        return 0;
+    };
+    // Nach Änderungszeit der Version sortiert: die älteste zuerst.
+    let mut versionen: Vec<(std::time::SystemTime, PathBuf, u64)> = eintraege
+        .flatten()
+        .filter(|eintrag| {
+            eintrag
+                .file_type()
+                .map(|art| art.is_dir() && !art.is_symlink())
+                .unwrap_or(false)
+        })
+        .map(|eintrag| {
+            let pfad = eintrag.path();
+            let zeit = eintrag
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            (zeit, pfad.clone(), ordner_groesse(&pfad))
+        })
+        .collect();
+    versionen.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut frei = 0u64;
+    for (_, pfad, groesse) in versionen {
+        if gesamt <= grenze {
+            break;
+        }
+        if behalten.is_some_and(|name| pfad.file_name().and_then(|n| n.to_str()) == Some(name)) {
+            continue;
+        }
+        let name = pfad
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        match std::fs::remove_dir_all(&pfad) {
+            Ok(()) => {
+                gesamt = gesamt.saturating_sub(groesse);
+                frei = frei.saturating_add(groesse);
+                tracing::info!(version = %name, "alte Update-Pakete entfernt");
+            }
+            Err(fehler) => tracing::warn!("{name} nicht entfernbar: {fehler}"),
+        }
+    }
+    frei
+}
+
+/// Der freie Platz auf dem Dateisystem, auf dem `pfad` liegt (Bytes).
+///
+/// `None` heißt „nicht feststellbar“ (andere Betriebssysteme): dann wird nicht
+/// abgewiesen, sondern geladen.
+#[cfg(unix)]
+pub fn freier_platz(pfad: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(pfad.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `statvfs` füllt die übergebene Struktur; der Pfad ist ein
+    // gültiger, mit Null abgeschlossener C-Text.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    let ergebnis = unsafe { libc::statvfs(c.as_ptr(), &mut stat) };
+    if ergebnis != 0 {
+        return None;
+    }
+    let block = if stat.f_frsize == 0 {
+        stat.f_bsize
+    } else {
+        stat.f_frsize
+    };
+    Some((stat.f_bavail as u64).saturating_mul(block as u64))
+}
+
+#[cfg(not(unix))]
+pub fn freier_platz(_pfad: &Path) -> Option<u64> {
+    None
 }
 
 /// Eine URL als Bytes holen, mit Grenze und Frist (kein Weiterleiten über
@@ -389,9 +517,33 @@ async fn paket_bereitstellen(
     let adresse = wahl.adresse.clone().ok_or_else(|| {
         anyhow::anyhow!("die Veröffentlichung nennt keine Adresse für {}", wahl.name)
     })?;
+    // Ein Paket, ein Ladevorgang: gleichzeitige Abrufe desselben Pakets warten
+    // aufeinander und finden es danach in der Ablage. Ohne das lädt jedes Gerät
+    // seine eigene Zwischendatei – zehn Abrufe, zehnmal dieselben Bytes.
+    let wache = zustand.paket_sperre(&format!("{version}/{}", wahl.name));
+    let _wache = wache.lock().await;
+    if paket_pruefen(&ziel, wahl).await.is_ok() {
+        return Ok(ziel);
+    }
     tokio::fs::create_dir_all(&ordner)
         .await
         .map_err(|fehler| anyhow::anyhow!("die Ablage {} fehlt: {fehler}", ordner.display()))?;
+    // Die Ablage liegt im Datenordner: erst nachsehen, ob überhaupt Platz ist,
+    // dann die Gesamtgrenze einhalten (älteste Version zuerst), dann laden.
+    if let Some(frei) = freier_platz(&ordner) {
+        if frei < zustand.konfig.updates.platz_frei_min {
+            anyhow::bail!(
+                "zu wenig Platz in {} ({frei} Bytes frei, {} nötig)",
+                ordner.display(),
+                zustand.konfig.updates.platz_frei_min
+            );
+        }
+    }
+    ablage_aufraeumen(
+        &ablage_ordner(zustand),
+        Some(version),
+        zustand.konfig.updates.pakete_gesamt_max,
+    );
     let zwischen = ordner.join(format!(
         ".laden-{}-{}-{}",
         &wahl.sha256[..16.min(wahl.sha256.len())],
@@ -411,6 +563,13 @@ async fn paket_bereitstellen(
         anyhow::bail!("das Paket lässt sich nicht ablegen: {fehler}");
     }
     tracing::info!(paket = %wahl.name, "Paket der Veröffentlichung abgelegt");
+    // Nach dem neuen Paket: die Grenze gilt auch dann, wenn das Paket selbst
+    // der größte Posten ist.
+    ablage_aufraeumen(
+        &ablage_ordner(zustand),
+        Some(version),
+        zustand.konfig.updates.pakete_gesamt_max,
+    );
     Ok(ziel)
 }
 
@@ -765,6 +924,54 @@ pub(crate) async fn stand(State(zustand): State<Arc<Zustand>>) -> Ergebnis<Json<
 mod tests {
     use super::*;
     use crate::config::UPDATE_QUELLE;
+
+    /// Ein eigener Ordner für einen Test (Prozessnummer und Zähler).
+    fn ablage(name: &str) -> PathBuf {
+        static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let ordner = std::env::temp_dir().join(format!(
+            "quiver-updates-{}-{nummer}-{name}",
+            std::process::id()
+        ));
+        std::fs::remove_dir_all(&ordner).ok();
+        std::fs::create_dir_all(&ordner).expect("Testordner");
+        ordner
+    }
+
+    /// Die Ablage hält ihre Gesamtgrenze: die **älteste** Version weicht, die
+    /// gefragte bleibt liegen.
+    #[test]
+    fn die_ablage_haelt_ihre_grenze_und_schont_die_neue_version() {
+        let ordner = ablage("grenze");
+        // Drei Versionen, die älteste zuerst angelegt: die Änderungszeit
+        // entscheidet, und bei gleicher Zeit der Name.
+        for version in ["0.3.0", "0.4.0", "0.5.0"] {
+            let pfad = ordner.join(version);
+            std::fs::create_dir_all(&pfad).expect("Version");
+            std::fs::write(pfad.join("paket.tar.gz"), vec![0u8; 1000]).expect("Paket");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let (gesamt, versionen) = ablage_stand(&ordner);
+        assert_eq!(versionen, 3);
+        assert_eq!(gesamt, 3000);
+
+        // Grenze 2000: die älteste weicht, die neueste bleibt.
+        let frei = ablage_aufraeumen(&ordner, Some("0.5.0"), 2_000);
+        assert_eq!(frei, 1000);
+        assert!(!ordner.join("0.3.0").exists(), "die älteste weicht");
+        assert!(ordner.join("0.4.0").exists());
+        assert!(ordner.join("0.5.0").exists(), "die neue bleibt");
+
+        // Reicht es noch nicht, geht auch die nächste – aber nie die gefragte.
+        ablage_aufraeumen(&ordner, Some("0.5.0"), 1);
+        assert!(!ordner.join("0.4.0").exists());
+        assert!(ordner.join("0.5.0").exists(), "die gefragte bleibt");
+
+        // Passt es, wird nichts angefasst.
+        assert_eq!(ablage_aufraeumen(&ordner, None, 10_000), 0);
+        assert!(ordner.join("0.5.0").exists());
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
 
     #[test]
     fn die_github_quelle_wird_zur_api() {

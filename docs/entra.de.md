@@ -87,11 +87,18 @@ Alternative **Geheimnis** (wenn erlaubt): unter **Geheime Clientschlüssel** anl
 ```bash
 docker run -d --name quiver --restart unless-stopped \
   -p 127.0.0.1:8740:8740 \
+  --read-only --tmpfs /tmp:size=32m,mode=1777 \
+  --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --memory 512m --pids-limit 256 \
   -e QUIVER_OEFFENTLICH=<ADRESSE> \
   -e QUIVER_ENTRA_TENANT=<TENANT> \
   -e QUIVER_ENTRA_CLIENT_ID=<APP> \
   -v quiver-daten:/daten mcp-quiver-server
 ```
+
+Dieselben Grenzen wie in [betrieb.de.md](betrieb.de.md): das Wurzeldateisystem
+ist nicht beschreibbar, `/tmp` ist ein tmpfs, es gibt keine Kernel-Rechte,
+keinen Aufstieg über setuid und feste Grenzen für Speicher und Prozesse.
 
 Im Log steht „Entra-Mandant …“. Ab jetzt gibt es **keine Geräte-Codes** mehr. Geräte, die vorher mit Code verbunden waren, laufen weiter, bis `QUIVER_ALTGERAETE=gesperrt` gesetzt ist.
 

@@ -192,6 +192,12 @@ pub const ROUTEN: &[Route] = &[
         Recht::BenutzerVerwalten,
     ),
     recht("GET", "/api/v1/admin/pruefspur", Recht::PruefspurSehen),
+    // Ist die Kette der Prüfspur unverändert? (Härtung)
+    recht(
+        "GET",
+        "/api/v1/admin/pruefspur/stand",
+        Recht::PruefspurSehen,
+    ),
 ];
 
 /// Das Recht zu Methode und Pfadmuster. `None` heißt: **gesperrt**.

@@ -254,9 +254,20 @@ pub fn meldung_kuerzen(meldung: &mut Meldung) {
         .collect();
     version.retain(|zeichen| !zeichen.is_control());
     meldung.client_version = version;
+    // Die Revision ist ein Vergleichswert, kein Text: sie wird auf dieselbe
+    // Länge gebracht wie die Client-Fassung.
+    meldung.revision = meldung.revision.chars().take(MELDUNG_VERSION_MAX).collect();
     meldung.eintraege.truncate(MELDUNG_EINTRAEGE_MAX);
-    // Die Programmliste kommt vom Gerät: auch sie hat eine Obergrenze.
+    // Die Programmliste kommt vom Gerät: auch sie hat eine Obergrenze – und
+    // jedes Feld darin ist ein Gerätetext, der in der Verwaltung erscheint.
     meldung.programme.truncate(PROGRAMME_MAX);
+    for programm in &mut meldung.programme {
+        programm.name = kurz_auf(&programm.name, NAME_MAX);
+        programm.version = kurz_auf(&programm.version, MELDUNG_VERSION_MAX);
+        programm.system = kurz_auf(&programm.system, NAME_MAX);
+        programm.arch = kurz_auf(&programm.arch, NAME_MAX);
+        programm.sha256 = kurz_auf(&programm.sha256, MELDUNG_VERSION_MAX);
+    }
     for (_, zustand) in &mut meldung.eintraege {
         if let quiver_protocol::EintragZustand::Fehler { text } = zustand {
             let mut gekuerzt: String = text.chars().take(MELDUNG_TEXT_MAX).collect();
@@ -266,6 +277,17 @@ pub fn meldung_kuerzen(meldung: &mut Meldung) {
             *text = gekuerzt;
         }
     }
+}
+
+/// Einen fremden Text auf `max` Zeichen kürzen; ein Zeichen mehr zeigt, dass
+/// gekürzt wurde.
+fn kurz_auf(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut aus: String = text.chars().take(max).collect();
+    aus.push('…');
+    aus
 }
 
 #[cfg(test)]
@@ -369,7 +391,7 @@ mod tests {
     #[test]
     fn meldung_wird_gekuerzt_statt_abgelehnt() {
         let mut meldung = Meldung {
-            revision: String::from("r1"),
+            revision: "r".repeat(MELDUNG_VERSION_MAX + 10),
             client_version: "v".repeat(MELDUNG_VERSION_MAX + 10),
             eintraege: (0..MELDUNG_EINTRAEGE_MAX + 10)
                 .map(|i| {
@@ -381,11 +403,33 @@ mod tests {
                     )
                 })
                 .collect(),
-            programme: Vec::new(),
+            // Jedes Feld ein Gerätetext – und jedes zu lang.
+            programme: (0..PROGRAMME_MAX + 10)
+                .map(|i| quiver_domain::Programm {
+                    name: format!("n{}", "x".repeat(NAME_MAX)),
+                    version: "v".repeat(MELDUNG_VERSION_MAX + 10),
+                    groesse: i as u64,
+                    sha256: "a".repeat(MELDUNG_VERSION_MAX),
+                    system: "s".repeat(NAME_MAX + 10),
+                    arch: "a".repeat(NAME_MAX + 10),
+                })
+                .collect(),
         };
         meldung_kuerzen(&mut meldung);
         assert_eq!(meldung.client_version.chars().count(), MELDUNG_VERSION_MAX);
+        assert_eq!(meldung.revision.chars().count(), MELDUNG_VERSION_MAX);
         assert_eq!(meldung.eintraege.len(), MELDUNG_EINTRAEGE_MAX);
+        assert_eq!(meldung.programme.len(), PROGRAMME_MAX);
+        let programm = &meldung.programme[0];
+        assert_eq!(programm.name.chars().count(), NAME_MAX + 1, "gekürzt mit …");
+        assert_eq!(
+            programm.version.chars().count(),
+            MELDUNG_VERSION_MAX + 1,
+            "gekürzt mit …"
+        );
+        assert_eq!(programm.system.chars().count(), NAME_MAX + 1);
+        assert_eq!(programm.arch.chars().count(), NAME_MAX + 1);
+        assert_eq!(programm.sha256.chars().count(), MELDUNG_VERSION_MAX);
         match &meldung.eintraege[0].1 {
             quiver_protocol::EintragZustand::Fehler { text } => {
                 assert_eq!(text.chars().count(), MELDUNG_TEXT_MAX + 1, "gekürzt mit …")

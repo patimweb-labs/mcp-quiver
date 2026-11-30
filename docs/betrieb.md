@@ -195,17 +195,24 @@ download them with their device token via
 `GET /api/v1/geraet/tools/<name>?system=…&arch=…`; only what is in **that**
 device's desired state is served — a revocation takes effect immediately (403).
 
-Two sources, in this order:
+Two sources, and both are named explicitly:
 
 | Folder | Content |
 | --- | --- |
-| `<data>/tools/<system>/` | the operator's own programs (valid for every architecture of that system) |
-| `<data>/tools/<system>/<arch>/` | the same, for one architecture only |
-| `/opt/quiver/tools/<system>/<arch>/` | what the image brings (release of quiver-tools) |
+| `/opt/quiver/tools/<system>/<arch>/` | what the image brings (release of quiver-tools), `root:root`, read-only |
+| `QUIVER_PROGRAMME=<folder>` | the operator's own programs; `<folder>/<system>/` covers every architecture, `<folder>/<system>/<arch>/` one |
 
 `<system>` is `windows`, `macos` or `linux`, `<arch>` is `x64` or `arm64`. The
 more specific location wins, and what the operator puts there wins over the
-image. Put the programs themselves there (executable; `.exe` on Windows) and
+image.
+
+The data folder is **not** a source. It belongs to the service, which writes
+the database and the keys there; and from a folder the service user itself can
+write to, the server serves nothing — start-up then logs a warning and the
+folder is dropped. Put your own programs in a directory owned by `root` that
+the service can only read (for example a separate, read-only mounted volume).
+
+Put the programs themselves there (executable; `.exe` on Windows) and
 optionally a `LISTE.json` with the version:
 
 ```json
@@ -213,8 +220,8 @@ optionally a `LISTE.json` with the version:
 ```
 
 Size and SHA-256 are always computed from the file — the list only supplies the
-version. A program above 128 MiB is not distributed. The folder is reachable by
-root only; **nothing** can be uploaded or changed through the web UI. What is
+version. A program above 128 MiB is not distributed. The folders are owned by
+`root` and read-only; **nothing** can be uploaded or changed through the web UI. What is
 available is shown by `GET /api/v1/admin/programme` (admin: the program per
 entry, the running version per device from the device's report).
 
@@ -225,7 +232,7 @@ nothing (their configuration stays). The version is set in the `Dockerfile`; to
 build with another one:
 
 ```bash
-docker build --build-arg QUIVER_TOOLS_VERSION=0.2.1 -t mcp-quiver-server .
+docker build --build-arg QUIVER_TOOLS_VERSION=0.3.0 -t mcp-quiver-server .
 ```
 
 With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and says so.
@@ -247,7 +254,7 @@ With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and say
 | `QUIVER_ENTRA_GRUPPENNAMEN` | `an` fetches group names via Graph; default `aus`, any other value prevents startup |
 | `QUIVER_ENTRA_GRAPH` | Base URL for Graph, loopback only (tests); fixed to `https://graph.microsoft.com` in production |
 | `QUIVER_PROXIES` | CIDR list trusted for `X-Forwarded-For` |
-| `QUIVER_PROGRAMME` | Folders with the programs to distribute (default `<data>/tools` plus `/opt/quiver/tools`) |
+| `QUIVER_PROGRAMME` | Folders with the programs to distribute, `:`-separated (default `/opt/quiver/tools`); folders the service can write to are not served |
 | `QUIVER_ALTGERAETE` | `gesperrt` (default once Entra is configured, otherwise `erlaubt`) for devices without a user |
 | `QUIVER_UPDATES` | `an` (default) or `aus`: may the server ask the GitHub releases for a new version — and deliver its packages to the devices? At most every six hours, no identifier, no payload. See [updates.md](updates.md) |
 | `QUIVER_UPDATE_QUELLE` | loopback only (tests): base of the release query; fixed to the project repository in production |

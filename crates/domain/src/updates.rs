@@ -382,25 +382,71 @@ fn ist_dateiname(name: &str) -> bool {
         && !name.starts_with('.')
 }
 
+/// Die Hosts, von denen ein Release seine Pakete ausliefert.
+///
+/// `github.com` nennt den Verweis, die Datei selbst kommt von den
+/// Auslieferungs-Hosts von GitHub. Mehr steht hier nicht: eine Adresse aus der
+/// Antwort der Veröffentlichung wird nur geholt, wenn ihr Host in dieser Liste
+/// steht.
+pub const DOWNLOAD_HOSTS: [&str; 3] = [
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+
 /// Ist die Adresse eine, von der quiver laden darf?
 ///
-/// Im Betrieb ist das `https`. Loopback ist für Tests und die Entwicklung
-/// erlaubt – wie bei der Quelle der Veröffentlichung.
+/// Erlaubt sind `https` auf genau den Hosts aus [`DOWNLOAD_HOSTS`] und Loopback
+/// (für Tests und die Entwicklung) – wie bei der Quelle der Veröffentlichung.
+/// Alles andere, auch eine `https`-Adresse im eigenen Netz, gilt nicht.
 pub fn adresse_erlaubt(adresse: &str) -> bool {
     let adresse = adresse.trim();
-    if adresse.len() > 1024 {
+    if adresse.is_empty()
+        || adresse.len() > 1024
+        || adresse
+            .chars()
+            .any(|zeichen| zeichen.is_whitespace() || zeichen.is_control())
+    {
         return false;
     }
-    if adresse.starts_with("https://") {
-        return true;
+    let Some((schema, rest)) = adresse.split_once("://") else {
+        return false;
+    };
+    let Some(host) = host_von(rest) else {
+        return false;
+    };
+    if ist_loopback_host(host) {
+        return schema.eq_ignore_ascii_case("http") || schema.eq_ignore_ascii_case("https");
     }
-    matches!(
-        adresse.split('/').nth(2).map(|host| {
-            let host = host.split(':').next().unwrap_or(host);
-            host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "[::1]"
-        }),
-        Some(true)
-    ) && adresse.starts_with("http://")
+    schema.eq_ignore_ascii_case("https")
+        && DOWNLOAD_HOSTS
+            .iter()
+            .any(|erlaubt| host.eq_ignore_ascii_case(erlaubt))
+}
+
+/// Der Host einer Adresse ohne Schema (ohne Anmeldung, Port und Pfad).
+///
+/// Bewusst ohne eigene Zerlegung in Kiste und Struktur: was hier nicht eindeutig
+/// ein Host ist, gilt nicht.
+fn host_von(rest: &str) -> Option<&str> {
+    let ohne_anhang = rest.split(['?', '#']).next().unwrap_or(rest);
+    let host_teil = ohne_anhang.split('/').next().unwrap_or_default();
+    if host_teil.is_empty() || host_teil.contains('@') {
+        return None;
+    }
+    // `[::1]:8740` – die eckigen Klammern gehören zum Host.
+    if let Some(ende) = host_teil
+        .strip_prefix('[')
+        .and_then(|_| host_teil.find(']'))
+    {
+        return Some(&host_teil[..=ende]);
+    }
+    let host = host_teil.split(':').next().unwrap_or_default();
+    (!host.is_empty()).then_some(host)
+}
+
+fn ist_loopback_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "[::1]"
 }
 
 /// Die Datei, die zu diesem System gehört? (System und Architektur stehen im

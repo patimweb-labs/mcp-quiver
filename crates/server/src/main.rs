@@ -67,7 +67,12 @@ async fn main() -> anyhow::Result<()> {
     // in der Umgebung steht.
     benutzer::admin_token_ignorieren();
 
-    let konfig = Konfig::aus_umgebung_mit_adresse(daten, adresse)?.mit_admin_dist(Some(admin_dist));
+    let mut konfig =
+        Konfig::aus_umgebung_mit_adresse(daten, adresse)?.mit_admin_dist(Some(admin_dist));
+    // Programme nur aus Ordnern, die der Dienst nicht selbst beschreiben kann –
+    // sonst käme die Prüfsumme aus der Datei, die ein Angreifer ausgetauscht
+    // hat. Was wegfällt, steht als Warnung im Log.
+    konfig.programme = quiver_server::nur_fremde(&konfig.programme);
     tracing::info!("Basis-URL: {}", konfig.oeffentlich);
     tracing::info!("lauscht auf {adresse}");
     if let Some(entra) = &konfig.entra {

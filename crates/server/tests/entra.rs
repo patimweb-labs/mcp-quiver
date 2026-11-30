@@ -3712,10 +3712,17 @@ async fn nachpruefen_und_aufnehmen_schreiben_in_die_pruefspur() {
             eintraege.iter().all(|(_, akteur)| akteur == ROOT_EMAIL),
             "der Akteur steht dabei: {eintraege:?}"
         );
-        // Die Verwaltungs-Einträge tragen keine Werte: nur Methode, Pfad, Aktion.
+        // Das Ziel steht dabei (die Kennung aus dem Pfad) – aber keine
+        // Geheimnisse und keine Namen aus dem Rumpf.
+        assert!(
+            eintraege
+                .iter()
+                .any(|(text, _)| text.contains(&format!("id={GRUPPE_ENTRA}"))),
+            "die Kennung aus dem Pfad fehlt: {eintraege:?}"
+        );
         for (text, _) in &eintraege {
-            assert!(!text.contains(GRUPPE_ENTRA), "keine Id im Klartext: {text}");
             assert!(!text.contains("Test Person"), "kein Name: {text}");
+            assert!(!text.contains("geheim"), "kein Geheimnis: {text}");
         }
     })
     .await;
@@ -3725,6 +3732,11 @@ async fn nachpruefen_und_aufnehmen_schreiben_in_die_pruefspur() {
 
 /// Ein Server mit Entra und einer kleinen Grenze für offene Vorgänge.
 async fn start_router(offene_max: usize) -> (Router, PathBuf, Mock, Uhr) {
+    start_router_mit(offene_max, quiver_server::OFFENE_VORGAENGE_JE_ADRESSE).await
+}
+
+/// Wie [`start_router`], mit eigener Grenze je Adresse.
+async fn start_router_mit(offene_max: usize, je_adresse: usize) -> (Router, PathBuf, Mock, Uhr) {
     static ZAEHLER: AtomicUsize = AtomicUsize::new(50_000);
     let uhr = Uhr::default();
     let mock = Mock::start(uhr.clone()).await;
@@ -3738,6 +3750,7 @@ async fn start_router(offene_max: usize) -> (Router, PathBuf, Mock, Uhr) {
     konfig.oeffentlich = String::from(OEFFENTLICH);
     konfig.uhr = uhr.clone();
     konfig.offene_vorgaenge_max = offene_max;
+    konfig.offene_vorgaenge_je_adresse = je_adresse;
     konfig.entra = Some(EntraKonfig {
         tenant: TENANT.into(),
         client_id: CLIENT.into(),
@@ -3755,21 +3768,32 @@ async fn start_router(offene_max: usize) -> (Router, PathBuf, Mock, Uhr) {
 const START: &str = "/auth/geraet/start?challenge=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&port=50000&zustand=a&name=a";
 
 async fn start_anfrage(router: &Router) -> Antwort {
-    let antwort = router
-        .clone()
-        .oneshot(
-            axum::http::Request::builder()
-                .uri(START)
-                .header("host", HOST)
-                .body(axum::body::Body::empty())
-                .expect("Anfrage"),
-        )
-        .await
-        .expect("Antwort");
+    start_anfrage_von(router, None).await
+}
+
+/// Ein Anmelde-Start von einer bestimmten Adresse (wie hinter einer echten
+/// Verbindung).
+async fn start_anfrage_von(router: &Router, ip: Option<&str>) -> Antwort {
+    let mut anfrage = axum::http::Request::builder()
+        .uri(START)
+        .header("host", HOST)
+        .body(axum::body::Body::empty())
+        .expect("Anfrage");
+    if let Some(ip) = ip {
+        let adresse: std::net::IpAddr = ip.parse().expect("Adresse");
+        anfrage
+            .extensions_mut()
+            .insert(axum::extract::ConnectInfo(std::net::SocketAddr::new(
+                adresse, 40_000,
+            )));
+    }
+    let antwort = router.clone().oneshot(anfrage).await.expect("Antwort");
     auspacken(antwort).await
 }
 
-/// Punkt 1: offene Anmeldevorgänge sind begrenzt; darüber 503 mit Hinweis.
+/// Punkt 1: die Zahl offener Anmeldevorgänge bleibt begrenzt. Ist die Grenze
+/// erreicht, weicht der älteste – die Tabelle wächst nicht, und eine neue
+/// Anmeldung scheitert nicht an fremden Vorgängen.
 #[tokio::test]
 async fn anmelde_start_hat_eine_obergrenze() {
     let (router, daten, _mock, _uhr) = start_router(2).await;
@@ -3782,14 +3806,19 @@ async fn anmelde_start_hat_eine_obergrenze() {
             antwort.text
         );
     }
+    // Die Grenze ist voll: der nächste Start geht trotzdem (der älteste
+    // Vorgang weicht).
     let antwort = start_anfrage(&router).await;
-    assert_eq!(antwort.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(
-        antwort.text.contains("Anmeldungen"),
-        "mit Hinweis: {}",
-        antwort.text
-    );
-    // Aufgeräumt wird erst im Hintergrund: die Zeilen sind noch da.
+    assert_eq!(antwort.status, StatusCode::SEE_OTHER, "{}", antwort.text);
+
+    // Und die Tabelle bleibt bei der Grenze.
+    let conn = rusqlite::Connection::open(daten.join("quiver.db")).expect("Datenbank");
+    let offen: i64 = conn
+        .query_row("SELECT COUNT(*) FROM oidc_zustand", [], |zeile| {
+            zeile.get(0)
+        })
+        .expect("gezählt");
+    assert_eq!(offen, 2, "die Grenze hält");
     let _ = std::fs::remove_dir_all(&daten);
 }
 
@@ -3808,6 +3837,65 @@ async fn anmelde_start_ist_gedrosselt() {
         "mit Wartezeit: {}",
         antwort.text
     );
+    let _ = std::fs::remove_dir_all(&daten);
+}
+
+/// Ein Dritter füllt seine eigene Adresse: nur **sie** bekommt 503, eine
+/// andere Adresse meldet sich weiter an.
+#[tokio::test]
+async fn eine_volle_adresse_sperrt_die_anderen_nicht() {
+    let (router, daten, _mock, _uhr) = start_router_mit(2_000, 2).await;
+
+    for nummer in 0..2 {
+        let antwort = start_anfrage_von(&router, Some("203.0.113.9")).await;
+        assert_eq!(
+            antwort.status,
+            StatusCode::SEE_OTHER,
+            "Start {nummer}: {}",
+            antwort.text
+        );
+    }
+    let antwort = start_anfrage_von(&router, Some("203.0.113.9")).await;
+    assert_eq!(
+        antwort.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "die eigene Adresse ist voll: {}",
+        antwort.text
+    );
+
+    // Von einer anderen Adresse geht es sofort weiter.
+    let antwort = start_anfrage_von(&router, Some("203.0.113.10")).await;
+    assert_eq!(antwort.status, StatusCode::SEE_OTHER, "{}", antwort.text);
+    let _ = std::fs::remove_dir_all(&daten);
+}
+
+/// Ist die Gesamtgrenze erreicht, weicht der älteste Vorgang: eine neue
+/// Anmeldung geht trotzdem.
+#[tokio::test]
+async fn eine_volle_gesamtzahl_verdraengt_den_aeltesten() {
+    let (router, daten, _mock, uhr) = start_router_mit(2, 50).await;
+
+    // Ein Dritter füllt die Gesamtgrenze von seiner Adresse.
+    for _ in 0..2 {
+        let antwort = start_anfrage_von(&router, Some("203.0.113.9")).await;
+        assert_eq!(antwort.status, StatusCode::SEE_OTHER, "{}", antwort.text);
+    }
+    // Eine neue Anmeldung (andere Adresse) geht trotzdem – der älteste weicht.
+    let antwort = start_anfrage_von(&router, Some("203.0.113.10")).await;
+    assert_eq!(
+        antwort.status,
+        StatusCode::SEE_OTHER,
+        "die Anmeldung bleibt möglich: {}",
+        antwort.text
+    );
+
+    // Abgelaufene Vorgänge zählen nicht mehr: nach der Gültigkeit ist wieder
+    // Platz, ohne dass jemand verdrängt werden muss.
+    uhr.setze(uhr.jetzt() + time::Duration::minutes(11));
+    for _ in 0..2 {
+        let antwort = start_anfrage_von(&router, Some("203.0.113.11")).await;
+        assert_eq!(antwort.status, StatusCode::SEE_OTHER, "{}", antwort.text);
+    }
     let _ = std::fs::remove_dir_all(&daten);
 }
 

@@ -53,6 +53,12 @@ url = "2"
 rsa = "0.10"
 x509-cert = { version = "0.3", features = ["builder", "pem"] }
 
+# Freier Platz der Paketablage: `statvfs` in der Form des jeweiligen Systems –
+# keine eigene Struktur je Betriebssystem und keine Kiste mehr als nötig (libc
+# steckt ohnehin im Baum).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 # Zufall für die Prüfschlüssel in den Tests (rsa 0.10 nimmt rand_core 0.10;
 # `getrandom` ist die Quelle, die dazu passt – keine zusätzliche Kiste im Baum).

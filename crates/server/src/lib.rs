@@ -72,6 +72,7 @@ use tower_http::trace::TraceLayer;
 
 use zustand::Zustand;
 
+pub use anmeldung::{OFFENE_VORGAENGE_JE_ADRESSE, OFFENE_VORGAENGE_MAX};
 pub use config::{
     Ausweis, EntraKonfig, Konfig, Uhr, UpdateKonfig, GRAPH_BASIS, GRAPH_SCOPE, UPDATE_ABSTAND,
     UPDATE_QUELLE, UPDATE_STREUUNG,
@@ -80,6 +81,7 @@ pub use entra_schluessel::{EntraSchluessel, ZertifikatStand};
 pub use fehler::{Ergebnis, FehlerAntwort};
 pub use host::GESUND;
 pub use krypto::Schluessel;
+pub use programme::nur_fremde;
 pub use zustand::{STROEME_GESAMT, STROEME_JE_GERAET};
 
 /// Rumpfgrenze für alle Wege außer Einträgen.
@@ -169,6 +171,18 @@ impl Abschalter {
 async fn bauen(konfig: Konfig) -> anyhow::Result<(Router, Arc<Zustand>)> {
     rechte::ordner_anlegen(&konfig.daten)?;
     let conn = speicher::oeffnen(&konfig.daten.join("quiver.db"))?;
+    // Die Prüfspur ist eine Kette: beim Start wird sie nachgerechnet, damit ein
+    // Bruch nicht erst auffällt, wenn ihn jemand sucht.
+    match speicher::pruefspur_pruefen(&conn) {
+        Ok(stand) if stand.unveraendert => {
+            tracing::info!("Prüfspur unverändert ({} Einträge)", stand.zeilen)
+        }
+        Ok(stand) => tracing::warn!(
+            "Prüfspur wurde verändert ({} Einträge geprüft)",
+            stand.zeilen
+        ),
+        Err(fehler) => tracing::warn!("Prüfspur nicht prüfbar: {fehler}"),
+    }
     let schluessel = Schluessel::laden(&konfig.daten)?;
     let oidc = match konfig.entra.clone() {
         Some(entra) => Some(Arc::new(oidc::Oidc::neu(entra)?)),
@@ -211,6 +225,16 @@ async fn bauen(konfig: Konfig) -> anyhow::Result<(Router, Arc<Zustand>)> {
         );
     } else {
         tracing::info!("Programme bereit: {stand}");
+    }
+    // Die Paketablage der Updates auf die Gesamtgrenze bringen, bevor der
+    // Betrieb beginnt: die älteste Version weicht zuerst.
+    let frei = updates::ablage_aufraeumen(
+        &daten.join("updates"),
+        None,
+        zustand.konfig.updates.pakete_gesamt_max,
+    );
+    if frei > 0 {
+        tracing::info!("{frei} Bytes alter Update-Pakete entfernt");
     }
     // Erst jetzt, wenn Datenbank, `-wal`, `-shm` und Schlüssel da sind: die
     // Rechte nachziehen (Symlinks werden nicht verfolgt).
@@ -340,6 +364,7 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
         .route("/entra-gruppen", get(benutzer::entra_gruppen))
         .route("/entra-gruppen/{id}", put(benutzer::entra_gruppe_setzen))
         .route("/pruefspur", get(benutzer::pruefspur))
+        .route("/pruefspur/stand", get(benutzer::pruefspur_stand))
         .method_not_allowed_fallback(methode_falsch)
         // Die Spur liest den Benutzer, den die eine Wache (unten, über der
         // ganzen API) in die Anfrage gelegt hat.
