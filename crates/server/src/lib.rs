@@ -494,6 +494,34 @@ fn mit_programmen(
     soll.mit_programmen(programme)
 }
 
+/// Das System, für das ein Gerät sein Soll bekommt – abgelesen an seiner
+/// letzten Meldung: Ein Client, der dem Server sein System nennt, meldet die
+/// Programme zurück, die er dafür geladen hat. Ohne Programme (älterer Client
+/// oder keiner seiner Einträge braucht eins) ist die Programmliste des Solls
+/// ohnehin leer, mit oder ohne System.
+pub(crate) fn system_aus_meldung(
+    meldung: Option<&quiver_protocol::Meldung>,
+) -> Option<quiver_domain::System> {
+    let programm = meldung?.programme.first()?;
+    Some(quiver_domain::System {
+        system: programm.system.clone(),
+        arch: programm.arch.clone(),
+    })
+}
+
+/// Die Revision, die ein Gerät haben sollte, so wie das Gerät selbst sie vom
+/// Server bekommt: mit den Programmen für sein System. Ohne diesen Schritt
+/// vergleicht die Verwaltung eine Revision ohne Programme mit der gemeldeten
+/// mit Programmen und zeigt jedes Gerät dauerhaft als „wird aktualisiert“.
+pub(crate) fn soll_revision_fuer_geraet(
+    soll: Soll,
+    meldung: Option<&quiver_protocol::Meldung>,
+    ablage: &crate::programme::Ablage,
+) -> String {
+    let system = system_aus_meldung(meldung);
+    mit_programmen(soll, system.as_ref(), ablage).revision
+}
+
 /// Soll eines Geräts aus der Datenbank; Fehler daraus werden zu 500 mit Text.
 ///
 /// Mit dem System des Geräts nennt das Soll auch die Programme, die der Server
