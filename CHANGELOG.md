@@ -8,6 +8,26 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.6.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.5.0...v0.6.0) (2026-11-30)
+
+
+### Neu
+
+* Rollen mit Rechten je Route, Mitarbeiter-Sicht, Rolle je Gruppe ([7d822a0](https://github.com/patimweb-labs/mcp-quiver/commit/7d822a0adc022ab2fd7f7c0e09516085883e22b4))
+* Rollen mit Rechten je Route, Mitarbeiter-Sicht, Rolle je Gruppe ([3d76d0d](https://github.com/patimweb-labs/mcp-quiver/commit/3d76d0d49f7cf53784d88f57745966dadf811fcb))
+
+
+### Behoben
+
+* Client gehärtet ([869a491](https://github.com/patimweb-labs/mcp-quiver/commit/869a4914ecab3fa60993b9bedd1fffcc018d7bb3))
+* Client gehärtet – Programme nur aus dem offiziellen Release oder bestätigt ([f96adcb](https://github.com/patimweb-labs/mcp-quiver/commit/f96adcb8d9b1becacf1895558e2021fed107a65a))
+* curve25519-dalek 5.1.0 (RUSTSEC-2026-0620), eindeutige Testordner ([3e1a84c](https://github.com/patimweb-labs/mcp-quiver/commit/3e1a84c561e1af39bd809d063fc5b9075770bf48))
+* frisch gesetztes Geheimnis geht beim Abgleich nicht verloren ([1004110](https://github.com/patimweb-labs/mcp-quiver/commit/1004110c227d857442301280d727dda664eb7fea))
+* Geheimnis geht beim Abgleich nicht verloren, Neustart wartet auf Profilsperre ([8a34555](https://github.com/patimweb-labs/mcp-quiver/commit/8a345553f454315d4965586ab3a66fe92d8d681a))
+* Server gehärtet ([1d199d6](https://github.com/patimweb-labs/mcp-quiver/commit/1d199d68df1d03e5c5b956650852607cce8b4306))
+* Server gehärtet – Ablagen, Grenzen, Prüfspur, Rollen, Adressen ([a8bae73](https://github.com/patimweb-labs/mcp-quiver/commit/a8bae73d9708236dbe421691a41d63e7acc067f1))
+* Windows-Rechte übersetzen (Konstante aus SystemServices, Typ der ACE-Art) ([f4d1fb5](https://github.com/patimweb-labs/mcp-quiver/commit/f4d1fb599844dee6a786447231e321570fc82c45))
+
 ## [0.5.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.4.1...v0.5.0) (2026-11-26)
 
 
