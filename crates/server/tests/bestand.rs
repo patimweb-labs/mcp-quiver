@@ -171,7 +171,9 @@ async fn bestand_aus_0_7_0_wird_vollstaendig_gelesen() {
     let felder: Vec<&quiver_domain::Feld> = wetter.felder.iter().collect();
     assert_eq!(felder.len(), 4, "alle Felder samt geheimem");
     assert_eq!(felder[1].art, FeldArt::Schalter);
-    assert_eq!(felder[1].standard.as_ref().map(als_text), Some("an"));
+    // Der Schalter stand in 0.7.0 als `"an"` in den Daten; gelesen wird er als
+    // Wahrheitswert.
+    assert_eq!(felder[1].standard, Some(quiver_domain::Wert::Bool(true)));
     assert!(matches!(
         felder[2].art,
         FeldArt::Auswahl { ref optionen } if optionen.len() == 1
@@ -216,6 +218,40 @@ async fn bestand_aus_0_7_0_wird_vollstaendig_gelesen() {
         Some("/srv/wetter")
     );
     assert!(saetze[0].eintraege[0].fest.contains("PFAD"));
+    // Der Schalterwert stand in 0.7.0 als `"an"` in der Datenbank; gelesen
+    // wird er als Wahrheitswert. Über v1 kommt er wieder als `"an"` heraus –
+    // beides ist wahr.
+    assert_eq!(
+        saetze[0].eintraege[0]
+            .werte
+            .get("SCHREIBEN")
+            .map(|wert| wert.ist_wahr()),
+        Some(true)
+    );
+
+    // v2 zeigt denselben Satz mit einem echten Wahrheitswert – die alten
+    // `"an"`/`"aus"` werden beim Lesen übersetzt.
+    let antwort = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v2/admin/sets")
+                .header("host", HOST)
+                .header("cookie", &cookie)
+                .header("origin", OEFFENTLICH)
+                .header("x-quiver", "1")
+                .body(Body::empty())
+                .expect("Anfrage"),
+        )
+        .await
+        .expect("Antwort");
+    let (status, rumpf) = auspacken(antwort).await;
+    assert_eq!(status, StatusCode::OK, "{rumpf}");
+    assert_eq!(
+        rumpf[0]["entries"][0]["values"]["SCHREIBEN"],
+        Value::Bool(true),
+        "{rumpf}"
+    );
 
     // ---------------------------------------------------------- Gruppen
     let (status, rumpf) = admin(&router, &cookie, "/admin/gruppen").await;

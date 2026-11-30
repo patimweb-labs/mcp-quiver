@@ -60,7 +60,7 @@ use std::time::Duration;
 
 use quiver_domain::{
     EintragId, FehlendesFeld, Feld, Geraet, Laufzeit, Mehrfach, Quelle, Soll, SollEintrag,
-    Vorgaben as FeldVorgaben, Werte, Zugang, MEHRFACH_UMGEBUNG,
+    Vorgaben as FeldVorgaben, Wert, Werte, Zugang, MEHRFACH_UMGEBUNG,
 };
 use quiver_protocol::{AnmeldeGrund, Anmeldearten, EintragZustand, PRAEFIX};
 use rmcp::model::Tool;
@@ -1492,11 +1492,11 @@ impl Innen {
         let stand = self.stand();
         let mut werte: Vec<String> = stand.token.iter().cloned().collect();
         for liste in stand.geheim.values() {
-            werte.extend(liste.values().cloned());
+            werte.extend(liste.values().map(|wert| wert.as_str().to_string()));
         }
         for je_eintrag in stand.zugang_geheim.values() {
             for liste in je_eintrag.values() {
-                werte.extend(liste.values().cloned());
+                werte.extend(liste.values().map(|wert| wert.as_str().to_string()));
             }
         }
         werte
@@ -1752,7 +1752,7 @@ impl Innen {
             for feld in &geheim_felder {
                 let schluessel = geheim_schluessel(&id, feld);
                 if let Some(wert) = werte.get(&schluessel) {
-                    eigene.insert(feld.clone(), wert.clone());
+                    eigene.insert(feld.clone(), Wert::Text(wert.clone()));
                 }
             }
             let mut je_eintrag = BTreeMap::new();
@@ -1761,7 +1761,7 @@ impl Innen {
                 for feld in &felder {
                     let schluessel = zugang_geheim_schluessel(&id, &name, feld);
                     if let Some(wert) = werte.get(&schluessel) {
-                        eigene_felder.insert(feld.clone(), wert.clone());
+                        eigene_felder.insert(feld.clone(), Wert::Text(wert.clone()));
                     }
                 }
                 je_eintrag.insert(name, eigene_felder);
@@ -2715,7 +2715,7 @@ fn mit_zugaengen(
             argumente,
             mut umgebung,
         } => {
-            umgebung.insert(MEHRFACH_UMGEBUNG.to_string(), zugaenge);
+            umgebung.insert(MEHRFACH_UMGEBUNG.to_string(), Wert::Text(zugaenge));
             quiver_domain::Laufzeit::Stdio {
                 befehl,
                 argumente,
@@ -4171,7 +4171,10 @@ impl Kern {
             if wert.is_empty() {
                 self.innen.konfig.tresor.loeschen(&schluessel)?;
             } else {
-                self.innen.konfig.tresor.schreiben(&schluessel, wert)?;
+                self.innen
+                    .konfig
+                    .tresor
+                    .schreiben(&schluessel, wert.as_str())?;
             }
         }
         {
@@ -4293,7 +4296,7 @@ impl Kern {
                     .werte
                     .iter()
                     .filter(|(name, wert)| {
-                        !wert.trim().is_empty() && vorher.get(*name) != Some(*wert)
+                        !wert.as_str().trim().is_empty() && vorher.get(*name) != Some(wert)
                     })
                     .count();
                 zusammenfassung.zugaenge += teil.zugaenge.len();
@@ -4325,8 +4328,9 @@ impl Kern {
                     continue;
                 };
                 for (feld, wert) in werte {
-                    if !wert.trim().is_empty() {
-                        schreibungen.push((geheim_schluessel(eintrag, feld), wert.clone()));
+                    if !wert.as_str().trim().is_empty() {
+                        schreibungen
+                            .push((geheim_schluessel(eintrag, feld), wert.as_str().to_string()));
                     }
                 }
             }
@@ -4336,10 +4340,10 @@ impl Kern {
                 };
                 for (name, werte) in liste {
                     for (feld, wert) in werte {
-                        if !wert.trim().is_empty() {
+                        if !wert.as_str().trim().is_empty() {
                             schreibungen.push((
                                 zugang_geheim_schluessel(eintrag, name, feld),
-                                wert.clone(),
+                                wert.as_str().to_string(),
                             ));
                         }
                     }
@@ -4454,10 +4458,10 @@ impl Kern {
             if wert.trim().is_empty() {
                 continue;
             }
-            self.innen
-                .konfig
-                .tresor
-                .schreiben(&zugang_geheim_schluessel(eintrag, name, feld), wert)?;
+            self.innen.konfig.tresor.schreiben(
+                &zugang_geheim_schluessel(eintrag, name, feld),
+                wert.as_str(),
+            )?;
         }
         // Nur die Felder, die die Zugangsliste kennt.
         let mut gespeichert = Werte::new();
@@ -4467,7 +4471,7 @@ impl Kern {
             }
             let wert = lokal.get(&feld.name).map(|wert| wert.trim()).unwrap_or("");
             if !wert.is_empty() {
-                gespeichert.insert(feld.name.clone(), wert.to_string());
+                gespeichert.insert(feld.name.clone(), Wert::Text(wert.to_string()));
             }
         }
         {

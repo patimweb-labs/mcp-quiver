@@ -1,0 +1,6 @@
+{
+  "status": 409,
+  "body": {
+    "error": "Eintrag wetter wird noch von einem Satz benutzt"
+  }
+}

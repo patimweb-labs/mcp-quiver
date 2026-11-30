@@ -54,7 +54,8 @@ INSERT INTO saetze (id, json) VALUES
   "titel": "Grundausstattung",
   "prioritaet": 10,
   "eintraege": [
-    {"eintrag": "wetter", "werte": {"PFAD": "/srv/wetter"}, "fest": ["PFAD"]},
+    {"eintrag": "wetter", "werte": {"PFAD": "/srv/wetter", "SCHREIBEN": "an"},
+     "fest": ["PFAD"]},
     {"eintrag": "docs", "werte": {}}
   ]
 }');

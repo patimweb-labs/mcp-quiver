@@ -1,0 +1,281 @@
+English: [api.md](api.md)
+
+# Die HTTP-API
+
+quiver-server spricht zwei Fassungen desselben Vertrags:
+
+| Fassung | Präfix | Namen | Wer sie benutzt |
+| --- | --- | --- | --- |
+| **v1** | `/api/v1` | deutsch (`titel`, `quelle`, `zustand`, `laeuft`, …) | bereits ausgerollte Clients 0.6.x / 0.7.x und die Verwaltung bis 0.7 |
+| **v2** | `/api/v2` | englisch (`title`, `source`, `state`, `running`, …) | Clients ab 0.8, neue Verwaltung |
+
+**v1 bleibt Byte für Byte gleich, mindestens bis 1.0.** Es ist ab 0.8 nicht
+veraltet, sondern eingefroren. Beide Fassungen rufen dieselben Handler auf und
+teilen dieselben Rechte, dieselbe CSRF-Prüfung, dieselbe Drossel, dieselbe
+Host-Prüfung und dieselben Grenzen. v2 ist v1 mit englischen Namen – kein
+zweiter Server.
+
+Die Übersetzung geschieht an der Grenze (`crates/server/src/uebersetzung.rs`):
+die Typen serialisieren englisch, die Antworten unter `/api/v1` werden
+zurückübersetzt. Übersetzt werden nur **Strukturschlüssel** und **Tag-Werte** –
+Titel, Beschreibungen, Feldnamen und Feldwerte sind Daten des Admins und
+bleiben, wie sie sind.
+
+## Endpunkte
+
+Die Wege gelten relativ zum Präfix. `Gerät` = Geräte-Token
+(`Authorization: Bearer …`), `Sitzung` = Sitzungscookie, `Recht` = nötiges
+Recht.
+
+### Gerät
+
+| Methode | v1 | v2 | Wer |
+| --- | --- | --- | --- |
+| POST | `/anmelden` | `/sign-in` | offen (Einmal-Code) |
+| GET | `/geraet/soll` | `/device/desired` | Gerät, `?system=…&arch=…` |
+| GET | `/geraet/tools/{name}` | `/device/tools/{name}` | Gerät, `?system=…&arch=…` |
+| GET | `/geraet/ereignisse` | `/device/events` | Gerät (SSE) |
+| POST | `/geraet/meldung` | `/device/report` | Gerät |
+| POST | `/geraet/abmelden` | `/device/sign-out` | Gerät |
+| GET | `/geraet/updates` | `/device/updates` | Gerät |
+| GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | Gerät |
+
+Das SSE-Ereignis heißt in v1 `soll` und in v2 `desired`. Seine Nutzlast ist die
+Revision.
+
+### Anmelden und eigene Sitzung
+
+| Methode | v1 | v2 | Wer |
+| --- | --- | --- | --- |
+| GET | `/anmeldearten` | `/sign-in-methods` | offen |
+| POST | `/auth/root` | `/auth/root` | offen |
+| POST | `/auth/geraet/tausch` | `/auth/device/exchange` | offen |
+| GET | `/auth/ich` | `/auth/me` | Sitzung |
+| POST | `/auth/abmelden` | `/auth/sign-out` | Sitzung |
+
+### Mein Bereich
+
+| Methode | v1 | v2 | Recht |
+| --- | --- | --- | --- |
+| GET | `/mir/profil` | `/me/profile` | eigenes sehen |
+| GET | `/mir/tools` | `/me/tools` | eigenes sehen |
+| GET | `/mir/geraete` | `/me/devices` | eigene Geräte |
+| PUT, DELETE | `/mir/geraete/{id}` | `/me/devices/{id}` | eigene Geräte |
+
+### Verwaltung
+
+| Methode | v1 | v2 | Recht |
+| --- | --- | --- | --- |
+| GET | `/admin/eintraege` | `/admin/entries` | verwalten |
+| POST | `/admin/eintraege/import` | `/admin/entries/import` | verwalten |
+| GET, PUT, DELETE | `/admin/eintraege/{id}` | `/admin/entries/{id}` | verwalten |
+| GET | `/admin/saetze` | `/admin/sets` | verwalten |
+| GET, PUT, DELETE | `/admin/saetze/{id}` | `/admin/sets/{id}` | verwalten |
+| GET | `/admin/gruppen` | `/admin/groups` | verwalten |
+| GET, PUT, DELETE | `/admin/gruppen/{id}` | `/admin/groups/{id}` | verwalten |
+| PUT | `/admin/gruppen/{id}/rolle` | `/admin/groups/{id}/role` | Rollen vergeben |
+| GET | `/admin/gruppen/{id}/mitglieder` | `/admin/groups/{id}/members` | Benutzer verwalten |
+| PUT | `/admin/gruppen/{id}/mitglieder/{oid}` | `/admin/groups/{id}/members/{oid}` | Benutzer verwalten |
+| GET | `/admin/geraete` | `/admin/devices` | verwalten |
+| PUT, DELETE | `/admin/geraete/{id}` | `/admin/devices/{id}` | verwalten |
+| POST | `/admin/codes` | `/admin/codes` | verwalten |
+| GET | `/admin/ueberblick` | `/admin/overview` | verwalten |
+| GET | `/admin/updates` | `/admin/updates` | verwalten |
+| GET | `/admin/programme` | `/admin/programs` | verwalten |
+| GET | `/admin/entra-schluessel` | `/admin/entra-certificate` | verwalten |
+| GET | `/admin/entra-gruppen` | `/admin/entra-groups` | verwalten |
+| PUT | `/admin/entra-gruppen/{id}` | `/admin/entra-groups/{id}` | verwalten |
+| GET | `/admin/benutzer` | `/admin/users` | Benutzer verwalten |
+| PUT, DELETE | `/admin/benutzer/{oid}` | `/admin/users/{oid}` | Benutzer verwalten |
+| POST | `/admin/benutzer/{oid}/pruefen` | `/admin/users/{oid}/check` | Benutzer verwalten |
+| GET | `/admin/benutzer/{oid}/gruppen` | `/admin/users/{oid}/groups` | Benutzer verwalten |
+| PUT | `/admin/benutzer/{oid}/gruppen/{gruppe}` | `/admin/users/{oid}/groups/{group}` | Benutzer verwalten |
+| GET | `/admin/pruefspur` | `/admin/audit` | Prüfspur sehen |
+| GET | `/admin/pruefspur/stand` | `/admin/audit/status` | Prüfspur sehen |
+
+### Browserseiten der Anmeldung
+
+Diese liegen nicht unter `/api`; der Browser folgt den Weiterleitungen von
+Entra dorthin.
+
+| v1 | v2 |
+| --- | --- |
+| `/auth/stand` | `/auth/status` |
+| `/auth/einrichten` | `/auth/setup` |
+| `/auth/stil.css` | `/auth/style.css` |
+| `/auth/marke-dunkel.png` | `/auth/logo-dark.png` |
+| `/auth/marke-hell.png` | `/auth/logo-light.png` |
+| `/auth/geraet/start` | `/auth/device/start` |
+| `/auth/geraet/bestaetigen` | `/auth/device/confirm` |
+| `/auth/geraet/abbrechen` | `/auth/device/cancel` |
+| `/auth/callback` | `/auth/callback` (unverändert – in Entra registriert) |
+
+## Strukturschlüssel
+
+Links v1, rechts v2. Die vollständige Tabelle steht in
+`crates/server/src/uebersetzung.rs` und wird von Tests geprüft: kein englischer
+Schlüssel zeigt auf zwei deutsche Namen, die Übersetzung hat also eine
+Umkehrung.
+
+| v1 | v2 | wo |
+| --- | --- | --- |
+| `titel` | `title` | Eintrag, Satz, Gruppe, Tool |
+| `beschreibung` | `description` | Eintrag, Feld |
+| `herkunft` | `origin` | Eintrag |
+| `laufzeit` | `runtime` | Eintrag |
+| `felder` | `fields` | Eintrag, Mehrfach |
+| `aktiv` | `active` | Eintrag |
+| `anmeldung` | `signIn` | Eintrag |
+| `einrichtung` | `setup` | Eintrag, Einrichtungsstand |
+| `mehrfach` | `multiple` | Eintrag |
+| `art` | `kind` | Laufzeit, Feldart, Ausweis, Paket, Spur, Aktion |
+| `quelle` | `source` | Feld |
+| `pflicht` | `required` | Feld |
+| `standard` | `default` | Feld |
+| `anmelden` / `abmelden` | `login` / `logout` | Anmelde-Befehle des Eintrags |
+| `einrichten` | `run` | Einrichtungs-Befehl des Eintrags |
+| `eintrag` | `entry` | Satzeintrag, Soll-Eintrag |
+| `werte` | `values` | Satzeintrag, Soll-Eintrag, Zugang |
+| `fest` | `fixed` | Satzeintrag, Soll-Eintrag, Vorgaben |
+| `vorschlag` | `suggestion` | Vorgaben |
+| `saetze` | `sets` | Gruppe |
+| `prioritaet` | `priority` | Satz |
+| `eintraege` | `entries` | Satz, Soll, Meldung, Überblick |
+| `gruppen` | `groups` | Gerät, Benutzer, Code, Überblick |
+| `gesperrt` | `locked` | Gerät, Benutzer |
+| `geraet` | `device` | Anmeldeantwort, Gerätestand, veralteter Client |
+| `soll_revision` | `desiredRevision` | Gerätestand |
+| `meldung` | `report` | Gerätestand |
+| `zuletzt_gesehen` | `lastSeen` | Gerät |
+| `zuletzt` | `lastActive` | Benutzer, Entra-Gruppe |
+| `verbunden` | `connected` | Gerät |
+| `besitzer` | `owner` | Gerät |
+| `programme` | `programs` | Soll, Meldung |
+| `groesse` | `size` | Programm, Update-Paket |
+| `zustand` | `state` | Eintragszustand |
+| `fehler` | `error` | Fehlerkörper, Update-Stand |
+| `grund` | `reason` | Fehlerkörper |
+| `rolle` | `role` | Benutzer, Gruppe, eigenes Profil |
+| `rolle_herkunft` | `roleOrigin` | Benutzer, eigenes Profil |
+| `benutzer` | `user` | Anmeldeantwort, `/auth/ich` |
+| `token_stand` | `tokenState` | Benutzer |
+| `geraete` | `devices` | Benutzer, eigenes Profil, Überblick |
+| `entra_ids` | `entraIds` | Benutzergruppe |
+| `aus_entra` | `fromEntra` | Benutzergruppe, Gruppenmitglied |
+| `von_hand` | `byHand` | Benutzergruppe, Gruppenmitglied |
+| `aus_geraet` | `fromDevice` | Benutzergruppe |
+| `von` / `seit` | `by` / `since` | Benutzergruppe, Gruppenmitglied |
+| `anzeigename` | `displayName` | Entra-Gruppe |
+| `geloescht` | `deleted` | Entra-Gruppe |
+| `name_entra` / `name_entra_am` | `entraName` / `entraNameAt` | Entra-Gruppe |
+| `aufnehmen` | `adopt` | Entra-Gruppe |
+| `ablauf` | `expiresAt` | Entra-Ausweis |
+| `tage_uebrig` | `daysLeft` | Entra-Ausweis |
+| `warnung` | `warning` | Entra-Ausweis |
+| `fingerabdruck` | `fingerprint` | Entra-Ausweis |
+| `hinweis` | `hint` | Entra-Ausweis |
+| `altes_token` | `previousToken` | Geräte-Tausch |
+| `vorhanden` | `present` | Zuordnung ändern |
+| `selbst_bestaetigt` | `selfConfirmed` | Zuordnung, Rolle, Benutzer ändern |
+| `eingerichtet` | `configured` | Anmelde-Stand |
+| `code_noetig` | `codeRequired` | Anmelde-Stand |
+| `gueltig_bis` | `validUntil` | Code |
+| `minuten` / `unbegrenzt` | `minutes` / `unlimited` | Code anlegen |
+| `aktuelle_version` | `currentVersion` | Update-Angebot |
+| `neueste_version` | `latestVersion` | Update-Angebot/-Stand |
+| `aenderungen` | `changes` | Update-Angebot/-Stand |
+| `pakete` | `packages` | Update-Angebot |
+| `abfrage_an` | `polling` | Update-Stand |
+| `zuletzt_geprueft` | `lastChecked` | Update-Stand |
+| `server_veraltet` | `serverOutdated` | Update-Stand |
+| `veraltete_clients` | `outdatedClients` | Update-Stand |
+| `server_version` | `serverVersion` | Update-Stand, Überblick |
+| `geraete_verbunden` | `devicesConnected` | Überblick |
+| `zeit` | `at` | Prüfspur-Eintrag |
+| `akteur` | `actor` | Prüfspur-Eintrag |
+| `anzahl` | `count` | Prüfspur-Eintrag |
+| `unveraendert` / `zeilen` | `unchanged` / `lines` | Prüfspur-Stand |
+
+Namen, die in beiden Fassungen gleich heißen (`id`, `name`, `version`, `code`,
+`email`, `text`, `url`, `sha256`, `system`, `arch`, `entra`, `tools`,
+`revision`), stehen nicht in der Tabelle.
+
+## Tag-Werte
+
+| v1 | v2 | Feld |
+| --- | --- | --- |
+| `eigen` / `fremd` | `own` / `external` | Herkunft |
+| `server` / `client` / `geheim` | `server` / `client` / `secret` | Quelle |
+| `schalter` | `switch` | Feldart |
+| `passwort` / `zahl` / `ordner` / `auswahl` | `password` / `number` / `folder` / `choice` | Feldart |
+| `keine` / `geheimnis` / `schluessel` | `none` / `secret` / `certificate` | Ausweisart |
+| `vorschlag` / `fest` | `suggestion` / `fixed` | Vorgabeart |
+| `laeuft` | `running` | Eintragszustand |
+| `wartet-auf-werte` | `waiting-for-values` | Eintragszustand |
+| `startet` / `wird-geladen` / `aktualisiert` | `starting` / `downloading` / `updating` | Eintragszustand |
+| `am-geraet-aus` | `disabled-on-device` | Eintragszustand |
+| `fehler` | `error` | Eintragszustand |
+| `gesperrt` / `neu-anmelden` / `kein-zugriff` | `locked` / `sign-in-again` / `no-access` | Fehler-`reason` |
+| `benutzer` | `user` | Rolle (`root`/`admin` unverändert) |
+| `gueltig` / `neu_anmelden` | `valid` / `sign-in-again` | `tokenState` |
+| `offen` / `geschlossen` | `open` / `closed` | Einrichtungslage |
+| `starten` / `neustarten` / `stoppen` | `start` / `restart` / `stop` | Client-Aktion |
+
+## Wahrheitswerte sind echte Booleans
+
+In v2 ist ein Ja/Nein ein JSON-`true`/`false` – nirgends `"an"`, `"aus"`,
+`"ja"`, `"nein"`, `"1"` oder `"0"`. Das gilt für alle Flags, für
+Schalterfelder (`standard`, Vorbelegung, Werte im Soll) und für
+`server.json`/`_meta`.
+
+v1 ist unverändert: dort steht weiter `"an"`/`"aus"`, wo es immer stand, und
+beides wird gelesen. Feldwerte, die keine Schalter sind, bleiben Text.
+
+Alte Daten (`"an"`, `"aus"`, `"ja"`, `"nein"`, `"true"`, `"false"`) werden bei
+Schalterfeldern als Wahrheitswert gelesen.
+
+## Umgebungsvariablen
+
+Schalter in der Umgebung lesen `true`/`false`. Die alten Werte (`an`, `aus`,
+`ja`, `nein`, `1`, `0`) werden weiter gelesen, damit keine Installation sofort
+umstellen muss; die Dokumentation zeigt nur noch `true`/`false`.
+
+## Was die Tools sehen
+
+Der Client setzt die Konfiguration zusammen und übergibt Feldwerte als
+Umgebungsvariablen an ein Tool. Ein Schalter wird `true`/`false` geschrieben
+(früher `an`/`aus`). Jedes Tool aus quiver-tools versteht seit 0.1.0 beide
+Schreibweisen (`schalter_aus` liest `an`, `ja`, `1`, `true`, `ein`, `on`);
+eine Versionsweiche braucht es dafür nicht. `QUIVER_ZUGAENGE` und der übrige
+Tool-Vertrag sind unverändert.
+
+## Fehler
+
+```json
+{"fehler": "…"}
+```
+in v1 und
+
+```json
+{"error": "…", "reason": "locked"}
+```
+in v2. Der Text selbst ist in beiden Fassungen eine deutsche Meldung für den
+Benutzer; nur der Schlüssel hat sich geändert. `reason` ist maschinenlesbar und
+steht nur in Geräte-Antworten.
+
+Der `ETag` einer Ressource wird in beiden Fassungen über die englische Form
+gerechnet: er ist undurchsichtig, wird vom selben Server erzeugt und verglichen,
+und `If-Match` funktioniert deshalb in beiden Fassungen. Er ist nicht Teil des
+Vertrags und kann sich mit jeder Veröffentlichung ändern.
+
+## Bestand
+
+- **v1** ist für bereits ausgerollte Clients eingefroren; es bleibt mindestens
+  bis 1.0.
+- **v2** darf Felder (Clients überlesen Unbekanntes) und Endpunkte dazubekommen.
+  Umbenennen oder Entfernen eines Feldes braucht ein neues Präfix.
+- Der Tool-Vertrag (`QUIVER_ZUGAENGE`, die `QUIVER_*`-Umgebungsvariablen, die
+  Kommandozeile eines Tools) gehört nicht zu dieser Umbenennung und hat sich
+  nicht geändert.
+- Feldnamen innerhalb eines Eintrags (`fields[].name`, z. B. `passwort`) sind
+  Daten des Admins und werden nie übersetzt.

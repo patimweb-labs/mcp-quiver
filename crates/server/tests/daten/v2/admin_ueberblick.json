@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "body": {
+    "entries": 2,
+    "sets": 1,
+    "groups": 2,
+    "devices": 1,
+    "devicesConnected": 0,
+    "serverVersion": "0.7.0"
+  }
+}

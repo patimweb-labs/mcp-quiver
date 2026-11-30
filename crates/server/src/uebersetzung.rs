@@ -226,13 +226,16 @@ pub fn nach_deutsch(wert: Value) -> Value {
             let mut neu = Map::with_capacity(karte.len());
             for (name, inhalt) in karte {
                 let deutsch = als_deutsch(&name).to_string();
-                let inhalt = if let Value::String(text) = &inhalt {
-                    match tag_als_deutsch(&name, text) {
+                let inhalt = match &inhalt {
+                    Value::String(text) => match tag_als_deutsch(&name, text) {
                         gleiche if gleiche == text => inhalt,
                         anders => Value::String(anders.to_string()),
+                    },
+                    // Der Standard eines Schalters ist in v1 wieder `an`/`aus`.
+                    Value::Bool(wahr) if name == "default" => {
+                        Value::String(if *wahr { "an" } else { "aus" }.to_string())
                     }
-                } else {
-                    inhalt
+                    _ => inhalt,
                 };
                 let inhalt = if ist_wertkarte(&name) {
                     wertkarte(inhalt)
@@ -245,6 +248,124 @@ pub fn nach_deutsch(wert: Value) -> Value {
         }
         Value::Array(liste) => Value::Array(liste.into_iter().map(nach_deutsch).collect()),
         anderes => anderes,
+    }
+}
+
+/// Der englische Name eines deutschen Strukturschlüssels (unbekannt bleibt).
+///
+/// Die Gegenrichtung von [`als_deutsch`]; sie wird für Prüfungen gebraucht
+/// (etwa um zu zeigen, dass die Tabelle eine Umkehrung hat).
+pub fn als_englisch(deutsch: &str) -> &str {
+    SCHLUESSEL
+        .iter()
+        .find(|(_, alt)| *alt == deutsch)
+        .map(|(englisch, _)| *englisch)
+        .unwrap_or(deutsch)
+}
+
+/// Der englische Name eines deutschen Tag-Werts (unbekannt bleibt).
+pub fn tag_als_englisch<'a>(schluessel: &str, wert: &'a str) -> &'a str {
+    TAGS.iter()
+        .find(|(name, _)| *name == schluessel)
+        .and_then(|(_, tabelle)| tabelle.iter().find(|(_, alt)| *alt == wert))
+        .map(|(englisch, _)| *englisch)
+        .unwrap_or(wert)
+}
+
+/// Die Umkehrung von [`nach_deutsch`]: deutsche Namen hinein, englische
+/// Namen hinaus. Benutzerdaten bleiben unangetastet.
+///
+/// Gebraucht für Prüfungen (dieselben Szenarien einmal deutsch, einmal
+/// englisch) und für Werkzeuge, die alte Daten in das neue Format heben.
+pub fn nach_englisch(wert: Value) -> Value {
+    match wert {
+        Value::Object(karte) => {
+            let mut neu = Map::with_capacity(karte.len());
+            for (name, inhalt) in karte {
+                let englisch = als_englisch(&name).to_string();
+                let inhalt = if let Value::String(text) = &inhalt {
+                    match tag_als_englisch(&englisch, text) {
+                        gleiche if gleiche == text => inhalt,
+                        anders => Value::String(anders.to_string()),
+                    }
+                } else {
+                    inhalt
+                };
+                let inhalt = if ist_deutsche_wertkarte(&name) {
+                    // Schlüssel und Werte sind Feldnamen des Admins.
+                    wertkarte_englisch(inhalt)
+                } else {
+                    nach_englisch(inhalt)
+                };
+                neu.insert(englisch, inhalt);
+            }
+            Value::Object(neu)
+        }
+        Value::Array(liste) => Value::Array(liste.into_iter().map(nach_englisch).collect()),
+        anderes => anderes,
+    }
+}
+
+/// Die deutschen Namen der Wertkarten.
+fn ist_deutsche_wertkarte(name: &str) -> bool {
+    name == "werte"
+        || name == "umgebung"
+        || name == "kopfzeilen"
+        || name == "fest"
+        || name == "vorschlag"
+}
+
+/// Eine Wertkarte in der Gegenrichtung: nichts wird übersetzt.
+fn wertkarte_englisch(wert: Value) -> Value {
+    match wert {
+        Value::Object(karte) => Value::Object(
+            karte
+                .into_iter()
+                .map(|(name, inhalt)| (name, wertkarte_englisch(inhalt)))
+                .collect(),
+        ),
+        Value::Array(liste) => Value::Array(liste.into_iter().map(wertkarte_englisch).collect()),
+        anderes => anderes,
+    }
+}
+
+/// Sammelt deutsche Wörter, die in einem englischen JSON **nicht** stehen
+/// dürfen: Strukturschlüssel aus [`SCHLUESSEL`] und Tag-Werte aus [`TAGS`].
+///
+/// Wertkarten (`values`, `environment`, …) sind Daten des Admins und werden
+/// nicht geprüft. Ein leeres Ergebnis heißt: der Abzug ist englisch.
+pub fn deutsche_woerter(wert: &Value) -> Vec<String> {
+    let mut gefunden = Vec::new();
+    sammle(wert, &mut gefunden);
+    gefunden
+}
+
+fn sammle(wert: &Value, gefunden: &mut Vec<String>) {
+    match wert {
+        Value::Object(karte) => {
+            for (name, inhalt) in karte {
+                if ist_wertkarte(name) {
+                    continue;
+                }
+                if let Some((_, deutsch)) = SCHLUESSEL.iter().find(|(_, alt)| alt == name) {
+                    gefunden.push(format!("Schlüssel {deutsch}"));
+                }
+                if let Value::String(text) = inhalt {
+                    if let Some((_, tabelle)) = TAGS.iter().find(|(tag, _)| tag == name) {
+                        if let Some((_, deutsch)) = tabelle.iter().find(|(_, alt)| alt == text) {
+                            gefunden.push(format!("Wert {name}={deutsch}"));
+                        }
+                    }
+                }
+                sammle(inhalt, gefunden);
+            }
+        }
+        Value::Array(liste) => {
+            for eintrag in liste {
+                sammle(eintrag, gefunden);
+            }
+        }
+        _ => {}
     }
 }
 

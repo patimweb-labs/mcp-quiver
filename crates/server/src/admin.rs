@@ -199,10 +199,30 @@ pub(crate) async fn eintrag_importieren(
 
 // ------------------------------------------------------------------- Sätze
 
+/// Werte von Schalterfeldern eines Satzes als Wahrheitswert führen.
+///
+/// Alte Daten (0.7.0) schreiben `"an"`/`"aus"`; gelesen wird daraus
+/// `true`/`false`, damit v2 nie einen Wahrheitswert als Text zeigt.
+fn schalter_normalisieren(satz: &mut Satz, eintraege: &[Eintrag]) {
+    for satz_eintrag in &mut satz.eintraege {
+        if let Some(eintrag) = eintraege
+            .iter()
+            .find(|eintrag| eintrag.id == satz_eintrag.eintrag)
+        {
+            eintrag.schalter_normalisieren(&mut satz_eintrag.werte);
+        }
+    }
+}
+
 pub(crate) async fn saetze_liste(State(zustand): State<Arc<Zustand>>) -> Ergebnis<Json<Vec<Satz>>> {
-    Ok(Json(
-        db(&zustand, |conn| speicher::liste(conn, speicher::SAETZE)).await?,
-    ))
+    let eintraege: Vec<Eintrag> =
+        db(&zustand, |conn| speicher::liste(conn, speicher::EINTRAEGE)).await?;
+    let mut saetze: Vec<Satz> =
+        db(&zustand, |conn| speicher::liste(conn, speicher::SAETZE)).await?;
+    for satz in &mut saetze {
+        schalter_normalisieren(satz, &eintraege);
+    }
+    Ok(Json(saetze))
 }
 
 pub(crate) async fn satz_holen(
@@ -210,11 +230,14 @@ pub(crate) async fn satz_holen(
     Path(id): Path<String>,
 ) -> Ergebnis<Response> {
     let kennung = id.clone();
-    let satz: Satz = db(&zustand, move |conn| {
+    let mut satz: Satz = db(&zustand, move |conn| {
         speicher::hole(conn, speicher::SAETZE, &kennung)
     })
     .await?
     .ok_or_else(|| FehlerAntwort::nicht_gefunden(format!("Satz {id} gibt es nicht")))?;
+    let eintraege: Vec<Eintrag> =
+        db(&zustand, |conn| speicher::liste(conn, speicher::EINTRAEGE)).await?;
+    schalter_normalisieren(&mut satz, &eintraege);
     mit_etag(satz)
 }
 
@@ -235,8 +258,12 @@ pub(crate) async fn satz_setzen(
     let eintraege: Vec<Eintrag> =
         db(&zustand, |conn| speicher::liste(conn, speicher::EINTRAEGE)).await?;
     crate::grenzen::satz_pruefen(&satz, &eintraege).map_err(FehlerAntwort::unverarbeitbar)?;
-    let zu_speichern = satz.clone();
+    // Werte von Schalterfeldern als Wahrheitswert speichern: alte Clients
+    // schicken `"an"`/`"aus"`, v2 schreibt `true`/`false`.
+    let mut zu_speichern = satz.clone();
+    schalter_normalisieren(&mut zu_speichern, &eintraege);
     let kennung = id.clone();
+    let antwort = zu_speichern.clone();
     let (unbekannt, konflikt) = db(&zustand, move |conn| {
         let alt: Option<Satz> = speicher::hole(conn, speicher::SAETZE, &kennung)?;
         if stand_pruefen(&headers, alt.as_ref(), &format!("Satz {kennung}")).is_err() {
@@ -263,7 +290,8 @@ pub(crate) async fn satz_setzen(
         )));
     }
     zustand.melde_aenderung();
-    mit_etag(satz)
+    // Die Antwort zeigt, was gespeichert wurde (Schalter als Wahrheitswert).
+    mit_etag(antwort)
 }
 
 pub(crate) async fn satz_loeschen(

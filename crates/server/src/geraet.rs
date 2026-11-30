@@ -5,14 +5,14 @@
 
 use std::{convert::Infallible, sync::Arc, time::Duration};
 
-use axum::extract::{Extension, Path, Query, State};
+use axum::extract::{Extension, OriginalUri, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures_util::StreamExt;
 use quiver_domain::{Geraet, GeraetId, Laufzeit, Programm, Soll, System};
-use quiver_protocol::{Anmelden, AnmeldenAntwort, Meldung, EREIGNIS_SOLL};
+use quiver_protocol::{Anmelden, AnmeldenAntwort, Meldung, EREIGNIS_DESIRED, EREIGNIS_SOLL};
 use time::OffsetDateTime;
 use tokio_stream::wrappers::BroadcastStream;
 
@@ -428,8 +428,16 @@ pub(crate) async fn meldung(
 pub(crate) async fn ereignisse(
     State(zustand): State<Arc<Zustand>>,
     Extension(id): Extension<GeraetId>,
+    // v2 nennt das Ereignis `desired`, v1 `soll`; beide Wege rufen diesen
+    // Handler auf, deshalb entscheidet der ursprüngliche Pfad.
+    OriginalUri(original): OriginalUri,
     Query(abfrage): Query<SystemAbfrage>,
 ) -> Ergebnis<axum::response::Response> {
+    let ereignis_name: &'static str = if crate::pfade::ist_v2(original.path()) {
+        EREIGNIS_DESIRED
+    } else {
+        EREIGNIS_SOLL
+    };
     let system = abfrage.lesen()?;
     let Some(waechter) = Stromwaechter::neu(zustand.clone(), id.clone()) else {
         return Err(FehlerAntwort::neu(
@@ -461,7 +469,7 @@ pub(crate) async fn ereignisse(
             ende,
             system,
         ),
-        |(mut empfaenger, zustand, id, letzte, waechter, mut ende, system)| async move {
+        move |(mut empfaenger, zustand, id, letzte, waechter, mut ende, system)| async move {
             loop {
                 // Jede Änderung (auch ein Rückstand) ist ein Anlass, neu zu rechnen.
                 let ereignis = tokio::select! {
@@ -485,7 +493,7 @@ pub(crate) async fn ereignisse(
                 match soll_fuer_system(&zustand, &id, system.clone()).await {
                     Ok(soll) if soll.revision != letzte => {
                         let ereignis = Event::default()
-                            .event(EREIGNIS_SOLL)
+                            .event(ereignis_name)
                             .data(soll.revision.clone());
                         let zustand_strom = (
                             empfaenger,
@@ -518,7 +526,7 @@ pub(crate) async fn ereignisse(
     );
 
     let erste = futures_util::stream::once(async move {
-        Ok::<_, Infallible>(Event::default().event(EREIGNIS_SOLL).data(start))
+        Ok::<_, Infallible>(Event::default().event(ereignis_name).data(start))
     });
     let antwort = Sse::new(erste.chain(weitere))
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))

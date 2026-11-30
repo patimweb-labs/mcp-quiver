@@ -142,7 +142,7 @@ mod tests {
                 anmeldung: None,
                 einrichtung,
             },
-            werte: Werte::from([("ABLAGE".to_string(), "/tmp/profil".to_string())]),
+            werte: quiver_domain::werte(&[("ABLAGE", "/tmp/profil")]),
             fest: Default::default(),
         }
     }
@@ -151,7 +151,7 @@ mod tests {
         Laufzeit::Stdio {
             befehl: "${PFAD}".into(),
             argumente: vec!["mcp".into()],
-            umgebung: Werte::from([("QUIVER_ABLAGE".to_string(), "${ABLAGE}".to_string())]),
+            umgebung: quiver_domain::werte(&[("QUIVER_ABLAGE", "${ABLAGE}")]),
         }
     }
 
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn befehl_hat_programm_umgebung_und_ersetzte_argumente() {
         let soll = eintrag(stdio(), einrichtung());
-        let lokal = Werte::from([("PFAD".to_string(), "/opt/quiver/outline".to_string())]);
+        let lokal = quiver_domain::werte(&[("PFAD", "/opt/quiver/outline")]);
         let befehl = befehl_bauen(&soll, &lokal, &Werte::new()).expect("Befehl");
         assert_eq!(befehl.programm, "/opt/quiver/outline");
         assert_eq!(
@@ -173,7 +173,10 @@ mod tests {
             "dieselben Platzhalter wie in der Laufzeit"
         );
         assert_eq!(
-            befehl.umgebung.get("QUIVER_ABLAGE").map(String::as_str),
+            befehl
+                .umgebung
+                .get("QUIVER_ABLAGE")
+                .map(|wert| wert.as_str()),
             Some("/tmp/profil"),
             "dieselbe Umgebung wie die Laufzeit"
         );
@@ -207,7 +210,7 @@ mod tests {
         );
         let fehler = befehl_bauen(
             &entfernt,
-            &Werte::from([("PFAD".to_string(), "/opt/quiver/outline".to_string())]),
+            &quiver_domain::werte(&[("PFAD", "/opt/quiver/outline")]),
             &Werte::new(),
         )
         .expect_err("Remote");

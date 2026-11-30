@@ -44,6 +44,7 @@ mod kopfzeilen;
 mod krypto;
 mod mir;
 mod oidc;
+pub mod pfade;
 mod programme;
 pub mod rechte;
 mod refresh;
@@ -51,7 +52,7 @@ mod seiten;
 mod sitzung;
 mod speicher;
 pub mod spur;
-mod uebersetzung;
+pub mod uebersetzung;
 pub mod unterbefehl;
 mod updates;
 pub mod zugriff;
@@ -254,143 +255,78 @@ async fn bauen(konfig: Konfig) -> anyhow::Result<(Router, Arc<Zustand>)> {
     Ok((router, zustand))
 }
 
+/// Welche Fassung der API gebaut wird: **v1** (deutsch, unverändert) oder
+/// **v2** (englisch). Beide rufen dieselben Handler auf; nur der Weg ist ein
+/// anderer. Die Antworten von v1 übersetzt [`uebersetzung::v1_schicht`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fassung {
+    V1,
+    V2,
+}
+
+impl Fassung {
+    /// Der eine oder der andere Weg.
+    fn weg(self, v1: &'static str, v2: &'static str) -> &'static str {
+        match self {
+            Fassung::V1 => v1,
+            Fassung::V2 => v2,
+        }
+    }
+
+    fn praefix(self) -> &'static str {
+        match self {
+            Fassung::V1 => "/v1",
+            Fassung::V2 => "/v2",
+        }
+    }
+}
+
 fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
     // Der Browser-Weg der Anmeldung (kein /api: der Browser folgt den
-    // Weiterleitungen von Entra).
+    // Weiterleitungen von Entra). Jede Seite gibt es unter dem alten und dem
+    // englischen Namen; `/auth/callback` bleibt allein, weil die Adresse in
+    // Entra registriert ist.
     let browser = Router::new()
         // Offen und ohne /api/v1, genau wie die Verwaltung sie aufruft
         // (Aufgabe 25/26): Stand der Einrichtung und das Einrichten selbst.
         .route("/auth/stand", get(einrichtung::stand))
+        .route("/auth/status", get(einrichtung::stand))
         .route("/auth/einrichten", post(einrichtung::einrichten))
+        .route("/auth/setup", post(einrichtung::einrichten))
         // Stylesheet und Zeichen der Seiten (Aufgabe 26, Punkt 5).
         .route("/auth/stil.css", get(seiten::stil))
+        .route("/auth/style.css", get(seiten::stil))
         .route("/auth/marke-dunkel.png", get(seiten::marke_dunkel))
+        .route("/auth/logo-dark.png", get(seiten::marke_dunkel))
         .route("/auth/marke-hell.png", get(seiten::marke_hell))
+        .route("/auth/logo-light.png", get(seiten::marke_hell))
         .route("/auth/geraet/start", get(anmeldung::geraet_start))
+        .route("/auth/device/start", get(anmeldung::geraet_start))
         .route("/auth/admin/start", get(anmeldung::admin_start))
         .route("/auth/callback", get(anmeldung::callback))
         .route(
             "/auth/geraet/bestaetigen",
             post(anmeldung::geraet_bestaetigen),
         )
+        .route("/auth/device/confirm", post(anmeldung::geraet_bestaetigen))
         .route("/auth/geraet/abbrechen", post(anmeldung::geraet_abbrechen))
+        .route("/auth/device/cancel", post(anmeldung::geraet_abbrechen))
         .method_not_allowed_fallback(methode_falsch);
-
-    let geraete = Router::new()
-        .route("/soll", get(geraet::soll))
-        .route("/tools/{name}", get(geraet::tools))
-        .route("/ereignisse", get(geraet::ereignisse))
-        .route("/meldung", post(geraet::meldung))
-        .route("/abmelden", post(geraet::abmelden))
-        // Aufgabe 34: was der Server über die Veröffentlichung weiß.
-        .route("/updates", get(updates::angebot))
-        .route("/updates/paket/{name}", get(updates::paket))
-        .method_not_allowed_fallback(methode_falsch);
-
-    let angemeldet = Router::new()
-        .route("/v1/auth/ich", get(benutzer::ich))
-        .route("/v1/auth/abmelden", post(benutzer::abmelden))
-        .method_not_allowed_fallback(methode_falsch);
-
-    // Aufgabe 24: die Mitarbeiter-Sicht auf sich selbst.
-    let mir = Router::new()
-        .route("/profil", get(mir::profil))
-        .route("/tools", get(mir::tools))
-        .route("/geraete", get(mir::geraete))
-        .route(
-            "/geraete/{id}",
-            put(mir::geraet_setzen).delete(mir::geraet_abmelden),
-        )
-        .method_not_allowed_fallback(methode_falsch);
-
-    let verwaltung = Router::new()
-        .route("/eintraege", get(admin::eintraege_liste))
-        // Einträge dürfen größer sein als alles andere (server.json).
-        .route(
-            "/eintraege/import",
-            post(admin::eintrag_importieren).layer(DefaultBodyLimit::max(RUMPF_EINTRAEGE)),
-        )
-        .route(
-            "/eintraege/{id}",
-            get(admin::eintrag_holen)
-                .put(admin::eintrag_setzen)
-                .delete(admin::eintrag_loeschen)
-                .layer(DefaultBodyLimit::max(RUMPF_EINTRAEGE)),
-        )
-        .route("/saetze", get(admin::saetze_liste))
-        .route(
-            "/saetze/{id}",
-            get(admin::satz_holen)
-                .put(admin::satz_setzen)
-                .delete(admin::satz_loeschen),
-        )
-        .route("/gruppen", get(admin::gruppen_liste))
-        .route(
-            "/gruppen/{id}",
-            get(admin::gruppe_holen)
-                .put(admin::gruppe_setzen)
-                .delete(admin::gruppe_loeschen),
-        )
-        .route("/geraete", get(admin::geraete_liste))
-        .route(
-            "/geraete/{id}",
-            put(admin::geraet_setzen).delete(admin::geraet_loeschen),
-        )
-        .route("/codes", post(admin::code_anlegen))
-        .route("/ueberblick", get(admin::ueberblick))
-        .route("/updates", get(updates::stand))
-        .route("/programme", get(admin::programme))
-        .route("/benutzer", get(benutzer::benutzer_liste))
-        .route(
-            "/benutzer/{oid}",
-            put(benutzer::benutzer_setzen).delete(benutzer::benutzer_loeschen),
-        )
-        .route("/benutzer/{oid}/pruefen", post(benutzer::benutzer_pruefen))
-        .route("/benutzer/{oid}/gruppen", get(zuordnung::benutzer_gruppen))
-        .route(
-            "/benutzer/{oid}/gruppen/{gruppe}",
-            put(zuordnung::benutzer_gruppe_setzen),
-        )
-        // Aufgabe 24: die Rolle gilt für alle Mitglieder – eigene Route mit
-        // Rückfrage, nicht Teil des Gruppen-PUT.
-        .route("/gruppen/{id}/rolle", put(admin::gruppe_rolle_setzen))
-        .route(
-            "/gruppen/{id}/mitglieder",
-            get(zuordnung::gruppe_mitglieder),
-        )
-        .route(
-            "/gruppen/{id}/mitglieder/{oid}",
-            put(zuordnung::mitglied_setzen),
-        )
-        .route("/entra-schluessel", get(benutzer::entra_ausweis))
-        .route("/entra-gruppen", get(benutzer::entra_gruppen))
-        .route("/entra-gruppen/{id}", put(benutzer::entra_gruppe_setzen))
-        .route("/pruefspur", get(benutzer::pruefspur))
-        .route("/pruefspur/stand", get(benutzer::pruefspur_stand))
-        .method_not_allowed_fallback(methode_falsch)
-        // Die Spur liest den Benutzer, den die eine Wache (unten, über der
-        // ganzen API) in die Anfrage gelegt hat.
-        .route_layer(middleware::from_fn_with_state(
-            zustand.clone(),
-            spur::spur_wache,
-        ));
-
-    let offen = Router::new()
-        .route("/v1/anmelden", post(geraet::anmelden))
-        .route("/v1/auth/root", post(benutzer::root_anmelden))
-        .route("/v1/auth/geraet/tausch", post(anmeldung::geraet_tausch))
-        .route("/v1/anmeldearten", get(benutzer::anmeldearten));
 
     let api = Router::new()
-        .merge(offen)
-        .merge(angemeldet)
-        .nest("/v1/mir", mir)
-        .nest("/v1/geraet", geraete)
-        .nest("/v1/admin", verwaltung)
+        .nest(
+            Fassung::V1.praefix(),
+            api_fassung(Fassung::V1, zustand.clone()),
+        )
+        .nest(
+            Fassung::V2.praefix(),
+            api_fassung(Fassung::V2, zustand.clone()),
+        )
         .fallback(api_unbekannt)
         .method_not_allowed_fallback(methode_falsch)
         // Aufgabe 24: **eine** Prüfstelle für die ganze API. Jede Route steht
         // mit ihrem Recht in `zugriff::ROUTEN`; ohne Eintrag ist sie gesperrt.
+        // `pfade::als_v1` führt v2 auf denselben Eintrag zurück.
         .layer(middleware::from_fn_with_state(
             zustand.clone(),
             zugriff::wache,
@@ -417,6 +353,188 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
     // Die Übersetzungsschicht liegt **außen**: sie sieht jede Antwort unter
     // `/api/v1`, auch die der Wachen und die 404 der API.
     app.layer(middleware::from_fn(uebersetzung::v1_schicht))
+}
+
+/// Die API in einer Fassung. Dieselben Handler, andere Wege – die Paare stehen
+/// in [`pfade::PFADE`].
+fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> {
+    let geraete = Router::new()
+        .route(fassung.weg("/soll", "/desired"), get(geraet::soll))
+        .route("/tools/{name}", get(geraet::tools))
+        .route(
+            fassung.weg("/ereignisse", "/events"),
+            get(geraet::ereignisse),
+        )
+        .route(fassung.weg("/meldung", "/report"), post(geraet::meldung))
+        .route(
+            fassung.weg("/abmelden", "/sign-out"),
+            post(geraet::abmelden),
+        )
+        // Aufgabe 34: was der Server über die Veröffentlichung weiß.
+        .route("/updates", get(updates::angebot))
+        .route(
+            fassung.weg("/updates/paket/{name}", "/updates/package/{name}"),
+            get(updates::paket),
+        )
+        .method_not_allowed_fallback(methode_falsch);
+
+    let angemeldet = Router::new()
+        .route(fassung.weg("/auth/ich", "/auth/me"), get(benutzer::ich))
+        .route(
+            fassung.weg("/auth/abmelden", "/auth/sign-out"),
+            post(benutzer::abmelden),
+        )
+        .method_not_allowed_fallback(methode_falsch);
+
+    // Aufgabe 24: die Mitarbeiter-Sicht auf sich selbst.
+    let mir = Router::new()
+        .route(fassung.weg("/profil", "/profile"), get(mir::profil))
+        .route("/tools", get(mir::tools))
+        .route(fassung.weg("/geraete", "/devices"), get(mir::geraete))
+        .route(
+            fassung.weg("/geraete/{id}", "/devices/{id}"),
+            put(mir::geraet_setzen).delete(mir::geraet_abmelden),
+        )
+        .method_not_allowed_fallback(methode_falsch);
+
+    let verwaltung = Router::new()
+        .route(
+            fassung.weg("/eintraege", "/entries"),
+            get(admin::eintraege_liste),
+        )
+        // Einträge dürfen größer sein als alles andere (server.json).
+        .route(
+            fassung.weg("/eintraege/import", "/entries/import"),
+            post(admin::eintrag_importieren).layer(DefaultBodyLimit::max(RUMPF_EINTRAEGE)),
+        )
+        .route(
+            fassung.weg("/eintraege/{id}", "/entries/{id}"),
+            get(admin::eintrag_holen)
+                .put(admin::eintrag_setzen)
+                .delete(admin::eintrag_loeschen)
+                .layer(DefaultBodyLimit::max(RUMPF_EINTRAEGE)),
+        )
+        .route(fassung.weg("/saetze", "/sets"), get(admin::saetze_liste))
+        .route(
+            fassung.weg("/saetze/{id}", "/sets/{id}"),
+            get(admin::satz_holen)
+                .put(admin::satz_setzen)
+                .delete(admin::satz_loeschen),
+        )
+        .route(
+            fassung.weg("/gruppen", "/groups"),
+            get(admin::gruppen_liste),
+        )
+        .route(
+            fassung.weg("/gruppen/{id}", "/groups/{id}"),
+            get(admin::gruppe_holen)
+                .put(admin::gruppe_setzen)
+                .delete(admin::gruppe_loeschen),
+        )
+        .route(
+            fassung.weg("/geraete", "/devices"),
+            get(admin::geraete_liste),
+        )
+        .route(
+            fassung.weg("/geraete/{id}", "/devices/{id}"),
+            put(admin::geraet_setzen).delete(admin::geraet_loeschen),
+        )
+        .route(fassung.weg("/codes", "/codes"), post(admin::code_anlegen))
+        .route(
+            fassung.weg("/ueberblick", "/overview"),
+            get(admin::ueberblick),
+        )
+        .route(fassung.weg("/updates", "/updates"), get(updates::stand))
+        .route(
+            fassung.weg("/programme", "/programs"),
+            get(admin::programme),
+        )
+        .route(
+            fassung.weg("/benutzer", "/users"),
+            get(benutzer::benutzer_liste),
+        )
+        .route(
+            fassung.weg("/benutzer/{oid}", "/users/{oid}"),
+            put(benutzer::benutzer_setzen).delete(benutzer::benutzer_loeschen),
+        )
+        .route(
+            fassung.weg("/benutzer/{oid}/pruefen", "/users/{oid}/check"),
+            post(benutzer::benutzer_pruefen),
+        )
+        .route(
+            fassung.weg("/benutzer/{oid}/gruppen", "/users/{oid}/groups"),
+            get(zuordnung::benutzer_gruppen),
+        )
+        .route(
+            fassung.weg(
+                "/benutzer/{oid}/gruppen/{gruppe}",
+                "/users/{oid}/groups/{group}",
+            ),
+            put(zuordnung::benutzer_gruppe_setzen),
+        )
+        // Aufgabe 24: die Rolle gilt für alle Mitglieder – eigene Route mit
+        // Rückfrage, nicht Teil des Gruppen-PUT.
+        .route(
+            fassung.weg("/gruppen/{id}/rolle", "/groups/{id}/role"),
+            put(admin::gruppe_rolle_setzen),
+        )
+        .route(
+            fassung.weg("/gruppen/{id}/mitglieder", "/groups/{id}/members"),
+            get(zuordnung::gruppe_mitglieder),
+        )
+        .route(
+            fassung.weg(
+                "/gruppen/{id}/mitglieder/{oid}",
+                "/groups/{id}/members/{oid}",
+            ),
+            put(zuordnung::mitglied_setzen),
+        )
+        .route(
+            fassung.weg("/entra-schluessel", "/entra-certificate"),
+            get(benutzer::entra_ausweis),
+        )
+        .route(
+            fassung.weg("/entra-gruppen", "/entra-groups"),
+            get(benutzer::entra_gruppen),
+        )
+        .route(
+            fassung.weg("/entra-gruppen/{id}", "/entra-groups/{id}"),
+            put(benutzer::entra_gruppe_setzen),
+        )
+        .route(
+            fassung.weg("/pruefspur", "/audit"),
+            get(benutzer::pruefspur),
+        )
+        .route(
+            fassung.weg("/pruefspur/stand", "/audit/status"),
+            get(benutzer::pruefspur_stand),
+        )
+        .method_not_allowed_fallback(methode_falsch)
+        // Die Spur liest den Benutzer, den die eine Wache (unten, über der
+        // ganzen API) in die Anfrage gelegt hat.
+        .route_layer(middleware::from_fn_with_state(
+            zustand.clone(),
+            spur::spur_wache,
+        ));
+
+    let offen = Router::new()
+        .route(fassung.weg("/anmelden", "/sign-in"), post(geraet::anmelden))
+        .route("/auth/root", post(benutzer::root_anmelden))
+        .route(
+            fassung.weg("/auth/geraet/tausch", "/auth/device/exchange"),
+            post(anmeldung::geraet_tausch),
+        )
+        .route(
+            fassung.weg("/anmeldearten", "/sign-in-methods"),
+            get(benutzer::anmeldearten),
+        );
+
+    Router::new()
+        .merge(offen)
+        .merge(angemeldet)
+        .nest(fassung.weg("/mir", "/me"), mir)
+        .nest(fassung.weg("/geraet", "/device"), geraete)
+        .nest(fassung.weg("/admin", "/admin"), verwaltung)
 }
 
 async fn api_unbekannt() -> FehlerAntwort {

@@ -494,7 +494,7 @@ async fn ablauf_vom_eintrag_bis_zum_soll() {
     let eintrag = &soll.eintraege[0];
     assert_eq!(eintrag.eintrag.id, EintragId::neu("wetter"));
     assert_eq!(
-        eintrag.werte.get("PFAD").map(String::as_str),
+        eintrag.werte.get("PFAD").map(|wert| wert.as_str()),
         Some("/tmp/wetter"),
         "Server-Wert aus dem Satz"
     );
@@ -559,7 +559,10 @@ async fn ablauf_vom_eintrag_bis_zum_soll() {
     );
     let soll = p.soll(&antwort.token).await;
     assert_eq!(
-        soll.eintraege[0].werte.get("PFAD").map(String::as_str),
+        soll.eintraege[0]
+            .werte
+            .get("PFAD")
+            .map(|wert| wert.as_str()),
         Some("/tmp/streng")
     );
 }
@@ -1106,7 +1109,7 @@ fn testdaten_sind_gueltig() {
 
     let s = satz("basis", "wetter", json!({ "PFAD": "/tmp" }));
     assert_eq!(
-        s.eintraege[0].werte.get("PFAD").map(String::as_str),
+        s.eintraege[0].werte.get("PFAD").map(|wert| wert.as_str()),
         Some("/tmp")
     );
 
@@ -1189,7 +1192,10 @@ fn grosser_eintrag_gueltig(id: &str, bytes: usize) -> Eintrag {
     if let Laufzeit::Stdio { umgebung, .. } = &mut eintrag.laufzeit {
         let je = bytes.div_ceil(50).min(4000);
         for nummer in 0..50 {
-            umgebung.insert(format!("GROSS_{nummer}"), "x".repeat(je));
+            umgebung.insert(
+                format!("GROSS_{nummer}"),
+                quiver_domain::Wert::Text("x".repeat(je)),
+            );
         }
     }
     eintrag

@@ -38,7 +38,10 @@ pub fn eintrag_bestaetigen(profil: &Path, eintrag: &Eintrag) {
     };
     let mut start_umgebung: Werte = umgebung.clone();
     if eintrag.mehrfach.is_some() {
-        start_umgebung.insert("QUIVER_ZUGAENGE".to_string(), "[]".to_string());
+        start_umgebung.insert(
+            "QUIVER_ZUGAENGE".to_string(),
+            quiver_domain::Wert::Text("[]".to_string()),
+        );
     }
     befehl_bestaetigen(
         profil,

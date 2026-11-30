@@ -78,7 +78,7 @@ impl Geruest {
             laufzeit: Laufzeit::Stdio {
                 befehl: env!("CARGO_BIN_EXE_quiver-demo-mcp").to_string(),
                 argumente: Vec::new(),
-                umgebung: Werte::from([
+                umgebung: quiver_domain::werte_aus_strings([
                     ("QUIVER_DEMO_NAME".to_string(), "outline".to_string()),
                     (
                         "QUIVER_DEMO_TOOLS".to_string(),
@@ -275,7 +275,10 @@ async fn doppelstart_behaelt_die_werkzeugliste() {
         std::fs::remove_file(&p.arm).expect("Arm entfernbar");
         kern.werte_setzen(
             &id,
-            Werte::from([("MERKE".to_string(), format!("durchlauf-{durchlauf}"))]),
+            quiver_domain::werte_aus_strings([(
+                "MERKE".to_string(),
+                format!("durchlauf-{durchlauf}"),
+            )]),
             Werte::new(),
         )
         .await

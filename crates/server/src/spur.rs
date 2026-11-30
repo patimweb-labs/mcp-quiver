@@ -155,11 +155,15 @@ pub(crate) async fn spur_wache(
 ) -> Response {
     let aendernd = ist_aendernd(req.method());
     let methode = req.method().as_str().to_string();
-    let pfad = req
-        .extensions()
-        .get::<MatchedPath>()
-        .map(|pfad| pfad.as_str().to_string())
-        .unwrap_or_else(|| req.uri().path().to_string());
+    // In der Tabelle und in der Spur stehen die v1-Wege; ein Aufruf über v2
+    // wird darauf zurückgeführt (gleiche Gestalt, gleiche Kennungen).
+    let pfad = crate::pfade::als_v1(
+        &req.extensions()
+            .get::<MatchedPath>()
+            .map(|pfad| pfad.as_str().to_string())
+            .unwrap_or_else(|| req.uri().path().to_string()),
+    )
+    .to_string();
     // Der tatsächliche Pfad trägt die Kennungen, das Muster nur die Namen.
     // In einem verschachtelten Router ist `req.uri()` schon gekürzt; der
     // ursprüngliche Pfad steht in `OriginalUri`.

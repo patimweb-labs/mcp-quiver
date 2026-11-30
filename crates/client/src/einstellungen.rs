@@ -709,10 +709,7 @@ mod tests {
     use quiver_domain::{Eintrag, Herkunft, Laufzeit, SollEintrag};
 
     fn werte(paare: &[(&str, &str)]) -> Werte {
-        paare
-            .iter()
-            .map(|(name, wert)| ((*name).to_string(), (*wert).to_string()))
-            .collect()
+        quiver_domain::werte(paare)
     }
 
     fn eintrag(id: &str, titel: &str) -> Eintrag {
@@ -970,9 +967,9 @@ mod tests {
         assert_eq!(zeile.zugaenge, 1);
 
         let gemischt = werte_mischen(&geraet_werte, &datei["ssh"].werte);
-        assert_eq!(gemischt.get("host").map(String::as_str), Some("neu"));
+        assert_eq!(gemischt.get("host").map(|wert| wert.as_str()), Some("neu"));
         assert_eq!(
-            gemischt.get("pfad").map(String::as_str),
+            gemischt.get("pfad").map(|wert| wert.as_str()),
             Some("/x"),
             "was nur am Gerät steht, bleibt"
         );
@@ -980,7 +977,7 @@ mod tests {
 
         let zugaenge = zugaenge_mischen(&BTreeMap::new(), &datei["ssh"].zugaenge);
         assert_eq!(
-            zugaenge["web-01"].get("port").map(String::as_str),
+            zugaenge["web-01"].get("port").map(|wert| wert.as_str()),
             Some("22")
         );
     }
@@ -1098,7 +1095,12 @@ mod tests {
             "echo".to_string(),
             EintragTeil {
                 werte: (0..WERTE_MAX + 5)
-                    .map(|nummer| (format!("feld{nummer}"), "x".to_string()))
+                    .map(|nummer| {
+                        (
+                            format!("feld{nummer}"),
+                            quiver_domain::Wert::Text("x".into()),
+                        )
+                    })
                     .collect(),
                 ..EintragTeil::default()
             },

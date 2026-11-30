@@ -16,7 +16,7 @@ fn beispiel(datei: &str) -> Value {
 fn werte(paare: &[(&str, &str)]) -> Werte {
     paare
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.to_string(), quiver_domain::Wert::Text(v.to_string())))
         .collect()
 }
 

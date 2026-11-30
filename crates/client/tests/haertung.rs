@@ -283,7 +283,7 @@ fn demo_eintrag(
     protokoll: &std::path::Path,
     umgebung: Werte,
 ) -> Eintrag {
-    let mut alle = Werte::from([
+    let mut alle = quiver_domain::werte_aus_strings([
         (
             "QUIVER_DEMO_TOOLS".to_string(),
             "echo=Gibt den Text zurück".to_string(),
@@ -353,7 +353,7 @@ async fn die_frist_beendet_einen_haengenden_aufruf() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_SLOW_MS".to_string(), "8000".to_string())]),
+            quiver_domain::werte(&[("QUIVER_DEMO_SLOW_MS", "8000")]),
         )],
         Werte::new(),
     )
@@ -390,10 +390,10 @@ async fn fortschritt_verlaengert_die_frist() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([
-                ("QUIVER_DEMO_PROGRESS".to_string(), "6".to_string()),
-                ("QUIVER_DEMO_PROGRESS_MS".to_string(), "400".to_string()),
-                ("QUIVER_DEMO_SLOW_MS".to_string(), "200".to_string()),
+            quiver_domain::werte(&[
+                ("QUIVER_DEMO_PROGRESS", "6"),
+                ("QUIVER_DEMO_PROGRESS_MS", "400"),
+                ("QUIVER_DEMO_SLOW_MS", "200"),
             ]),
         )],
         Werte::new(),
@@ -419,7 +419,7 @@ async fn ein_abbruch_beendet_den_aufruf() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_SLOW_MS".to_string(), "10000".to_string())]),
+            quiver_domain::werte(&[("QUIVER_DEMO_SLOW_MS", "10000")]),
         )],
         Werte::new(),
     )
@@ -480,7 +480,7 @@ async fn eine_zu_grosse_antwort_ist_ein_klarer_fehler() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_LARGE".to_string(), "9000000".to_string())]),
+            quiver_domain::werte(&[("QUIVER_DEMO_LARGE", "9000000")]),
         )],
         Werte::new(),
     )
@@ -515,7 +515,7 @@ async fn zu_viele_gleichzeitige_aufrufe_werden_abgewiesen() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_SLOW_MS".to_string(), "1500".to_string())]),
+            quiver_domain::werte(&[("QUIVER_DEMO_SLOW_MS", "1500")]),
         )],
         Werte::new(),
     )
@@ -565,7 +565,7 @@ async fn eine_zu_grosse_meldung_startet_den_eintrag_neu() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_LARGE".to_string(), "17000000".to_string())]),
+            quiver_domain::werte(&[("QUIVER_DEMO_LARGE", "17000000")]),
         )],
         Werte::new(),
     )
@@ -979,7 +979,7 @@ async fn eine_einrichtung_laesst_sich_abbrechen() {
     eintrag.laufzeit = Laufzeit::Stdio {
         befehl: attrappe_bin(),
         argumente: vec!["mcp".to_string()],
-        umgebung: Werte::from([
+        umgebung: quiver_domain::werte_aus_strings([
             ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
             (
                 "QUIVER_MOCK_FILE".to_string(),
@@ -1062,7 +1062,7 @@ async fn ein_werkzeug_erbt_nicht_die_ganze_umgebung() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([(
+            quiver_domain::werte_aus_strings([(
                 "QUIVER_DEMO_ENVIRONMENT".to_string(),
                 "QUIVER_TEST_FOREIGN_TOKEN".to_string(),
             )]),

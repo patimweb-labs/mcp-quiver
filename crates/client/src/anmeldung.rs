@@ -611,7 +611,7 @@ mod tests {
                 }),
                 einrichtung: None,
             },
-            werte: Werte::from([("ABLAGE".to_string(), "/tmp/stand".to_string())]),
+            werte: quiver_domain::werte(&[("ABLAGE", "/tmp/stand")]),
             fest: Default::default(),
         }
     }
@@ -622,14 +622,14 @@ mod tests {
             Laufzeit::Stdio {
                 befehl: "${PFAD}".into(),
                 argumente: vec!["mcp".into()],
-                umgebung: Werte::from([("QUIVER_MOCK_FILE".to_string(), "${ABLAGE}".to_string())]),
+                umgebung: quiver_domain::werte(&[("QUIVER_MOCK_FILE", "${ABLAGE}")]),
             },
             vec![
                 feld("ABLAGE", quiver_domain::Quelle::Server),
                 feld("PFAD", quiver_domain::Quelle::Client),
             ],
         );
-        let lokal = Werte::from([("PFAD".to_string(), "/opt/quiver/postfach".to_string())]);
+        let lokal = quiver_domain::werte(&[("PFAD", "/opt/quiver/postfach")]);
         let geheim = Werte::new();
 
         let befehl = befehl_bauen(&soll, Anmeldebefehl::Anmelden, &lokal, &geheim).expect("Befehl");
@@ -640,7 +640,10 @@ mod tests {
             "unbekannte Platzhalter bleiben stehen"
         );
         assert_eq!(
-            befehl.umgebung.get("QUIVER_MOCK_FILE").map(String::as_str),
+            befehl
+                .umgebung
+                .get("QUIVER_MOCK_FILE")
+                .map(|wert| wert.as_str()),
             Some("/tmp/stand"),
             "dieselbe Umgebung wie die Laufzeit, mit denselben Ersetzungen"
         );
@@ -674,10 +677,7 @@ mod tests {
             ],
         );
         let soll = SollEintrag {
-            werte: Werte::from([
-                ("ABLAGE".to_string(), "/tmp/stand".to_string()),
-                ("KONTO".to_string(), "test@beispiel.de".to_string()),
-            ]),
+            werte: quiver_domain::werte(&[("ABLAGE", "/tmp/stand"), ("KONTO", "test@beispiel.de")]),
             ..soll
         };
         let befehl = befehl_bauen(&soll, Anmeldebefehl::Anmelden, &Werte::new(), &Werte::new())

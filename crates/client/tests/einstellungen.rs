@@ -123,10 +123,7 @@ fn neuer_ordner() -> PathBuf {
 }
 
 fn werte(paare: &[(&str, &str)]) -> Werte {
-    paare
-        .iter()
-        .map(|(name, wert)| ((*name).to_string(), (*wert).to_string()))
-        .collect()
+    quiver_domain::werte(paare)
 }
 
 fn feld(name: &str, quelle: Quelle, pflicht: bool) -> Feld {
@@ -353,13 +350,15 @@ async fn rundlauf_mit_geheimnissen_und_falschem_passwort() {
     assert_eq!(zusammenfassung.geheimnisse, 2);
     let tresor = b.tresor.alles();
     assert_eq!(
-        tresor.get("wert/ssh/anmelde_passwort").map(String::as_str),
+        tresor
+            .get("wert/ssh/anmelde_passwort")
+            .map(|wert| wert.as_str()),
         Some("streng-geheim")
     );
     assert_eq!(
         tresor
             .get("zugang/ssh/web-01/sudo_passwort")
-            .map(String::as_str),
+            .map(|wert| wert.as_str()),
         Some("auch-geheim")
     );
     let stand = b.gespeichert();

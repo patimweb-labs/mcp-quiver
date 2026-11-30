@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use quiver_client::freigabe::Eintrag as FreigabeEintrag;
 use quiver_client::{EintragSicht, Kern, KernKonfig, SpeicherTresor};
-use quiver_domain::{Eintrag, EintragId, Herkunft, Laufzeit, Programm, System, Werte};
+use quiver_domain::{Eintrag, EintragId, Herkunft, Laufzeit, Programm, System};
 use quiver_protocol::EintragZustand;
 
 #[path = "gemeinsam.rs"]
@@ -215,7 +215,7 @@ impl Welt {
             laufzeit: Laufzeit::Stdio {
                 befehl: befehl.to_string(),
                 argumente: Vec::new(),
-                umgebung: Werte::from([(
+                umgebung: quiver_domain::werte_aus_strings([(
                     "QUIVER_DEMO_TOOLS".to_string(),
                     "lesen=Liest ein Arbeitselement".to_string(),
                 )]),

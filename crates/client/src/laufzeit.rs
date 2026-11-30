@@ -286,7 +286,7 @@ pub fn umgebung_setzen(kommando: &mut tokio::process::Command, eintrag: &quiver_
         }
     }
     for (name, wert) in eintrag {
-        kommando.env(name, wert);
+        kommando.env(name, wert.as_str());
     }
 }
 
@@ -533,7 +533,7 @@ async fn remote(url: &str, kopfzeilen: &quiver_domain::Werte) -> anyhow::Result<
     for (name, wert) in kopfzeilen {
         let feld = axum::http::HeaderName::from_bytes(name.as_bytes())
             .with_context(|| format!("Kopfzeile {name} ist ungültig"))?;
-        let inhalt = axum::http::HeaderValue::from_str(wert)
+        let inhalt = axum::http::HeaderValue::from_str(wert.as_str())
             .with_context(|| format!("Wert der Kopfzeile {name} ist ungültig"))?;
         kopf.insert(feld, inhalt);
     }
@@ -934,8 +934,7 @@ mod tests {
         let basis = ordner("start");
         let bericht_pfad = basis.join("bericht.json");
         let zugabe = zugabe(basis.join("postfach"), [0x5a; 32]);
-        let umgebung =
-            quiver_domain::Werte::from([("QUIVER_MOCK_MARK".to_string(), "hier".to_string())]);
+        let umgebung = quiver_domain::werte(&[("QUIVER_MOCK_MARK", "hier")]);
         let protokoll = Arc::new(Protokoll::neu(&basis));
         let argumente = vec![bericht_pfad.to_string_lossy().to_string()];
 

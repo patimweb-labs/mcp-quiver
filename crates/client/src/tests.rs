@@ -145,14 +145,11 @@ fn sicht_reicht_art_und_titel_durch() {
 fn sicht_zeigt_nur_client_und_geheim_felder() {
     let soll = Soll::neu(vec![SollEintrag {
         eintrag: eintrag("echo"),
-        werte: Werte::from([("SERVER".to_string(), "vom-server".to_string())]),
+        werte: quiver_domain::werte(&[("SERVER", "vom-server")]),
         fest: Default::default(),
     }]);
     let id = EintragId::neu("echo");
-    let lokal = BTreeMap::from([(
-        id.clone(),
-        Werte::from([("PFAD".to_string(), "/tmp/echo".to_string())]),
-    )]);
+    let lokal = BTreeMap::from([(id.clone(), quiver_domain::werte(&[("PFAD", "/tmp/echo")]))]);
     let geheim = BTreeMap::from([(id.clone(), BTreeSet::from(["TOKEN".to_string()]))]);
     let laeufer = BTreeMap::from([(
         id.clone(),
@@ -190,7 +187,7 @@ fn sicht_zeigt_nur_client_und_geheim_felder() {
         "Server-Felder werden am Gerät nicht bearbeitet"
     );
     assert_eq!(
-        eintrag.lokale_werte.get("PFAD").map(String::as_str),
+        eintrag.lokale_werte.get("PFAD").map(|wert| wert.as_str()),
         Some("/tmp/echo")
     );
     assert!(
@@ -234,10 +231,7 @@ fn zugaenge_stehen_in_der_sicht_ohne_geheimes() {
         BTreeMap::from([
             (
                 "web-01".to_string(),
-                Werte::from([
-                    ("benutzer".to_string(), "root".to_string()),
-                    ("host".to_string(), "web-01.example".to_string()),
-                ]),
+                quiver_domain::werte(&[("benutzer", "root"), ("host", "web-01.example")]),
             ),
             ("db-01".to_string(), Werte::new()),
         ]),
@@ -246,7 +240,7 @@ fn zugaenge_stehen_in_der_sicht_ohne_geheimes() {
         id.clone(),
         BTreeMap::from([(
             "web-01".to_string(),
-            Werte::from([("passwort".to_string(), "geheim".to_string())]),
+            quiver_domain::werte(&[("passwort", "geheim")]),
         )]),
     )]);
 
@@ -277,7 +271,7 @@ fn zugaenge_stehen_in_der_sicht_ohne_geheimes() {
     );
     let web = &zugaenge.liste[1];
     assert_eq!(
-        web.werte.get("host").map(String::as_str),
+        web.werte.get("host").map(|wert| wert.as_str()),
         Some("web-01.example")
     );
     assert!(
@@ -322,18 +316,18 @@ fn zugaenge_gehen_als_json_in_die_umgebung() {
     let zugaenge = BTreeMap::from([
         (
             "web-01".to_string(),
-            Werte::from([
-                ("benutzer".to_string(), "root".to_string()),
-                ("host".to_string(), "web-01.example".to_string()),
+            quiver_domain::werte(&[
+                ("benutzer", "root"),
+                ("host", "web-01.example"),
                 // Ein Wert zu einem Feld, das die Liste nicht kennt, zählt nicht.
-                ("fremd".to_string(), "weg".to_string()),
+                ("fremd", "weg"),
             ]),
         ),
         ("db-01".to_string(), Werte::new()),
     ]);
     let geheim = BTreeMap::from([(
         "web-01".to_string(),
-        Werte::from([("passwort".to_string(), "geheim".to_string())]),
+        quiver_domain::werte(&[("passwort", "geheim")]),
     )]);
     let json = zugaenge_json(&mehrfach, &zugaenge, &geheim);
     let liste: Vec<Zugang> = serde_json::from_str(&json).expect("JSON");
@@ -345,10 +339,10 @@ fn zugaenge_gehen_als_json_in_die_umgebung() {
     );
     assert_eq!(
         liste[1].werte,
-        Werte::from([
-            ("benutzer".to_string(), "root".to_string()),
-            ("host".to_string(), "web-01.example".to_string()),
-            ("passwort".to_string(), "geheim".to_string()),
+        quiver_domain::werte(&[
+            ("benutzer", "root"),
+            ("host", "web-01.example"),
+            ("passwort", "geheim"),
         ]),
         "Geheimes ist beim Start eingesetzt, fremde Felder fallen weg"
     );
@@ -1264,7 +1258,7 @@ fn sicht_traegt_die_vorgaben_des_servers() {
     });
     let soll = Soll::neu(vec![SollEintrag {
         eintrag,
-        werte: Werte::from([
+        werte: quiver_domain::werte_aus_strings([
             ("PFAD".to_string(), "/vom-server".to_string()),
             (
                 "ADRESSE".to_string(),
@@ -1401,7 +1395,7 @@ async fn ein_neues_geheimnis_geht_beim_abgleich_nicht_verloren() {
     kern.werte_setzen(
         &id,
         Werte::new(),
-        Werte::from([("TOKEN".to_string(), "neu-4711".to_string())]),
+        quiver_domain::werte(&[("TOKEN", "neu-4711")]),
     )
     .await
     .expect("gesetzt");
@@ -1415,7 +1409,10 @@ async fn ein_neues_geheimnis_geht_beim_abgleich_nicht_verloren() {
         .geheim
         .get(&id)
         .and_then(|w| w.get("TOKEN").cloned());
-    assert_eq!(gesetzt.as_deref(), Some("neu-4711"));
+    assert_eq!(
+        gesetzt.map(|wert| wert.as_str().to_string()).as_deref(),
+        Some("neu-4711")
+    );
     kern.beenden().await;
     let _ = std::fs::remove_dir_all(&ordner);
 }

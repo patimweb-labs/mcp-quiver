@@ -1110,7 +1110,7 @@ fn braucht_angaben_oeffnet_die_eingaben() {
     };
     assert_eq!(eintrag.als_str(), "dateien");
     assert_eq!(
-        lokal.get("PFAD").map(String::as_str),
+        lokal.get("PFAD").map(|wert| wert.as_str()),
         Some("/var/lib/quiver")
     );
     assert!(geheim.is_empty(), "leeres Geheimnis überschreibt nichts");
@@ -2997,18 +2997,15 @@ fn zwei_zugaenge() -> EintragSicht {
     zugang_eintrag(vec![
         (
             "db-01",
-            Werte::from([
-                ("benutzer".to_string(), "admin".to_string()),
-                ("host".to_string(), "db-01.example".to_string()),
-            ]),
+            quiver_domain::werte(&[("benutzer", "admin"), ("host", "db-01.example")]),
             vec!["anmelde_passwort"],
         ),
         (
             "web-01",
-            Werte::from([
-                ("benutzer".to_string(), "root".to_string()),
-                ("host".to_string(), "web-01.example".to_string()),
-                ("port".to_string(), "22".to_string()),
+            quiver_domain::werte(&[
+                ("benutzer", "root"),
+                ("host", "web-01.example"),
+                ("port", "22"),
             ]),
             vec!["anmelde_passwort", "sudo_passwort"],
         ),
@@ -3164,11 +3161,11 @@ fn zugang_anlegen_schickt_namen_und_werte() {
     assert_eq!(eintrag.als_str(), "ssh");
     assert_eq!(name, "web-02");
     assert_eq!(
-        lokal.get("host").map(String::as_str),
+        lokal.get("host").map(|wert| wert.as_str()),
         Some("web-02.example")
     );
     assert_eq!(
-        geheim.get("anmelde_passwort").map(String::as_str),
+        geheim.get("anmelde_passwort").map(|wert| wert.as_str()),
         Some("geheim"),
         "das Geheimnis geht in den Tresor, nicht ins Profil"
     );
@@ -4829,11 +4826,11 @@ fn vorgabe_eintrag() -> EintragSicht {
         vec![fest, vorschlag, feld("token", Quelle::Geheim, "Token")],
     );
     eintrag.vorgaben = Vorgaben {
-        fest: Werte::from([(
+        fest: quiver_domain::werte_aus_strings([(
             "adresse".to_string(),
             "https://post.example.test/mcp".to_string(),
         )]),
-        vorschlag: Werte::from([("pfad".to_string(), "/opt/post".to_string())]),
+        vorschlag: quiver_domain::werte(&[("pfad", "/opt/post")]),
     };
     eintrag
 }

@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use quiver_client::{EinrichtZustand, Kern, KernKonfig, SpeicherTresor};
 use quiver_domain::{
     Einrichtung, Eintrag, EintragId, Feld, Gruppe, GruppeId, Herkunft, Laufzeit, Quelle, Satz,
-    SatzEintrag, SatzId, Werte,
+    SatzEintrag, SatzId,
 };
 use quiver_protocol::EintragZustand;
 use quiver_server::{app, Konfig};
@@ -164,7 +164,7 @@ impl Pruefung {
                 prioritaet: 0,
                 eintraege: vec![SatzEintrag {
                     eintrag: eintrag.id.clone(),
-                    werte: Werte::from([
+                    werte: quiver_domain::werte_aus_strings([
                         (
                             "ABLAGE".to_string(),
                             self.ablage.to_string_lossy().to_string(),
@@ -292,7 +292,7 @@ fn eintrag(p: &Pruefung, id: &str, einrichten: Vec<String>) -> Eintrag {
         laufzeit: Laufzeit::Stdio {
             befehl: attrappe_bin(),
             argumente: vec!["mcp".to_string()],
-            umgebung: Werte::from([
+            umgebung: quiver_domain::werte_aus_strings([
                 ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
@@ -433,7 +433,7 @@ async fn ein_zweiter_klick_waehrend_der_einrichtung_tut_nichts() {
     if let Laufzeit::Stdio { umgebung, .. } = &mut eintrag.laufzeit {
         umgebung.insert(
             "QUIVER_MOCK_WAIT_FOR".to_string(),
-            p.marker.to_string_lossy().to_string(),
+            quiver_domain::Wert::Text(p.marker.to_string_lossy().to_string()),
         );
     }
     // Eine geänderte Umgebung ist ein anderer Fingerabdruck: noch einmal

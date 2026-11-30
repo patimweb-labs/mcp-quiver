@@ -250,15 +250,14 @@ mod tests {
         assert_eq!(profil.server_url, None);
         profil.server_url = Some("http://127.0.0.1:8080".into());
         profil.benutzer = Some("test@example.test".into());
-        profil.lokale_werte.insert(
-            "echo".into(),
-            Werte::from([("PFAD".to_string(), "/tmp".to_string())]),
-        );
+        profil
+            .lokale_werte
+            .insert("echo".into(), quiver_domain::werte(&[("PFAD", "/tmp")]));
         profil.zugaenge.insert(
             "ssh".into(),
             BTreeMap::from([(
                 "web-01".to_string(),
-                Werte::from([("host".to_string(), "web-01.example".to_string())]),
+                quiver_domain::werte(&[("host", "web-01.example")]),
             )]),
         );
         profil.agenten.push(Agent {
@@ -318,10 +317,9 @@ mod tests {
             protokoll_fuer_agenten: true,
             ..Profil::default()
         };
-        profil.lokale_werte.insert(
-            "echo".into(),
-            Werte::from([("PFAD".to_string(), "/tmp".to_string())]),
-        );
+        profil
+            .lokale_werte
+            .insert("echo".into(), quiver_domain::werte(&[("PFAD", "/tmp")]));
         profil.am_geraet_aus.insert("graph".into());
         profil.speichern(&ordner).expect("schreibbar");
         let text = std::fs::read_to_string(ordner.join(crate::migration::STATE)).unwrap();

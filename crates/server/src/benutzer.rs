@@ -346,7 +346,12 @@ pub(crate) fn sicht_mit_gruppen(
         gesperrt: benutzer.gesperrt,
         entra: benutzer.entra.clone(),
         zuletzt: benutzer.zuletzt.clone(),
-        token_stand: benutzer.token_stand.clone(),
+        // In der Datenbank steht weiter `gueltig` / `neu_anmelden`; die API
+        // spricht englisch.
+        token_stand: match benutzer.token_stand.as_str() {
+            "gueltig" => "valid".to_string(),
+            _ => "sign-in-again".to_string(),
+        },
         geraete,
         gruppen,
         rolle_herkunft,
@@ -600,7 +605,7 @@ pub(crate) async fn entra_ausweis(
         .map(|oidc| oidc.konfig.ausweis.clone());
     let stand = match ausweis {
         None => EntraAusweis {
-            art: String::from("keine"),
+            art: String::from("none"),
             ablauf: None,
             tage_uebrig: None,
             warnung: false,
@@ -608,7 +613,7 @@ pub(crate) async fn entra_ausweis(
             hinweis: None,
         },
         Some(crate::config::Ausweis::Geheimnis(_)) => EntraAusweis {
-            art: String::from("geheimnis"),
+            art: String::from("secret"),
             ablauf: None,
             tage_uebrig: None,
             warnung: false,
@@ -621,7 +626,7 @@ pub(crate) async fn entra_ausweis(
             let hinweis = schluessel.warnungstext(jetzt);
             crate::entra_schluessel::tageshinweis(&zustand).await;
             EntraAusweis {
-                art: String::from("schluessel"),
+                art: String::from("certificate"),
                 ablauf: Some(stand.ablauf),
                 tage_uebrig: Some(stand.tage_uebrig),
                 warnung: stand.warnung,

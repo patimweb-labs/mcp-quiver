@@ -22,8 +22,165 @@ pub use rechte::{Recht, Rolle};
 
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Ein Wert eines Felds: Text oder Wahrheitswert.
+///
+/// Seit 0.8 ist ein Ja/Nein in der API und in allen Konfigurationsdateien ein
+/// echtes JSON-`true`/`false`. Ein Text bleibt Text; die beiden Fälle sind
+/// sauber getrennt, statt `"an"`/`"aus"` als Text zu führen. Alte Daten
+/// (`"an"`, `"aus"`, `"ja"`, `"nein"`, `"true"`, `"false"`) werden bei
+/// Schalterfeldern als Wahrheitswert gelesen ([`Wert::ist_wahr`]).
+///
+/// In der JSON-Form ist ein [`Wert::Bool`] ein Boolean und ein [`Wert::Text`]
+/// eine Zeichenkette.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Wert {
+    Bool(bool),
+    Text(String),
+}
+
+impl Wert {
+    /// Ein Text.
+    pub fn text(wert: impl Into<String>) -> Self {
+        Wert::Text(wert.into())
+    }
+
+    /// Ein Wahrheitswert.
+    pub fn schalter(wahr: bool) -> Self {
+        Wert::Bool(wahr)
+    }
+
+    /// Der Wert als Text: ein Wahrheitswert wird `true`/`false`.
+    ///
+    /// Das ist die Form, die ein Tool in einer Umgebungsvariable sieht.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Wert::Bool(true) => "true",
+            Wert::Bool(false) => "false",
+            Wert::Text(text) => text,
+        }
+    }
+
+    /// Der Wert ohne Leerzeichen am Rand (wie auf `str`).
+    pub fn trim(&self) -> &str {
+        self.as_str().trim()
+    }
+
+    /// Ist der Wert leer? (Ein Wahrheitswert ist nie leer.)
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Wert::Bool(_) => false,
+            Wert::Text(text) => text.is_empty(),
+        }
+    }
+
+    /// Wie ein Schalter gemeint ist: `true` nur bei ausdrücklichem Einschalten
+    /// (`an`, `ja`, `1`, `true`, `ein`, `on`); alles andere ist aus.
+    ///
+    /// Damit werden alte Werte aus 0.7 (`"an"`/`"aus"`) richtig gelesen.
+    pub fn ist_wahr(&self) -> bool {
+        match self {
+            Wert::Bool(wahr) => *wahr,
+            Wert::Text(text) => matches!(
+                text.trim().to_ascii_lowercase().as_str(),
+                "an" | "ja" | "1" | "true" | "ein" | "on" | "yes"
+            ),
+        }
+    }
+
+    /// Für ein Schalterfeld: Text, der ein alter Wahrheitswert ist, wird zum
+    /// Wahrheitswert; alles andere bleibt Text.
+    pub fn als_schalter(self) -> Self {
+        match self {
+            Wert::Text(text) if ist_alte_schalterform(&text) => Wert::Bool(!matches!(
+                text.trim().to_ascii_lowercase().as_str(),
+                "aus" | "nein" | "0" | "false" | "off" | ""
+            )),
+            anderes => anderes,
+        }
+    }
+}
+
+/// Ist der Text eine der alten Schreibweisen eines Wahrheitswerts?
+pub fn ist_alte_schalterform(text: &str) -> bool {
+    matches!(
+        text.trim().to_ascii_lowercase().as_str(),
+        "an" | "aus" | "ja" | "nein" | "1" | "0" | "true" | "false" | "ein" | "on" | "off" | "yes"
+    )
+}
+
+impl std::fmt::Display for Wert {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl AsRef<str> for Wert {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl From<String> for Wert {
+    fn from(wert: String) -> Self {
+        Wert::Text(wert)
+    }
+}
+
+impl From<&str> for Wert {
+    fn from(wert: &str) -> Self {
+        Wert::Text(wert.to_string())
+    }
+}
+
+impl PartialEq<str> for Wert {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for Wert {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<Wert> for &str {
+    fn eq(&self, other: &Wert) -> bool {
+        *self == other.as_str()
+    }
+}
+
+impl PartialEq<String> for Wert {
+    fn eq(&self, other: &String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl From<bool> for Wert {
+    fn from(wert: bool) -> Self {
+        Wert::Bool(wert)
+    }
+}
+
 /// Name eines Felds → Wert.
-pub type Werte = BTreeMap<String, String>;
+pub type Werte = BTreeMap<String, Wert>;
+
+/// Eine Wertkarte aus berechneten Textpaaren.
+pub fn werte_aus_strings(paare: impl IntoIterator<Item = (String, String)>) -> Werte {
+    paare
+        .into_iter()
+        .map(|(name, wert)| (name, Wert::Text(wert)))
+        .collect()
+}
+
+/// Eine Wertkarte aus Textpaaren – die kurze Form für Vorgaben und Tests.
+pub fn werte(paare: &[(&str, &str)]) -> Werte {
+    paare
+        .iter()
+        .map(|(name, wert)| ((*name).to_string(), Wert::Text((*wert).to_string())))
+        .collect()
+}
 
 macro_rules! kennung {
     ($name:ident, $doku:literal) => {
@@ -226,7 +383,12 @@ pub struct FeldOption {
 }
 
 /// Ein Konfigurationsfeld eines Eintrags.
+///
+/// Gelesen wird über [`FeldRoh`]: nur so kann der Standard eines **Schalters**
+/// nach dem Lesen zum Wahrheitswert werden – ob ein Feld ein Schalter ist,
+/// weiß man erst, wenn `kind` gelesen ist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "FeldRoh")]
 pub struct Feld {
     pub name: String,
     #[serde(rename = "description", alias = "beschreibung", default)]
@@ -236,7 +398,7 @@ pub struct Feld {
     #[serde(rename = "required", alias = "pflicht", default = "wahr")]
     pub pflicht: bool,
     #[serde(rename = "default", alias = "standard", default)]
-    pub standard: Option<String>,
+    pub standard: Option<Wert>,
     /// Optionaler Hilfe-Link neben dem Feld, z. B. „Token in Outline erstellen“.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<FeldLink>,
@@ -284,7 +446,12 @@ pub struct FeldLink {
 pub fn link_aufloesen(link: &FeldLink, werte: &Werte) -> Option<String> {
     let bereinigt: Werte = werte
         .iter()
-        .map(|(k, v)| (k.clone(), v.trim().trim_end_matches('/').to_string()))
+        .map(|(k, v)| {
+            (
+                k.clone(),
+                Wert::Text(v.as_str().trim().trim_end_matches('/').to_string()),
+            )
+        })
         .filter(|(_, v)| !v.is_empty())
         .collect();
     let url = ersetzen(&link.url, &bereinigt);
@@ -295,6 +462,73 @@ pub fn link_aufloesen(link: &FeldLink, werte: &Werte) -> Option<String> {
 
 fn wahr() -> bool {
     true
+}
+
+/// Die Leseform eines Felds. Sie ist absichtlich dieselbe Struktur: gelesen
+/// wird erst, dann wird der Standard eines Schalters zum Wahrheitswert.
+#[derive(Debug, Clone, Deserialize)]
+struct FeldRoh {
+    name: String,
+    #[serde(rename = "description", alias = "beschreibung", default)]
+    beschreibung: String,
+    #[serde(rename = "source", alias = "quelle")]
+    quelle: Quelle,
+    #[serde(rename = "required", alias = "pflicht", default = "wahr")]
+    pflicht: bool,
+    #[serde(rename = "default", alias = "standard", default)]
+    standard: Option<Wert>,
+    #[serde(default)]
+    link: Option<FeldLink>,
+    #[serde(rename = "kind", alias = "art", default)]
+    art: FeldArt,
+    #[serde(rename = "title", alias = "titel", default)]
+    titel: Option<String>,
+}
+
+impl From<FeldRoh> for Feld {
+    fn from(roh: FeldRoh) -> Self {
+        let standard = if roh.art == FeldArt::Schalter {
+            roh.standard.map(Wert::als_schalter)
+        } else {
+            roh.standard
+        };
+        Feld {
+            name: roh.name,
+            beschreibung: roh.beschreibung,
+            quelle: roh.quelle,
+            pflicht: roh.pflicht,
+            standard,
+            link: roh.link,
+            art: roh.art,
+            titel: roh.titel,
+        }
+    }
+}
+
+impl Eintrag {
+    /// Die Werte der Schalterfelder dieses Eintrags als Wahrheitswert führen.
+    ///
+    /// Alte Daten schreiben `"an"`/`"aus"`; die API (v2) und alle
+    /// Konfigurationsdateien schreiben `true`/`false`. Unbekannte Feldnamen
+    /// bleiben, wie sie sind – was nicht zu einem Feld gehört, ist keine
+    /// Struktur, die dieser Eintrag kennt.
+    pub fn schalter_normalisieren(&self, werte: &mut Werte) {
+        for feld in &self.felder {
+            if feld.art != FeldArt::Schalter {
+                continue;
+            }
+            if let Some(wert) = werte.remove(&feld.name) {
+                werte.insert(feld.name.clone(), wert.als_schalter());
+            }
+        }
+    }
+
+    /// Ist das Feld ein Schalter?
+    pub fn ist_schalter(&self, name: &str) -> bool {
+        self.felder
+            .iter()
+            .any(|feld| feld.name == name && feld.art == FeldArt::Schalter)
+    }
 }
 
 /// Ein MCP-Tool in der Bibliothek.
@@ -372,8 +606,23 @@ pub const MEHRFACH_UMGEBUNG: &str = "QUIVER_ZUGAENGE";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Zugang {
     pub name: String,
-    #[serde(rename = "values", alias = "werte")]
+    /// **Tool-Vertrag, unverändert:** der Schlüssel heißt `werte`, die Werte
+    /// sind Zeichenketten. Ein Schalter wird hier `true`/`false` geschrieben.
+    #[serde(rename = "werte", alias = "values", serialize_with = "als_text_karte")]
     pub werte: Werte,
+}
+
+/// Eine Wertkarte als Karte von Zeichenketten schreiben (Tool-Vertrag).
+fn als_text_karte<S>(karte: &Werte, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    use serde::ser::SerializeMap;
+    let mut karte_aus = serializer.serialize_map(Some(karte.len()))?;
+    for (name, wert) in karte {
+        karte_aus.serialize_entry(name, wert.as_str())?;
+    }
+    karte_aus.end()
 }
 
 /// Namen von Zugängen: `a-z0-9-_`, 1–40 Zeichen, eindeutig.
@@ -684,7 +933,7 @@ impl SollEintrag {
         let wert = self
             .werte
             .get(name)
-            .map(String::as_str)
+            .map(|wert| wert.as_str())
             .filter(|wert| !wert.is_empty())?;
         let art = if self.fest.contains(name) {
             Vorgabe::Fest
@@ -890,13 +1139,18 @@ pub fn soll_berechnen(
                 if feld.quelle == Quelle::Geheim || wert.is_empty() {
                     continue;
                 }
+                let wert = if feld.art == FeldArt::Schalter {
+                    wert.clone().als_schalter()
+                } else {
+                    wert.clone()
+                };
                 let fest = se.fest.contains(name);
                 match felder
                     .get(name)
                     .map(|g| (g.prioritaet, g.wert.clone(), g.fest))
                 {
                     Some((p, _, _)) if p > satz.prioritaet => {}
-                    Some((p, alt, _)) if p == satz.prioritaet && alt != *wert => {
+                    Some((p, alt, _)) if p == satz.prioritaet && alt != wert => {
                         return Err(SollFehler::Widerspruch {
                             eintrag: eintrag.id.clone(),
                             feld: name.clone(),
@@ -919,7 +1173,7 @@ pub fn soll_berechnen(
                             Gewaehlt {
                                 prioritaet: satz.prioritaet,
                                 satz: satz.id.clone(),
-                                wert: wert.clone(),
+                                wert,
                                 fest,
                             },
                         );
@@ -954,7 +1208,7 @@ pub fn soll_berechnen(
 struct Gewaehlt {
     prioritaet: i32,
     satz: SatzId,
-    wert: String,
+    wert: Wert,
     fest: bool,
 }
 
@@ -990,8 +1244,13 @@ pub fn vorgaben_pruefen(eintrag: &Eintrag, satz_eintrag: &SatzEintrag) -> Result
         }
         if feld.art == FeldArt::Schalter && feld.quelle != Quelle::Server {
             if let Some(wert) = wert.filter(|wert| !wert.is_empty()) {
-                let sicher = schalter_stellung(feld.standard.as_deref().unwrap_or("aus"));
-                if schalter_stellung(wert) != sicher {
+                let sicher = schalter_stellung(
+                    feld.standard
+                        .as_ref()
+                        .map(|wert| wert.as_str())
+                        .unwrap_or("aus"),
+                );
+                if schalter_stellung(wert.as_str()) != sicher {
                     return Err(format!(
                         "Der Schalter „{}“ von {} lässt sich nur auf „{sicher}“ vorbelegen",
                         feld.name, eintrag.id
@@ -1045,7 +1304,7 @@ pub fn konfig_zusammensetzen(
             Quelle::Server => None,
         }
         .cloned()
-        .filter(|w| !w.is_empty());
+        .filter(|wert| !wert.is_empty());
         // Geheimes gibt der Server nie vor – auch nicht, wenn alte Daten es
         // enthielten.
         let vom_server = if feld.quelle == Quelle::Geheim {
@@ -1054,9 +1313,9 @@ pub fn konfig_zusammensetzen(
             soll.vorgabe(&feld.name)
         };
         let wert = match (vom_server, am_geraet) {
-            (Some((Vorgabe::Fest, wert)), _) => Some(wert.to_string()),
+            (Some((Vorgabe::Fest, wert)), _) => Some(Wert::Text(wert.to_string())),
             (_, Some(wert)) => Some(wert),
-            (Some((Vorgabe::Vorschlag, wert)), None) => Some(wert.to_string()),
+            (Some((Vorgabe::Vorschlag, wert)), None) => Some(Wert::Text(wert.to_string())),
             (None, None) => None,
         }
         .or_else(|| feld.standard.clone());
@@ -1070,15 +1329,19 @@ pub fn konfig_zusammensetzen(
                 quelle: feld.quelle,
             }),
             None => {
-                werte.insert(feld.name.clone(), String::new());
+                werte.insert(feld.name.clone(), Wert::Text(String::new()));
             }
         }
     }
     if !fehlend.is_empty() {
         return Err(fehlend);
     }
-    let r = |s: &String| ersetzen(s, &werte);
-    let rm = |m: &Werte| m.iter().map(|(k, v)| (k.clone(), r(v))).collect();
+    let r = |s: &str| ersetzen(s, &werte);
+    let rm = |m: &Werte| {
+        m.iter()
+            .map(|(k, v)| (k.clone(), Wert::Text(r(v.as_str()))))
+            .collect()
+    };
     Ok(match &soll.eintrag.laufzeit {
         Laufzeit::Stdio {
             befehl,
@@ -1086,7 +1349,7 @@ pub fn konfig_zusammensetzen(
             umgebung,
         } => Laufzeit::Stdio {
             befehl: r(befehl),
-            argumente: argumente.iter().map(r).collect(),
+            argumente: argumente.iter().map(|a| r(a)).collect(),
             umgebung: rm(umgebung),
         },
         Laufzeit::Remote { url, kopfzeilen } => Laufzeit::Remote {
@@ -1107,7 +1370,7 @@ pub fn ersetzen(text: &str, werte: &Werte) -> String {
             Some(ende) => {
                 let name = &nach[..ende];
                 match werte.get(name) {
-                    Some(w) => aus.push_str(w),
+                    Some(w) => aus.push_str(w.as_str()),
                     None => aus.push_str(&rest[start..start + 2 + ende + 1]),
                 }
                 rest = &nach[ende + 1..];

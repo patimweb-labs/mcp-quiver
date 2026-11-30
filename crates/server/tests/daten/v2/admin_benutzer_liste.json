@@ -1,0 +1,41 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "oid": "11111111-2222-3333-4444-555555555555",
+      "email": "test@example.test",
+      "name": "Test Person",
+      "role": "user",
+      "locked": false,
+      "entra": [],
+      "lastActive": null,
+      "tokenState": "valid",
+      "devices": 0,
+      "groups": []
+    },
+    {
+      "oid": "66666666-7777-8888-9999-000000000000",
+      "email": "test@example.test",
+      "name": "Test Person",
+      "role": "user",
+      "locked": false,
+      "entra": [],
+      "lastActive": null,
+      "tokenState": "valid",
+      "devices": 0,
+      "groups": []
+    },
+    {
+      "oid": "root",
+      "email": "root@example.test",
+      "name": "Root",
+      "role": "root",
+      "locked": false,
+      "entra": [],
+      "lastActive": "<zeit>",
+      "tokenState": "sign-in-again",
+      "devices": 0,
+      "groups": []
+    }
+  ]
+}

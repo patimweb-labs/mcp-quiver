@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "body": {
+    "id": "devops",
+    "version": "2.0.0",
+    "title": "DevOps",
+    "description": "Werkzeuge für die Lieferkette",
+    "origin": "own",
+    "runtime": {
+      "kind": "stdio",
+      "command": "quiver-devops",
+      "arguments": [],
+      "environment": {}
+    },
+    "fields": [],
+    "active": true,
+    "signIn": {
+      "login": [
+        "anmelden"
+      ],
+      "status": [
+        "status"
+      ],
+      "logout": [
+        "abmelden"
+      ]
+    },
+    "setup": {
+      "run": [
+        "einrichten"
+      ]
+    }
+  }
+}
