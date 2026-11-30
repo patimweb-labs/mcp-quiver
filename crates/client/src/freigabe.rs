@@ -104,6 +104,57 @@ impl Liste {
     }
 }
 
+/// `LISTE.json` aus einem Archiv: System und Architektur stehen **einmal
+/// oben** (so schreibt sie `verteilung/paket.sh` von quiver-tools), nicht bei
+/// jedem Programm. Steht doch eine Angabe am Programm, gilt sie.
+fn archivliste_lesen(text: &[u8]) -> anyhow::Result<Liste> {
+    #[derive(Deserialize)]
+    struct ArchivEintrag {
+        name: String,
+        #[serde(default)]
+        version: String,
+        #[serde(default)]
+        system: Option<String>,
+        #[serde(default)]
+        arch: Option<String>,
+        groesse: u64,
+        sha256: String,
+    }
+    #[derive(Deserialize)]
+    struct Archivliste {
+        version: String,
+        #[serde(default)]
+        system: Option<String>,
+        #[serde(default)]
+        arch: Option<String>,
+        #[serde(default)]
+        programme: Vec<ArchivEintrag>,
+    }
+    let liste: Archivliste = serde_json::from_slice(text)
+        .map_err(|fehler| anyhow::anyhow!("{LISTE_DATEI} im Archiv ist nicht lesbar: {fehler}"))?;
+    let mut programme = Vec::new();
+    for eintrag in liste.programme {
+        let (Some(system), Some(arch)) = (
+            eintrag.system.or_else(|| liste.system.clone()),
+            eintrag.arch.or_else(|| liste.arch.clone()),
+        ) else {
+            continue;
+        };
+        programme.push(Eintrag {
+            name: eintrag.name,
+            version: eintrag.version,
+            system,
+            arch,
+            groesse: eintrag.groesse,
+            sha256: eintrag.sha256,
+        });
+    }
+    Ok(Liste {
+        version: liste.version,
+        programme,
+    })
+}
+
 /// Die Fassung ohne führendes `v`.
 fn fassung(version: &str) -> &str {
     version.trim().trim_start_matches('v')
@@ -402,8 +453,7 @@ impl Freigabe {
             let pfad = crate::update::entpacken::finde_datei(&baum, LISTE_DATEI)
                 .ok_or_else(|| anyhow::anyhow!("im Archiv fehlt {LISTE_DATEI}"))?;
             let text = std::fs::read(&pfad)?;
-            let liste: Liste = serde_json::from_slice(&text)?;
-            liste_pruefen(liste, version)
+            liste_pruefen(archivliste_lesen(&text)?, version)
         })();
         let _ = std::fs::remove_dir_all(&baum);
         ergebnis
@@ -837,6 +887,67 @@ mod tests {
             groesse: programm.groesse,
             sha256: programm.sha256.clone(),
         }
+    }
+
+    /// Ein Archiv im Format, das `verteilung/paket.sh` von quiver-tools
+    /// erzeugt: System und Architektur stehen **einmal oben** in `LISTE.json`,
+    /// nicht bei jedem Programm.
+    fn archiv_wie_im_release(version: &str, programm: &Programm) -> Vec<u8> {
+        use std::io::Write as _;
+        let liste = serde_json::json!({
+            "version": version,
+            "system": programm.system,
+            "arch": arch_release(&programm.arch),
+            "programme": [{
+                "name": programm.name,
+                "version": version,
+                "groesse": programm.groesse,
+                "sha256": programm.sha256,
+            }],
+        })
+        .to_string();
+        let mut tar = Vec::new();
+        let mut kopf = [0u8; 512];
+        kopf[..LISTE_DATEI.len()].copy_from_slice(LISTE_DATEI.as_bytes());
+        let groesse = format!("{:011o}\0", liste.len());
+        kopf[124..124 + groesse.len()].copy_from_slice(groesse.as_bytes());
+        kopf[156] = b'0';
+        kopf[257..262].copy_from_slice(b"ustar");
+        tar.extend_from_slice(&kopf);
+        tar.extend_from_slice(liste.as_bytes());
+        tar.extend(std::iter::repeat_n(0u8, (512 - liste.len() % 512) % 512));
+        tar.extend(std::iter::repeat_n(0u8, 1024));
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(&tar).expect("tar");
+        gz.finish().expect("gzip")
+    }
+
+    /// Ältere Releases (vor `PROGRAMME.json`): die Liste kommt aus dem Archiv
+    /// für dieses System – im echten Format, mit System und Architektur oben.
+    #[tokio::test]
+    async fn ein_aelteres_release_liefert_die_liste_aus_dem_archiv() {
+        let ordner = profil("archiv");
+        let offiziell = programm("quiver-devops", "0.2.1", b"aus dem archiv");
+        let archiv = archiv_wie_im_release("0.2.1", &offiziell);
+        let name = format!(
+            "quiver-tools-0.2.1-{}-{}.tar.gz",
+            offiziell.system,
+            arch_release(&offiziell.arch)
+        );
+        let summen = format!("{}  {name}\n", sha256_von(&archiv)).into_bytes();
+        let (basis, http) = auslieferung(vec![
+            ("/v0.2.1/SHA256SUMS".to_string(), summen),
+            (format!("/v0.2.1/{name}"), archiv),
+        ])
+        .await;
+        let freigabe = Freigabe::mit_basis(&ordner, &basis);
+        let liste = freigabe
+            .liste(&http, "0.2.1")
+            .await
+            .expect("Liste aus dem Archiv");
+        assert!(liste.enthaelt(&offiziell), "{liste:?}");
+        let anders = programm("quiver-devops", "0.2.1", b"etwas anderes");
+        assert!(!liste.enthaelt(&anders));
     }
 
     #[tokio::test]
