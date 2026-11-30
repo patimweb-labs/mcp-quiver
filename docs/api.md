@@ -190,6 +190,7 @@ maps to two German names, so the translation has an inverse.
 | `server_version` | `serverVersion` | update state, overview |
 | `geraete_verbunden` | `devicesConnected` | overview |
 | `zeit` | `at` | audit entry |
+| `kind` (= `art`) | `kind` | audit entry: `verwaltung`→`admin`, `geraet`→`device`, `gruppe`→`group`, `rolle`→`role`, `anmeldung`→`sign-in`, `hinweis`→`notice`, `kommandozeile`→`command-line` (the database keeps the German word, the chain hangs on it) |
 | `akteur` | `actor` | audit entry |
 | `anzahl` | `count` | audit entry |
 | `unveraendert` / `zeilen` | `unchanged` / `lines` | audit status |

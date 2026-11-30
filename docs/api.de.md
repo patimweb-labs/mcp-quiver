@@ -192,6 +192,7 @@ Umkehrung.
 | `server_version` | `serverVersion` | Update-Stand, Überblick |
 | `geraete_verbunden` | `devicesConnected` | Überblick |
 | `zeit` | `at` | Prüfspur-Eintrag |
+| `art` | `kind` | Prüfspur-Eintrag: `verwaltung`→`admin`, `geraet`→`device`, `gruppe`→`group`, `rolle`→`role`, `anmeldung`→`sign-in`, `hinweis`→`notice`, `kommandozeile`→`command-line` (in der Datenbank steht weiter das deutsche Wort, die Kette hängt daran) |
 | `akteur` | `actor` | Prüfspur-Eintrag |
 | `anzahl` | `count` | Prüfspur-Eintrag |
 | `unveraendert` / `zeilen` | `unchanged` / `lines` | Prüfspur-Stand |

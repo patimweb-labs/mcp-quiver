@@ -161,6 +161,15 @@ pub const TAGS: &[(&str, &[(&str, &str)])] = &[
             ("start", "starten"),
             ("restart", "neustarten"),
             ("stop", "stoppen"),
+            // Die Art eines Prüfspur-Eintrags. In der Datenbank steht weiter
+            // das deutsche Wort (die Kette hängt daran); die API ist englisch.
+            ("admin", "verwaltung"),
+            ("device", "geraet"),
+            ("group", "gruppe"),
+            ("role", "rolle"),
+            ("sign-in", "anmeldung"),
+            ("notice", "hinweis"),
+            ("command-line", "kommandozeile"),
         ],
     ),
     ("source", &[("secret", "geheim")]),
@@ -261,6 +270,11 @@ pub fn als_englisch(deutsch: &str) -> &str {
         .find(|(_, alt)| *alt == deutsch)
         .map(|(englisch, _)| *englisch)
         .unwrap_or(deutsch)
+}
+
+/// Die Art eines Prüfspur-Eintrags auf Englisch (unbekannt bleibt).
+pub fn spur_art_als_englisch(art: &str) -> String {
+    tag_als_englisch("kind", art).to_string()
 }
 
 /// Der englische Name eines deutschen Tag-Werts (unbekannt bleibt).

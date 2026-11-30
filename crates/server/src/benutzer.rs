@@ -771,7 +771,9 @@ pub(crate) async fn pruefspur(
             .into_iter()
             .map(|zeile| PruefspurEintrag {
                 zeit: zeile.zeit,
-                art: zeile.art,
+                // Die Datenbank führt die Spur auf Deutsch (die Kette hängt
+                // daran); die API nennt die Art englisch.
+                art: crate::uebersetzung::spur_art_als_englisch(&zeile.art),
                 akteur: zeile.akteur,
                 text: zeile.text,
                 anzahl: zeile.anzahl,
