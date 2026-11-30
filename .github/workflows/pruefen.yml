@@ -18,6 +18,9 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check advisories licenses sources bans
+          # Dieselbe Version wie in `rust-toolchain.toml`: die Aktion liest die
+          # Datei und bricht ab, wenn sie die Version nicht mitbringt.
+          rust-version: "1.100.0"
       # Die Verwaltung ist die zweite Hälfte der Lieferkette.
       - uses: actions/setup-node@v4
         with:
