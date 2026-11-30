@@ -36,6 +36,7 @@ mod gemeinsam;
 const FRIST: Duration = Duration::from_secs(60);
 /// Was „sofort“ heißt: ein abgebrochenes Laden und ein zweiter Eintrag
 /// brauchen keine Sekunden.
+#[cfg_attr(not(unix), allow(dead_code))] // nur im Unix-Test benutzt
 const SCHNELL: Duration = Duration::from_secs(2);
 
 /// Die Fassung der Tools im Test.
@@ -51,6 +52,7 @@ struct Welt {
     cookie: String,
     kern: Kern,
     /// Schaltet den hängenden Pfad der Attrappe ein.
+    #[cfg_attr(not(unix), allow(dead_code))] // nur im Unix-Test benutzt
     haengt: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -345,6 +347,7 @@ struct Weiter {
     http: reqwest::Client,
     /// Dieser Pfadteil hängt (und antwortet nie), wenn `haengt` an ist.
     pfad: String,
+    #[cfg_attr(not(unix), allow(dead_code))] // nur im Unix-Test benutzt
     haengt: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -358,6 +361,7 @@ async fn weiterleitung(server: &str, pfad: &str) -> (String, tokio::net::TcpList
         ziel: server.to_string(),
         http: reqwest::Client::new(),
         pfad: pfad.to_string(),
+        #[cfg_attr(not(unix), allow(dead_code))] // nur im Unix-Test benutzt
         haengt: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
     (adresse, listener, zustand)
