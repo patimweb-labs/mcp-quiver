@@ -13,7 +13,7 @@
 //! 5. Ein Eintrag, den es hier nicht gibt, wird übersprungen und gemeldet.
 //!
 //! Jedes „Gerät“ ist ein eigener Kern mit eigenem Profilordner. Den Soll-Zustand
-//! schreibt der Test vorher in `zustand.json`: der Kern lädt ihn beim Start, ohne
+//! schreibt der Test vorher in `state.json`: der Kern lädt ihn beim Start, ohne
 //! dass ein Server laufen muss.
 
 use std::collections::BTreeMap;
@@ -54,12 +54,12 @@ impl Geraet {
         let profil = ordner.join("profil");
         std::fs::create_dir_all(&profil).expect("Profilordner");
         let stand = serde_json::json!({
-            "lokale_werte": werte,
-            "zugaenge": zugaenge,
+            "local_values": werte,
+            "accesses": zugaenge,
             "soll": soll,
         });
         std::fs::write(
-            profil.join("zustand.json"),
+            profil.join("state.json"),
             serde_json::to_vec_pretty(&stand).expect("JSON"),
         )
         .expect("Profil schreibbar");
@@ -88,10 +88,10 @@ impl Geraet {
         }
     }
 
-    /// Was der Kern in `zustand.json` abgelegt hat.
+    /// Was der Kern in `state.json` abgelegt hat.
     fn gespeichert(&self) -> serde_json::Value {
-        let text = std::fs::read_to_string(self.ordner.join("profil/zustand.json"))
-            .expect("Profil lesbar");
+        let text =
+            std::fs::read_to_string(self.ordner.join("profil/state.json")).expect("Profil lesbar");
         serde_json::from_str(&text).expect("Profil ist JSON")
     }
 
@@ -232,8 +232,9 @@ async fn rundlauf_ohne_passwort_ergibt_dieselben_werte_und_zugaenge() {
         !text.contains("streng-geheim"),
         "ohne Passwort steht kein Geheimnis in der Datei"
     );
-    assert!(text.contains("mcp-quiver/einstellungen"), "{text}");
-    assert!(text.contains("\"geheim\": null"), "{text}");
+    assert!(text.contains("mcp-quiver/settings"), "{text}");
+    assert!(text.contains("\"version\": 2"), "{text}");
+    assert!(text.contains("\"secrets\": null"), "{text}");
 
     // Ein frisches Gerät mit demselben Soll-Zustand.
     let b = Geraet::neu(&soll, BTreeMap::new(), Zugaenge::new()).await;
@@ -261,11 +262,11 @@ async fn rundlauf_ohne_passwort_ergibt_dieselben_werte_und_zugaenge() {
     // Dieselben Werte und Zugänge wie auf dem ersten Gerät.
     let stand_a = a.gespeichert();
     let stand_b = b.gespeichert();
-    assert_eq!(stand_b["lokale_werte"], stand_a["lokale_werte"]);
-    assert_eq!(stand_b["zugaenge"], stand_a["zugaenge"]);
-    assert_eq!(stand_b["lokale_werte"]["ssh"]["PFLICHT"], "da");
+    assert_eq!(stand_b["local_values"], stand_a["local_values"]);
+    assert_eq!(stand_b["accesses"], stand_a["accesses"]);
+    assert_eq!(stand_b["local_values"]["ssh"]["PFLICHT"], "da");
     assert_eq!(
-        stand_b["zugaenge"]["ssh"]["web-01"]["host"],
+        stand_b["accesses"]["ssh"]["web-01"]["host"],
         "web-01.example"
     );
     assert!(
@@ -332,8 +333,8 @@ async fn rundlauf_mit_geheimnissen_und_falschem_passwort() {
     );
     assert!(b.tresor.alles().is_empty(), "der Tresor bleibt unverändert");
     let leer = b.gespeichert();
-    assert_eq!(leer["lokale_werte"], serde_json::json!({}));
-    assert_eq!(leer["zugaenge"], serde_json::json!({}));
+    assert_eq!(leer["local_values"], serde_json::json!({}));
+    assert_eq!(leer["accesses"], serde_json::json!({}));
 
     // Ohne Passwort wird ebenfalls nichts übernommen.
     let fehler = b
@@ -362,8 +363,8 @@ async fn rundlauf_mit_geheimnissen_und_falschem_passwort() {
         Some("auch-geheim")
     );
     let stand = b.gespeichert();
-    assert_eq!(stand["lokale_werte"]["ssh"]["PFLICHT"], "da");
-    assert_eq!(stand["zugaenge"]["ssh"]["web-01"]["host"], "web-01.example");
+    assert_eq!(stand["local_values"]["ssh"]["PFLICHT"], "da");
+    assert_eq!(stand["accesses"]["ssh"]["web-01"]["host"], "web-01.example");
 
     a.beenden().await;
     b.beenden().await;
@@ -407,11 +408,11 @@ async fn mischen_behaelt_werte_die_nur_am_geraet_stehen() {
         .expect("Import klappt");
     let stand = b.gespeichert();
     assert_eq!(
-        stand["lokale_werte"]["ssh"]["PFLICHT"], "vom-ersten",
+        stand["local_values"]["ssh"]["PFLICHT"], "vom-ersten",
         "gleichnamige Werte überschreibt die Datei"
     );
     assert_eq!(
-        stand["lokale_werte"]["ssh"]["NUR_HIER"], "bleibt",
+        stand["local_values"]["ssh"]["NUR_HIER"], "bleibt",
         "was nur am Gerät steht, bleibt"
     );
 
@@ -460,10 +461,10 @@ async fn unbekannter_eintrag_wird_uebersprungen_und_gemeldet() {
     assert_eq!(zusammenfassung.uebersprungen, vec!["nur-hier".to_string()]);
     let stand = b.gespeichert();
     assert!(
-        stand["lokale_werte"].get("nur-hier").is_none(),
+        stand["local_values"].get("nur-hier").is_none(),
         "ein unbekannter Eintrag wird nicht angelegt"
     );
-    assert_eq!(stand["lokale_werte"]["ssh"]["PFLICHT"], "da");
+    assert_eq!(stand["local_values"]["ssh"]["PFLICHT"], "da");
 
     a.beenden().await;
     b.beenden().await;
@@ -498,7 +499,7 @@ async fn eine_fremde_datei_ist_ein_fehler_ohne_inhalt() {
         assert!(!fehler.contains("streng-geheim"), "{fehler}");
         assert!(fehler.contains("keine mcp-quiver-Sicherung"), "{fehler}");
     }
-    assert!(b.gespeichert()["lokale_werte"]
+    assert!(b.gespeichert()["local_values"]
         .as_object()
         .unwrap()
         .is_empty());
@@ -533,7 +534,7 @@ async fn die_sicherung_gehoert_nur_dem_benutzer() {
 #[test]
 fn der_dateiname_traegt_das_datum() {
     let name = quiver_client::einstellungen::dateiname();
-    assert!(name.starts_with("quiver-einstellungen-"), "{name}");
+    assert!(name.starts_with("quiver-settings-"), "{name}");
     assert!(Path::new(&name)
         .extension()
         .is_some_and(|ext| ext == "json"));
@@ -548,8 +549,21 @@ fn der_dateiname_traegt_das_datum() {
 /// alten Tresor über Export/Import in die neue Fassung.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn eine_sicherung_von_0_6_2_laesst_sich_einspielen() {
-    let vorlage =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/daten/einstellungen-0.6.2.json");
+    eine_alte_vorlage_einspielen("einstellungen-0.6.2.json").await;
+}
+
+/// Dasselbe für die Vorlage, die **Client 0.7.0** geschrieben hat (Format 1,
+/// deutsche Schlüssel). Sie wird weiter gelesen; der Test darf nur Pfad und
+/// Typnamen ändern.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn eine_sicherung_von_0_7_0_laesst_sich_einspielen() {
+    eine_alte_vorlage_einspielen("settings-0.7.0.json").await;
+}
+
+async fn eine_alte_vorlage_einspielen(datei: &str) {
+    let vorlage = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/daten")
+        .join(datei);
 
     // Ein Soll mit genau den Feldern der Sicherung.
     let mut devops = eintrag("devops", "DevOps", None);
@@ -589,7 +603,7 @@ async fn eine_sicherung_von_0_6_2_laesst_sich_einspielen() {
     let profil = ordner.join("profil");
     std::fs::create_dir_all(&profil).expect("Profilordner");
     std::fs::write(
-        profil.join("zustand.json"),
+        profil.join("state.json"),
         serde_json::to_vec_pretty(&serde_json::json!({ "soll": soll })).expect("JSON"),
     )
     .expect("Profil schreibbar");
@@ -599,7 +613,7 @@ async fn eine_sicherung_von_0_6_2_laesst_sich_einspielen() {
         quiver_client::schluesselspeicher::oeffnen_mit(&profil, Some(speicher))
             .expect("Hauptschlüssel"),
     );
-    let tresor_ordner = profil.join("tresor");
+    let tresor_ordner = profil.join("vault");
     let tresor = Arc::new(quiver_client::DateiTresor::mit_haupt(
         &tresor_ordner,
         haupt.clone(),
@@ -634,7 +648,7 @@ async fn eine_sicherung_von_0_6_2_laesst_sich_einspielen() {
 
     // Offene Werte und Zugänge im Profil …
     let stand: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(profil.join("zustand.json")).expect("Profil lesbar"))
+        serde_json::from_slice(&std::fs::read(profil.join("state.json")).expect("Profil lesbar"))
             .expect("JSON");
     let text = stand.to_string();
     assert!(text.contains("beispiel-org"), "{text}");
@@ -658,8 +672,8 @@ async fn eine_sicherung_von_0_6_2_laesst_sich_einspielen() {
             .as_deref(),
         Some("vorlage-geheim-ssh")
     );
-    assert!(!tresor_ordner.join("tresor.schluessel").exists());
-    let roh = std::fs::read(tresor_ordner.join("tresor.json")).expect("Tresor-Datei");
+    assert!(!tresor_ordner.join("vault.key").exists());
+    let roh = std::fs::read(tresor_ordner.join("vault.json")).expect("Tresor-Datei");
     assert!(!String::from_utf8_lossy(&roh).contains("vorlage-geheim"));
 
     let _ = std::fs::remove_dir_all(&ordner);

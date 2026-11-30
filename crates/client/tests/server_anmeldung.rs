@@ -770,9 +770,9 @@ async fn abmelden_ohne_server_sagt_es_und_meldet_lokal_ab() {
     p.kern.beenden().await;
 
     let profil = p.ordner.join("profil");
-    let zustand = profil.join("zustand.json");
-    let text = std::fs::read_to_string(&zustand).expect("zustand.json");
-    std::fs::write(&zustand, text.replace(&p.basis, "http://127.0.0.1:9")).expect("zustand.json");
+    let zustand = profil.join("state.json");
+    let text = std::fs::read_to_string(&zustand).expect("state.json");
+    std::fs::write(&zustand, text.replace(&p.basis, "http://127.0.0.1:9")).expect("state.json");
     let zweiter = Kern::starten(KernKonfig {
         profil: profil.clone(),
         datenorte: quiver_client::Datenorte::unter(&profil),
@@ -978,9 +978,9 @@ async fn entzug_ohne_ereignis_wirkt_beim_oeffnen_des_stroms() {
     // Dasselbe Profil (Geräte-Token, Angaben), nur eine andere Adresse:
     // Loopback, wie im Betrieb erlaubt.
     let profil = p.ordner.join("profil");
-    let zustand = profil.join("zustand.json");
-    let text = std::fs::read_to_string(&zustand).expect("zustand.json");
-    std::fs::write(&zustand, text.replace(&p.basis, &stub)).expect("zustand.json");
+    let zustand = profil.join("state.json");
+    let text = std::fs::read_to_string(&zustand).expect("state.json");
+    std::fs::write(&zustand, text.replace(&p.basis, &stub)).expect("state.json");
     let client = Kern::starten(KernKonfig {
         profil: profil.clone(),
         datenorte: quiver_client::Datenorte::unter(&profil),

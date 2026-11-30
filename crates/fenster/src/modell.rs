@@ -199,7 +199,7 @@ pub enum Dialog {
     /// Das Protokoll leeren — mit Rückfrage (Aufgabe 17).
     ProtokollLeeren,
     /// Der Tresor ist nicht lesbar: mit einem leeren beginnen (Paket 3).
-    /// Die alten Dateien bleiben als `.kaputt-<zeit>` liegen.
+    /// Die alten Dateien bleiben als `.broken-<time>` liegen.
     TresorNeuBeginnen,
 }
 
@@ -808,11 +808,11 @@ mod tests {
     #[test]
     fn tresor_und_profilfehler_stehen_als_hinweis() {
         let mut neu = leeres_modell();
-        neu.tresor_fehler = Some("tresor.json ist beschädigt".into());
+        neu.tresor_fehler = Some("vault.json ist beschädigt".into());
         let mut sicht = Sicht::neu(neu.clone(), &Einstellungen::default());
         assert_eq!(
             sicht.hinweis.as_deref(),
-            Some("Tresor nicht lesbar: tresor.json ist beschädigt"),
+            Some("Tresor nicht lesbar: vault.json ist beschädigt"),
             "der Hinweis steht schon beim Start"
         );
 
@@ -824,7 +824,7 @@ mod tests {
         // Ein kaputter gespeicherter Stand wird gemeldet.
         let mut neu = leeres_modell();
         neu.profil_hinweis = Some(
-            "Der gespeicherte Stand war nicht lesbar und liegt als zustand.json.kaputt-… daneben"
+            "Der gespeicherte Stand war nicht lesbar und liegt als state.json.broken-… daneben"
                 .into(),
         );
         sicht.modell_setzen(neu);

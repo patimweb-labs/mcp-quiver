@@ -1052,8 +1052,8 @@
     "en": "Start the vault over"
   },
   "tresor.neu_beginnen_text": {
-    "de": "Der Tresor lässt sich nicht lesen; an den Dateien wurde nichts geändert. Hast du eine Sicherung, spiele sie zurück und starte quiver neu. Mit „Neu beginnen“ entsteht ein leerer Tresor – alle hinterlegten Geheimnisse müssen dann neu eingegeben werden. Die alten Dateien bleiben als .kaputt-<zeit> liegen.",
-    "en": "The vault cannot be read; its files were left untouched. If you have a backup, restore it and restart quiver. “Start over” creates an empty vault – every stored secret then has to be entered again. The old files stay as .kaputt-<time>."
+    "de": "Der Tresor lässt sich nicht lesen; an den Dateien wurde nichts geändert. Hast du eine Sicherung, spiele sie zurück und starte quiver neu. Mit „Neu beginnen“ entsteht ein leerer Tresor – alle hinterlegten Geheimnisse müssen dann neu eingegeben werden. Die alten Dateien bleiben als .broken-<time> liegen.",
+    "en": "The vault cannot be read; its files were left untouched. If you have a backup, restore it and restart quiver. “Start over” creates an empty vault – every stored secret then has to be entered again. The old files stay as .broken-<time>."
   },
   "tools.kennung_unbrauchbar": {
     "de": "Diese Kennung taugt nicht als Werkzeug-Präfix: {}. Der Eintrag startet deshalb nicht – bitte in der Verwaltung ändern.",

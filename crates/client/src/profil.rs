@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Patrick Weppelmann
 
-//! Was der Client in `<profil>/zustand.json` behält.
+//! Was der Client in `<profil>/state.json` behält.
 //!
 //! Nur, was einen Neustart überleben muss: Server-Adresse, das eigene Gerät,
 //! die lokalen Werte, die gekoppelten Agenten (mit Token-Hash) und der letzte
@@ -30,41 +30,86 @@ pub struct Profil {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_url: Option<String>,
     /// Das eigene Gerät (kommt aus der Anmeldung).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "device",
+        alias = "geraet",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub geraet: Option<Geraet>,
     /// Anzeigename des angemeldeten Benutzers („Angemeldet als …“). Kein
     /// Geheimnis; dient nur der Anzeige und überlebt einen Neustart.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "user",
+        alias = "benutzer",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub benutzer: Option<String>,
     /// Werte von Feldern mit `Quelle::Client`, je Eintrag.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "local_values",
+        alias = "lokale_werte",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub lokale_werte: BTreeMap<String, Werte>,
     /// Zugänge je Eintrag (`mehrfach`, Aufgabe 14): Eintrag → Name →
     /// nicht-geheime Werte. Die Geheimnisse liegen im
     /// [`Tresor`](crate::Tresor).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "accesses",
+        alias = "zugaenge",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub zugaenge: BTreeMap<String, BTreeMap<String, Werte>>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        rename = "agents",
+        alias = "agenten",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub agenten: Vec<Agent>,
     /// Letzter Soll-Zustand – läuft offline weiter.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "desired",
+        alias = "soll",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub soll: Option<Soll>,
     /// Dürfen Agenten Inhalte im Protokoll sehen (Aufgabe 17)? Standard: aus.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(
+        rename = "log_for_agents",
+        alias = "protokoll_fuer_agenten",
+        default,
+        skip_serializing_if = "is_false"
+    )]
     pub protokoll_fuer_agenten: bool,
     /// Einträge, die der User **auf diesem Gerät** abgeschaltet hat
     /// (Aufgabe 19). Die Wahl überlebt Neustart, Abgleich und Import; nichts
     /// startet einen Eintrag, der hier steht. `serde(default)` hält alte
     /// Dateien lesbar.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(
+        rename = "disabled_on_device",
+        alias = "am_geraet_aus",
+        default,
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
     pub am_geraet_aus: BTreeSet<String>,
     /// Frist je Werkzeugaufruf in Sekunden, je Eintrag (Paket 3). Fehlt ein
     /// Eintrag, gelten 120 s; erlaubt sind 1–900 s.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "call_timeouts",
+        alias = "aufruf_fristen",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub aufruf_fristen: BTreeMap<String, u64>,
     /// Der frühere Merker für „später“ und einen gescheiterten Tausch
     /// (Aufgabe 34). Der Selbst-Tausch ist entfallen; das Feld wird nur noch
-    /// gelesen, damit eine vorhandene `zustand.json` weiter lesbar bleibt, und
+    /// gelesen, damit eine vorhandene `state.json` weiter lesbar bleibt, und
     /// beim nächsten Schreiben weggelassen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<serde_json::Value>,
@@ -78,10 +123,10 @@ fn is_false(wert: &bool) -> bool {
 impl Profil {
     /// Wie [`Profil::laden`], aber mit dem Grund, warum ein vorhandener Stand
     /// nicht gelesen werden konnte. Der Client startet trotzdem – und sagt es
-    /// im Fenster. Die kaputte Datei bleibt unter `.kaputt-<zeit>` erhalten
+    /// im Fenster. Die kaputte Datei bleibt unter `.broken-<time>` erhalten
     /// und wird **nicht** stillschweigend durch einen leeren Stand ersetzt.
     pub fn laden_mit_hinweis(ordner: &Path) -> (Self, Option<String>) {
-        let pfad = ordner.join("zustand.json");
+        let pfad = crate::migration::pfad(ordner, crate::migration::STATE);
         let text = match std::fs::read_to_string(&pfad) {
             Ok(text) => text,
             Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => {
@@ -123,16 +168,16 @@ impl Profil {
     /// Der Zwischenweg über [`crate::rechte::schreiben_atomar`] sorgt dafür,
     /// dass die Datei nie halb und nie für andere lesbar auf der Platte liegt.
     pub fn speichern(&self, ordner: &Path) -> anyhow::Result<()> {
-        let ziel = ordner.join("zustand.json");
+        let ziel = crate::migration::pfad(ordner, crate::migration::STATE);
         let text = serde_json::to_vec_pretty(self)?;
         crate::rechte::schreiben_atomar(&ziel, &text)
     }
 }
 
-/// `zustand.json.kaputt-20260102T030405Z`.
+/// `state.json.broken-20260102T030405Z`.
 fn kaputt_pfad(pfad: &Path) -> PathBuf {
     let mut name = pfad.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".kaputt-{}", stempel()));
+    name.push(format!(".broken-{}", stempel()));
     pfad.with_file_name(name)
 }
 
@@ -241,26 +286,59 @@ mod tests {
     }
 
     /// Eine Datei von vor Aufgabe 19 kennt `am_geraet_aus` nicht – sie muss
-    /// weiter lesbar sein.
+    /// weiter lesbar sein. Und eine Datei von 0.7 mit deutschen Schlüsseln muss
+    /// über die Aliasnamen weiter gelesen werden.
     #[test]
     fn eine_alte_datei_ohne_abschaltung_ist_lesbar() {
         let ordner = ordner();
         std::fs::write(
-            ordner.join("zustand.json"),
-            r#"{"server_url":"http://127.0.0.1:8080","protokoll_fuer_agenten":true}"#,
+            ordner.join(crate::migration::STATE),
+            r#"{"server_url":"http://127.0.0.1:8080","protokoll_fuer_agenten":true,
+                "lokale_werte":{"echo":{"PFAD":"/tmp"}},"benutzer":"test@example.test",
+                "am_geraet_aus":["graph"],"aufruf_fristen":{"echo":300}}"#,
         )
         .expect("schreibbar");
         let (profil, hinweis) = Profil::laden_mit_hinweis(&ordner);
         assert_eq!(hinweis, None);
         assert_eq!(profil.server_url.as_deref(), Some("http://127.0.0.1:8080"));
-        assert!(profil.am_geraet_aus.is_empty(), "nichts ist abgeschaltet");
+        assert!(profil.protokoll_fuer_agenten);
+        assert_eq!(profil.benutzer.as_deref(), Some("test@example.test"));
+        assert_eq!(profil.lokale_werte["echo"]["PFAD"], "/tmp");
+        assert!(profil.am_geraet_aus.contains("graph"));
+        assert_eq!(profil.aufruf_fristen.get("echo"), Some(&300));
+        std::fs::remove_dir_all(&ordner).ok();
+    }
+
+    /// Die neuen Schlüssel stehen auch so in der Datei.
+    #[test]
+    fn die_datei_traegt_die_englischen_schluessel() {
+        let ordner = ordner();
+        let mut profil = Profil {
+            benutzer: Some("test@example.test".into()),
+            protokoll_fuer_agenten: true,
+            ..Profil::default()
+        };
+        profil.lokale_werte.insert(
+            "echo".into(),
+            Werte::from([("PFAD".to_string(), "/tmp".to_string())]),
+        );
+        profil.am_geraet_aus.insert("graph".into());
+        profil.speichern(&ordner).expect("schreibbar");
+        let text = std::fs::read_to_string(ordner.join(crate::migration::STATE)).unwrap();
+        let wert: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(wert["user"], "test@example.test");
+        assert!(wert["local_values"]["echo"]["PFAD"].is_string());
+        assert_eq!(wert["disabled_on_device"][0], "graph");
+        assert_eq!(wert["log_for_agents"], true);
+        assert!(wert.get("benutzer").is_none(), "{text}");
+        assert!(wert.get("lokale_werte").is_none(), "{text}");
         std::fs::remove_dir_all(&ordner).ok();
     }
 
     #[test]
     fn kaputte_datei_stoppt_den_start_nicht() {
         let ordner = ordner();
-        std::fs::write(ordner.join("zustand.json"), "kein json").expect("schreibbar");
+        std::fs::write(ordner.join(crate::migration::STATE), "kein json").expect("schreibbar");
         let (profil, hinweis) = Profil::laden_mit_hinweis(&ordner);
         let hinweis = hinweis.expect("der Grund steht im Hinweis");
         assert!(hinweis.contains("nicht lesbar"), "{hinweis}");
@@ -274,37 +352,37 @@ mod tests {
     /// Prozess dürfen nie dieselbe Zwischendatei nutzen.
     #[test]
     fn der_zwischenname_hat_pid_und_zufall() {
-        let ziel = PathBuf::from("/tmp/zustand.json");
+        let ziel = PathBuf::from("/tmp/state.json");
         let a = crate::rechte::zwischenpfad(&ziel);
         let b = crate::rechte::zwischenpfad(&ziel);
         assert_ne!(a, b, "zwei Namen sind verschieden");
         let name = a.file_name().unwrap().to_string_lossy().to_string();
         assert!(
-            name.starts_with(&format!("zustand.json.{}.", std::process::id())),
+            name.starts_with(&format!("state.json.{}.", std::process::id())),
             "{name}"
         );
         assert!(name.ends_with(".neu"), "{name}");
     }
 
-    /// Eine kaputte Datei wird beiseitegelegt (`.kaputt-<zeit>`) und **nicht**
+    /// Eine kaputte Datei wird beiseitegelegt (`.broken-<zeit>`) und **nicht**
     /// stillschweigend durch einen leeren Stand ersetzt.
     #[test]
     fn eine_kaputte_datei_bleibt_als_kaputt_liegen() {
         let ordner = ordner();
-        std::fs::write(ordner.join("zustand.json"), "kein json").expect("schreibbar");
+        std::fs::write(ordner.join(crate::migration::STATE), "kein json").expect("schreibbar");
         let (profil, hinweis) = Profil::laden_mit_hinweis(&ordner);
         let hinweis = hinweis.expect("Hinweis");
         assert!(hinweis.contains("nicht lesbar"), "{hinweis}");
         assert_eq!(profil.server_url, None);
         assert!(
-            !ordner.join("zustand.json").exists(),
+            !ordner.join(crate::migration::STATE).exists(),
             "die kaputte Datei steht nicht mehr im Weg"
         );
         let kaputt: Vec<_> = std::fs::read_dir(&ordner)
             .unwrap()
             .flatten()
             .map(|eintrag| eintrag.file_name().to_string_lossy().to_string())
-            .filter(|name| name.starts_with("zustand.json.kaputt-"))
+            .filter(|name| name.starts_with("state.json.broken-"))
             .collect();
         assert_eq!(kaputt.len(), 1, "{kaputt:?}");
         assert_eq!(

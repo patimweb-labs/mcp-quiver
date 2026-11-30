@@ -68,10 +68,10 @@ npm test
 ```
 
 Für `npm run dev` muss der Server dieselbe Herkunft kennen, denn `/auth/stand`
-und `/auth/einrichten` prüfen den `Host`-Kopf gegen `QUIVER_OEFFENTLICH`:
+und `/auth/einrichten` prüfen den `Host`-Kopf gegen `QUIVER_PUBLIC_URL`:
 
 ```bash
-QUIVER_OEFFENTLICH=http://localhost:5173 cargo run -p quiver-server
+QUIVER_PUBLIC_URL=http://localhost:5173 cargo run -p quiver-server
 ```
 
 Die Verwaltung liefert der Server unter `/` aus. Ihre Bausteine kommen aus
@@ -115,7 +115,7 @@ Das macOS-Bündel ohne das echte Profil ausprobieren:
 
 ```bash
 profil=$(mktemp -d)
-QUIVER_PROFIL="$profil" QUIVER_MCP_ADRESSE=127.0.0.1:0 QUIVER_TRESOR=speicher \
+QUIVER_PROFILE="$profil" QUIVER_MCP_ADDRESS=127.0.0.1:0 QUIVER_VAULT=memory \
   ./dist/quiver.app/Contents/MacOS/quiver --headless
 # Strg+C beendet; danach "rm -rf $profil"
 ```
@@ -130,8 +130,8 @@ ohne Laufzeit) — jede Seite und jeder Dialog bei 560 × 460, 800 × 600 und
 1200 × 820:
 
 ```bash
-QUIVER_BILDER=docs/bilder cargo test -p quiver-fenster --test oberflaeche
-QUIVER_BILDER=docs/bilder cargo test -p quiver-oberflaeche --test muster
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-fenster --test oberflaeche
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-oberflaeche --test muster
 ```
 
 Der Client schaltet die Sprache um, deshalb entsteht jedes Bild auf Deutsch
@@ -150,7 +150,7 @@ Gruppen, Benutzer, Prüfspur, Geräte mit Entra, gegen einen eigenen Server auf
 einem freien Port). Sie entstehen aus einer temporären Datenbank und einem
 erfundenen Katalog — `example.test`, Personen „Alex Beispiel“ und „Ben
 Beispiel“ —, nie aus echten Daten und nie aus einem echten Profil.
-`QUIVER_BILD_SEITEN=bibliothek,gruppen` schreibt nur diese Seiten und lässt die
+`QUIVER_IMAGE_PAGES=bibliothek,gruppen` schreibt nur diese Seiten und lässt die
 übrigen unangetastet.
 
 ## Pakete

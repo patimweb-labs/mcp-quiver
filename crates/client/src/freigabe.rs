@@ -333,7 +333,8 @@ impl Freigabe {
 
     /// Der Ordner der zwischengespeicherten Listen.
     fn ordner(&self) -> PathBuf {
-        self.profil.join("freigabe")
+        // `releases/` oder der alte Name `freigabe/`.
+        crate::migration::ordner(&self.profil, crate::migration::RELEASES)
     }
 
     /// Wo die Liste einer Fassung zwischengespeichert ist.
@@ -626,18 +627,18 @@ pub struct Vertrauen {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Bestaetigt {
     /// Programmname → bestätigte Prüfsummen.
-    #[serde(default)]
-    programme: BTreeMap<String, BTreeSet<String>>,
+    #[serde(default, alias = "programme")]
+    programs: BTreeMap<String, BTreeSet<String>>,
     /// Fingerabdrücke fremder Befehle.
-    #[serde(default)]
-    befehle: BTreeSet<String>,
+    #[serde(default, alias = "befehle")]
+    commands: BTreeSet<String>,
 }
 
 impl Vertrauen {
-    /// Das Vertrauen eines Profils (`<profil>/vertrauen.json`).
+    /// Das Vertrauen eines Profils (`<profil>/trust.json`).
     pub fn neu(profil: &Path) -> Self {
         Self {
-            pfad: profil.join("vertrauen.json"),
+            pfad: crate::migration::pfad(profil, crate::migration::TRUST),
         }
     }
 
@@ -661,7 +662,7 @@ impl Vertrauen {
     /// Ist genau diese Prüfsumme dieses Programms bestätigt?
     pub fn programm(&self, name: &str, sha256: &str) -> bool {
         self.laden()
-            .programme
+            .programs
             .get(name)
             .is_some_and(|summen| summen.contains(sha256))
     }
@@ -671,7 +672,7 @@ impl Vertrauen {
     pub fn programm_bestaetigen(&self, name: &str, sha256: &str) -> anyhow::Result<()> {
         let mut bestaetigt = self.laden();
         bestaetigt
-            .programme
+            .programs
             .entry(name.to_string())
             .or_default()
             .insert(sha256.to_string());
@@ -681,7 +682,7 @@ impl Vertrauen {
     /// Ist dieser fremde Befehl bestätigt?
     pub fn befehl(&self, laufzeit: &Laufzeit) -> bool {
         match abdruck(laufzeit) {
-            Some(abdruck) => self.laden().befehle.contains(&abdruck),
+            Some(abdruck) => self.laden().commands.contains(&abdruck),
             // Kein Prozessbefehl (etwa ein entfernter MCP-Server): hier gilt
             // diese Bestätigung nicht.
             None => true,
@@ -703,7 +704,7 @@ impl Vertrauen {
             anyhow::bail!("das ist kein Fingerabdruck");
         }
         let mut bestaetigt = self.laden();
-        bestaetigt.befehle.insert(abdruck.to_string());
+        bestaetigt.commands.insert(abdruck.to_string());
         self.sichern(&bestaetigt)
     }
 }

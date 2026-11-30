@@ -4,7 +4,7 @@
 # einem Temp-Ordner:
 #
 #   QUIVER_TOOLS_VERSION=0.1.0 verteilung/programme.sh
-#   QUIVER_TOOLS_VERSION=0.1.0 QUIVER_TOOLS_QUELLE=/tmp/release \
+#   QUIVER_TOOLS_VERSION=0.1.0 QUIVER_TOOLS_SOURCE=/tmp/release \
 #     ZIEL=/tmp/programme verteilung/programme.sh
 #
 # Erwartet werden die Archive des Releases
@@ -28,9 +28,9 @@ version=${QUIVER_TOOLS_VERSION:-}
 ziel=${ZIEL:-/programme}
 # Die Archive, die das Release baut: System und Architektur wie im Dateinamen.
 archive=${QUIVER_TOOLS_ARCHIVE:-"windows-x86_64 macos-aarch64 macos-x86_64 linux-x86_64 linux-aarch64"}
-basis=${QUIVER_TOOLS_BASIS:-https://github.com/patimweb-labs/quiver-tools/releases/download}
+basis=${QUIVER_TOOLS_BASE:-https://github.com/patimweb-labs/quiver-tools/releases/download}
 # Ein örtlicher Ordner statt des Netzes (für das Durchspielen im Temp-Ordner).
-ortlich=${QUIVER_TOOLS_QUELLE:-}
+ortlich=${QUIVER_TOOLS_SOURCE:-}
 
 fehler() {
     echo "FEHLER: $*" >&2

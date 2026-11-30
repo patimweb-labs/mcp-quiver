@@ -31,6 +31,7 @@ pub mod benutzer;
 pub mod betrieb;
 mod config;
 mod drossel;
+pub use config::datenordner;
 mod einrichtung;
 pub mod entra_schluessel;
 mod fehler;

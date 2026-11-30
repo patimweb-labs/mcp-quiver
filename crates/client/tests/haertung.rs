@@ -353,7 +353,7 @@ async fn die_frist_beendet_einen_haengenden_aufruf() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_LANGSAM_MS".to_string(), "8000".to_string())]),
+            Werte::from([("QUIVER_DEMO_SLOW_MS".to_string(), "8000".to_string())]),
         )],
         Werte::new(),
     )
@@ -391,9 +391,9 @@ async fn fortschritt_verlaengert_die_frist() {
             "echo",
             &p.protokoll,
             Werte::from([
-                ("QUIVER_DEMO_FORTSCHRITT".to_string(), "6".to_string()),
-                ("QUIVER_DEMO_FORTSCHRITT_MS".to_string(), "400".to_string()),
-                ("QUIVER_DEMO_LANGSAM_MS".to_string(), "200".to_string()),
+                ("QUIVER_DEMO_PROGRESS".to_string(), "6".to_string()),
+                ("QUIVER_DEMO_PROGRESS_MS".to_string(), "400".to_string()),
+                ("QUIVER_DEMO_SLOW_MS".to_string(), "200".to_string()),
             ]),
         )],
         Werte::new(),
@@ -419,7 +419,7 @@ async fn ein_abbruch_beendet_den_aufruf() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_LANGSAM_MS".to_string(), "10000".to_string())]),
+            Werte::from([("QUIVER_DEMO_SLOW_MS".to_string(), "10000".to_string())]),
         )],
         Werte::new(),
     )
@@ -480,7 +480,7 @@ async fn eine_zu_grosse_antwort_ist_ein_klarer_fehler() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_GROSS".to_string(), "9000000".to_string())]),
+            Werte::from([("QUIVER_DEMO_LARGE".to_string(), "9000000".to_string())]),
         )],
         Werte::new(),
     )
@@ -515,7 +515,7 @@ async fn zu_viele_gleichzeitige_aufrufe_werden_abgewiesen() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_LANGSAM_MS".to_string(), "1500".to_string())]),
+            Werte::from([("QUIVER_DEMO_SLOW_MS".to_string(), "1500".to_string())]),
         )],
         Werte::new(),
     )
@@ -565,7 +565,7 @@ async fn eine_zu_grosse_meldung_startet_den_eintrag_neu() {
             &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
-            Werte::from([("QUIVER_DEMO_GROSS".to_string(), "17000000".to_string())]),
+            Werte::from([("QUIVER_DEMO_LARGE".to_string(), "17000000".to_string())]),
         )],
         Werte::new(),
     )
@@ -602,19 +602,18 @@ async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
     let profil = ordner.path().join("profil");
     // Dateischlüssel (so wie bei den Werkzeugen): dieser Test prüft das
     // „Neu beginnen“ und darf den Schlüsselbund des Systems nicht anfassen.
-    let tresor = DateiTresor::im_ordner(profil.join("tresor"));
+    let tresor = DateiTresor::im_ordner(profil.join("vault"));
     tresor
         .schreiben("geraet-token", "token-von-gestern")
         .expect("schreibbar");
     // Kaputt machen, wie es ein abgebrochener Schreibvorgang täte.
-    std::fs::write(ordner.path().join("profil/tresor/tresor.json"), "kein json")
-        .expect("schreibbar");
+    std::fs::write(ordner.path().join("profil/vault/vault.json"), "kein json").expect("schreibbar");
 
     let kern = Kern::starten(KernKonfig {
         profil: profil.clone(),
         datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
-        tresor: std::sync::Arc::new(DateiTresor::im_ordner(profil.join("tresor"))),
+        tresor: std::sync::Arc::new(DateiTresor::im_ordner(profil.join("vault"))),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
@@ -630,8 +629,8 @@ async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
         .expect("der Fehler steht im Modell");
     assert!(fehler.contains("beschädigt"), "{fehler}");
     kern.tresor_neu_beginnen().expect("Neu beginnen klappt");
-    // Die alten Dateien liegen als `.kaputt-<zeit>` daneben.
-    let dateien: Vec<String> = std::fs::read_dir(profil.join("tresor"))
+    // Die alten Dateien liegen als `.broken-<time>` daneben.
+    let dateien: Vec<String> = std::fs::read_dir(profil.join("vault"))
         .expect("Ordner")
         .flatten()
         .map(|eintrag| eintrag.file_name().to_string_lossy().to_string())
@@ -639,7 +638,7 @@ async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
     assert!(
         dateien
             .iter()
-            .any(|name| name.starts_with("tresor.json.kaputt-")),
+            .any(|name| name.starts_with("vault.json.broken-")),
         "{dateien:?}"
     );
 
@@ -660,7 +659,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
     let ordner = tempfile::tempdir().expect("Ordner");
     let profil = ordner.path().join("profil");
     std::fs::create_dir_all(&profil).expect("Ordner");
-    std::fs::write(profil.join("zustand.json"), "kein json").expect("schreibbar");
+    std::fs::write(profil.join("state.json"), "kein json").expect("schreibbar");
 
     let kern = Kern::starten(KernKonfig {
         profil: profil.clone(),
@@ -688,7 +687,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
     assert!(
         kaputt
             .iter()
-            .any(|name| name.starts_with("zustand.json.kaputt-")),
+            .any(|name| name.starts_with("state.json.broken-")),
         "{kaputt:?}"
     );
 
@@ -749,7 +748,7 @@ async fn eine_unbrauchbare_kennung_startet_nicht() {
     ]);
     let datei = json!({ "soll": soll });
     std::fs::write(
-        profil.join("zustand.json"),
+        profil.join("state.json"),
         serde_json::to_vec(&datei).expect("JSON"),
     )
     .expect("schreibbar");
@@ -981,9 +980,9 @@ async fn eine_einrichtung_laesst_sich_abbrechen() {
         befehl: attrappe_bin(),
         argumente: vec!["mcp".to_string()],
         umgebung: Werte::from([
-            ("QUIVER_ATTRAPPE_MCP".to_string(), demo_bin()),
+            ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
             (
-                "QUIVER_ATTRAPPE_DATEI".to_string(),
+                "QUIVER_MOCK_FILE".to_string(),
                 p.ordner
                     .join("anmeldung.stand")
                     .to_string_lossy()
@@ -1055,7 +1054,7 @@ async fn eine_einrichtung_laesst_sich_abbrechen() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ein_werkzeug_erbt_nicht_die_ganze_umgebung() {
     // Eine Variable, die nur der Test-Prozess hat.
-    std::env::set_var("QUIVER_TEST_FREMDTOKEN", "streng-geheim");
+    std::env::set_var("QUIVER_TEST_FOREIGN_TOKEN", "streng-geheim");
     let p = Pruefung::neu().await;
     let id = EintragId::neu("echo");
     p.zuweisen(
@@ -1064,8 +1063,8 @@ async fn ein_werkzeug_erbt_nicht_die_ganze_umgebung() {
             "echo",
             &p.protokoll,
             Werte::from([(
-                "QUIVER_DEMO_UMGEBUNG".to_string(),
-                "QUIVER_TEST_FREMDTOKEN".to_string(),
+                "QUIVER_DEMO_ENVIRONMENT".to_string(),
+                "QUIVER_TEST_FOREIGN_TOKEN".to_string(),
             )]),
         )],
         Werte::new(),
@@ -1079,7 +1078,7 @@ async fn ein_werkzeug_erbt_nicht_die_ganze_umgebung() {
             .expect("Aufruf"),
     );
     assert!(
-        antwort.contains("QUIVER_TEST_FREMDTOKEN=leer"),
+        antwort.contains("QUIVER_TEST_FOREIGN_TOKEN=leer"),
         "die Umgebung des Clients wird nicht vererbt: {antwort}"
     );
     // Was der Eintrag selbst setzt, kommt an (hier über QUIVER_DEMO_NAME).

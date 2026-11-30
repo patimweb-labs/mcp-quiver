@@ -7,12 +7,12 @@
 //! Client startet, und lässt sich auch von Hand ausprobieren:
 //!
 //! ```text
-//! QUIVER_ECHO_PRAEFIX=kind- cargo run -p quiver-client --bin quiver-echo-mcp
+//! QUIVER_ECHO_PREFIX=kind- cargo run -p quiver-client --bin quiver-echo-mcp
 //! ```
 //!
-//! `QUIVER_ECHO_PRAEFIX` wird der Antwort vorangestellt – damit kann ein Test
+//! `QUIVER_ECHO_PREFIX` wird der Antwort vorangestellt – damit kann ein Test
 //! sehen, dass wirklich der Client die Umgebung des Eintrags gesetzt hat.
-//! `QUIVER_ECHO_UMGEBUNG` nennt eine Variable, deren Vorhandensein in der
+//! `QUIVER_ECHO_ENVIRONMENT` nennt eine Variable, deren Vorhandensein in der
 //! Antwort steht (`gesetzt`/`leer`): so prüft ein Test, dass ein Werkzeug
 //! **nicht** die ganze Umgebung der Shell erbt (Paket 3).
 
@@ -43,9 +43,9 @@ impl Echo {
 
     #[tool(description = "Gibt den übergebenen Text unverändert zurück")]
     fn echo(&self, Parameters(anfrage): Parameters<EchoAnfrage>) -> String {
-        let praefix = std::env::var("QUIVER_ECHO_PRAEFIX").unwrap_or_default();
+        let praefix = std::env::var("QUIVER_ECHO_PREFIX").unwrap_or_default();
         let mut antwort = format!("{praefix}{}", anfrage.text);
-        if let Ok(name) = std::env::var("QUIVER_ECHO_UMGEBUNG") {
+        if let Ok(name) = std::env::var("QUIVER_ECHO_ENVIRONMENT") {
             let stand = if std::env::var_os(&name).is_some() {
                 "gesetzt"
             } else {

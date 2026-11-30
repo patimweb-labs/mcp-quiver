@@ -25,7 +25,7 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       Fenster erneut. Bei mehreren Instanzen hätte jede ihr eigenes Fenster.
 - [ ] Die Ersteinrichtung verlangt den Code, sobald der Server nicht nur auf
       Loopback lauscht – der Docker-Weg braucht ihn also. Nur mit
-      `QUIVER_EINRICHTUNG=ohne-code` **und** Loopback-Basis-URL entfällt er;
+      `QUIVER_SETUP=ohne-code` **und** Loopback-Basis-URL entfällt er;
       dann lässt sich der `Host`-Kopf fälschen, und wer den Port in den ersten
       15 Minuten erreicht, könnte den Root anlegen. Eine Prüfung der
       Aufrufer-IP statt der Lauschadresse wäre strenger, bricht aber den
@@ -150,7 +150,7 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
 - [ ] Mehrere Zugänge: ein Pflicht-Geheimnis lässt sich einzeln entfernen, ohne dass die Pflichtprüfung anschlägt (gewollt: Passwort weg, Schlüssel steht).
 - [ ] Mehrere Zugänge: das Entfernen der letzten Geheimnisse räumt nur die Felder der aktuellen Liste und die gesetzten Werte auf, keine verwaisten Schlüssel aus früheren Feldnamen.
 - [ ] Protokoll (Aufgabe 17): einen **Export** gibt es nicht — wer die Aufrufe
-      mitnehmen will, liest die JSONL-Dateien unter `<profil>/protokoll/` von Hand.
+      mitnehmen will, liest die JSONL-Dateien unter `<profil>/logs/` von Hand.
 - [ ] Protokoll: Fehlerzahlen werden **nicht** an den Server gemeldet; der Server
       sieht nur den Zustand der Einträge (`laeuft`, `fehler`), keine Zähler.
 - [ ] Protokoll: die Maske erkennt Geheimnisse an Schlüsselnamen und am Tresor;
@@ -195,7 +195,7 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       steht es allein in einer eigenen Zeile (rechts).
 
 ## Allgemein
-- [ ] `docs/architektur.md` und `docs/datenfluss.md` fehlen noch.
+- [ ] `docs/architektur.md` und `docs/datafluss.md` fehlen noch.
 - [ ] Nach dem MVP: Entra ID, Signaturen, WASM-Laufzeit (SPEC §0).
 
 ## Hintergrundbetrieb (Aufgabe 08)
@@ -214,7 +214,7 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       (AGENTS.md §8).
 - [ ] Linux-Teil (`ksni`) ist hier nicht baubar (macOS) — nur nach Vorlage
       geschrieben, nicht gelaufen.
-- [ ] `QUIVER_TRESOR=speicher` ist ein Entwicklerweg (Geheimnisse gehen beim
+- [ ] `QUIVER_VAULT=memory` ist ein Entwicklerweg (Geheimnisse gehen beim
       Beenden verloren); gedacht für Läufe ohne Spuren.
 
 - [ ] Tresor-Datei (ADR mcp-quiver 0001): optional Hauptpasswort (Argon2) beim Start.
@@ -268,7 +268,7 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       Beweis (Marke im Profil). Kommt die neue Fassung über den Start des
       Kerns hinaus und scheitert erst später, bleibt sie stehen; ein
       überwachender Helferprozess fehlt bewusst (ADR 0005, „Verworfene Wege“).
-- [ ] Alte Pakete unter `<daten>/updates/<version>/` werden **nicht**
+- [ ] Alte Pakete unter `<data>/updates/<version>/` werden **nicht**
       aufgeräumt. Das kostet Platz und braucht einen Lauf, den es noch nicht
       gibt.
 - [ ] Der Selbsttest wird nur gegen eine echte Fassung geprüft, nicht gegen

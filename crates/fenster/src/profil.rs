@@ -3,8 +3,8 @@
 
 //! Was sich das Fenster über einen Neustart hinweg merkt: Theme und Sprache.
 //!
-//! Der Kern legt seinen Stand in `<profil>/zustand.json` ab; das Fenster
-//! schreibt daneben `<profil>/oberflaeche.json`. Damit bleibt es beim Kern
+//! Der Kern legt seinen Stand in `<profil>/state.json` ab; das Fenster
+//! schreibt daneben `<profil>/ui.json`. Damit bleibt es beim Kern
 //! eine Wahrheit, und ein kaputter Stand des einen hindert den anderen nicht
 //! am Starten.
 
@@ -15,17 +15,17 @@ use serde::{Deserialize, Serialize};
 use crate::texte::Sprache;
 use crate::thema::Thema;
 
-/// Die Namen der Oberflächen-Einstellungen.
-const DATEI: &str = "oberflaeche.json";
+/// Der Name der Oberflächen-Einstellungen.
+const DATEI: &str = quiver_client::migration::UI;
 
 /// Theme und Sprache, wie sie in der Datei stehen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Einstellungen {
     /// `dark`, `light` oder `mono`.
-    #[serde(default)]
+    #[serde(rename = "theme", alias = "thema", default)]
     pub thema: String,
     /// `de` oder `en`.
-    #[serde(default)]
+    #[serde(rename = "language", alias = "sprache", default)]
     pub sprache: String,
 }
 
@@ -59,7 +59,7 @@ impl Einstellungen {
         }
     }
 
-    /// Datei schreiben: atomar, 0600 im Ordner 0700 (wie `zustand.json`).
+    /// Datei schreiben: atomar, 0600 im Ordner 0700 (wie `state.json`).
     pub fn speichern(&self, ordner: &Path) -> anyhow::Result<()> {
         let ziel = pfad(ordner);
         let text = serde_json::to_vec_pretty(self)?;
@@ -68,7 +68,8 @@ impl Einstellungen {
 }
 
 fn pfad(ordner: &Path) -> PathBuf {
-    ordner.join(DATEI)
+    // `ui.json` oder der alte Name `oberflaeche.json` – je nachdem, was da ist.
+    quiver_client::migration::pfad(ordner, DATEI)
 }
 
 #[cfg(test)]

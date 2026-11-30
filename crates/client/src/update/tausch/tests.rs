@@ -436,10 +436,10 @@ fn die_eigene_marke_passt_zu_dieser_installation() {
 fn die_sicherung_liegt_neben_dem_programm() {
     assert_eq!(
         sicherung_pfad(Path::new("/a/b/quiver")),
-        PathBuf::from("/a/b/quiver.alt")
+        PathBuf::from("/a/b/quiver.old")
     );
     assert_eq!(
         sicherung_pfad(Path::new("/a/b/quiver.exe")),
-        PathBuf::from("/a/b/quiver.exe.alt")
+        PathBuf::from("/a/b/quiver.exe.old")
     );
 }

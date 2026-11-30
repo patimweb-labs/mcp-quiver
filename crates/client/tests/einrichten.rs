@@ -293,7 +293,7 @@ fn eintrag(p: &Pruefung, id: &str, einrichten: Vec<String>) -> Eintrag {
             befehl: attrappe_bin(),
             argumente: vec!["mcp".to_string()],
             umgebung: Werte::from([
-                ("QUIVER_ATTRAPPE_MCP".to_string(), demo_bin()),
+                ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
                     "lesen=Liest eine Seite".to_string(),
@@ -302,7 +302,7 @@ fn eintrag(p: &Pruefung, id: &str, einrichten: Vec<String>) -> Eintrag {
                     "QUIVER_DEMO_LOG".to_string(),
                     p.protokoll.to_string_lossy().to_string(),
                 ),
-                ("QUIVER_ATTRAPPE_DATEI".to_string(), "${ABLAGE}".to_string()),
+                ("QUIVER_MOCK_FILE".to_string(), "${ABLAGE}".to_string()),
             ]),
         },
         felder: vec![feld("ABLAGE", Quelle::Server), feld("ZIEL", Quelle::Server)],
@@ -432,7 +432,7 @@ async fn ein_zweiter_klick_waehrend_der_einrichtung_tut_nichts() {
     let mut eintrag = eintrag(&p, "outline", vec!["einrichten".into(), "${ZIEL}".into()]);
     if let Laufzeit::Stdio { umgebung, .. } = &mut eintrag.laufzeit {
         umgebung.insert(
-            "QUIVER_ATTRAPPE_WARTE_AUF".to_string(),
+            "QUIVER_MOCK_WAIT_FOR".to_string(),
             p.marker.to_string_lossy().to_string(),
         );
     }

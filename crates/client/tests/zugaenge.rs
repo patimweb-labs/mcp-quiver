@@ -320,7 +320,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
             befehl: attrappe_bin(),
             argumente: vec!["mcp".to_string()],
             umgebung: Werte::from([
-                ("QUIVER_ATTRAPPE_MCP".to_string(), demo_bin()),
+                ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
                     "verbinden=Verbindet einen Host".to_string(),
@@ -330,12 +330,12 @@ fn eintrag(p: &Pruefung) -> Eintrag {
                     p.protokoll.to_string_lossy().to_string(),
                 ),
                 (
-                    "QUIVER_ZUGAENGE_DATEI".to_string(),
+                    "QUIVER_ACCESSES_FILE".to_string(),
                     p.zugaenge_datei.to_string_lossy().to_string(),
                 ),
                 // Die Attrappe braucht für jeden Befehl ihre Ablage.
                 (
-                    "QUIVER_ATTRAPPE_DATEI".to_string(),
+                    "QUIVER_MOCK_FILE".to_string(),
                     p.ablage.to_string_lossy().to_string(),
                 ),
             ]),
@@ -485,7 +485,7 @@ async fn zwei_zugaenge_stehen_beim_start_im_tool_einer_weniger_nach_dem_loeschen
             .map(String::as_str),
         Some("geheim-1")
     );
-    let profil = std::fs::read_to_string(p.ordner.join("profil/zustand.json")).expect("Profil");
+    let profil = std::fs::read_to_string(p.ordner.join("profil/state.json")).expect("Profil");
     assert!(
         !profil.contains("geheim-1"),
         "Geheimnisse gehören nicht ins Profil: {profil}"

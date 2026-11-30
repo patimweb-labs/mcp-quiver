@@ -351,10 +351,10 @@ mod programme {
             let ausgabe = Command::new("bash")
                 .arg(wurzel().join("verteilung/programme.sh"))
                 .env("QUIVER_TOOLS_VERSION", version)
-                .env("QUIVER_TOOLS_QUELLE", self.release())
+                .env("QUIVER_TOOLS_SOURCE", self.release())
                 .env("ZIEL", self.ziel())
                 .env_remove("QUIVER_TOOLS_ARCHIVE")
-                .env_remove("QUIVER_TOOLS_BASIS")
+                .env_remove("QUIVER_TOOLS_BASE")
                 .output()
                 .expect("Skript läuft");
             let text = format!(

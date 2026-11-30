@@ -40,6 +40,18 @@ fn main() -> anyhow::Result<()> {
     }
     einrichten_log();
     let konfig = kernkonfig(KernKonfig::standard(), |name| std::env::var(name).ok());
+    // Nur eine Instanz je Profil (Paket 3): Läuft schon eine, zeigt sie ihr
+    // Fenster und dieser Start endet. Erkannt wird sie an der Sperrdatei im
+    // Profil; der Port darin ist nur zum Zeigen da. Geprüft wird **vor** dem
+    // Umzug der Namen – eine laufende alte Fassung hält noch die alten
+    // Sperrdateien.
+    if !argumente.kopflos && instanz::zeigen_anfordern(&konfig.profil).is_ok() {
+        EndeGrund::ZweiteInstanz.protokollieren();
+        return Ok(());
+    }
+    // Der Umzug der Namen (0.7 → 0.8) läuft **im Kern, hinter der
+    // Profilsperre** – auch bei `--headless`, wo es keine Instanzprüfung
+    // davor gibt. So steckt kein zweiter Prozess mitten im Umzug.
     // Die Aufstellung dieses Prozesses: nur Pfade, die dazu gehören, werden
     // angefasst (Marke, Sicherung, Neustart).
     let eigen = konfig.aufstellung.programm.clone();
@@ -50,13 +62,6 @@ fn main() -> anyhow::Result<()> {
     }
     if argumente.kopflos {
         return kopflos(konfig);
-    }
-    // Nur eine Instanz je Profil (Paket 3): Läuft schon eine, zeigt sie ihr
-    // Fenster und dieser Start endet. Erkannt wird sie an der Sperrdatei im
-    // Profil; der Port darin ist nur zum Zeigen da.
-    if instanz::zeigen_anfordern(&konfig.profil).is_ok() {
-        EndeGrund::ZweiteInstanz.protokollieren();
-        return Ok(());
     }
     // Das Fenster läuft, bis es beendet wird. Danach – und **erst** danach, mit
     // freigegebenem Profil – startet eine neue Fassung (Aufgabe 39).
@@ -103,13 +108,19 @@ fn einrichten_log() {
     tracing_subscriber::fmt().with_env_filter(filter).init();
 }
 
-/// Die Konfiguration aus der Umgebung: `QUIVER_PROFIL` verlegt den
-/// Profilordner, `QUIVER_MCP_ADRESSE` den MCP-Endpunkt (anderer Port, damit
+/// Die Konfiguration aus der Umgebung: `QUIVER_PROFILE` verlegt den
+/// Profilordner, `QUIVER_MCP_ADDRESS` den MCP-Endpunkt (anderer Port, damit
 /// zwei Instanzen — etwa eine Demo und eine zum Ausprobieren — nebeneinander
-/// arbeiten können) und `QUIVER_TRESOR=speicher` nimmt einen Tresor im
+/// arbeiten können) und `QUIVER_VAULT=memory` nimmt einen Tresor im
 /// Arbeitsspeicher statt der Tresor-Datei (zum Ausprobieren ohne Spuren).
+///
+/// Die alten Namen aus 0.7 (`QUIVER_PROFIL`, `QUIVER_MCP_ADRESSE`,
+/// `QUIVER_TRESOR`) werden weiter gelesen und gewinnen, wenn sie gesetzt sind.
 fn kernkonfig(mut konfig: KernKonfig, lesen: impl Fn(&str) -> Option<String>) -> KernKonfig {
-    if let Some(pfad) = lesen("QUIVER_PROFIL").filter(|pfad| !pfad.trim().is_empty()) {
+    let lesen_alt = |neu: &str, alt: &str| quiver_domain::env::with_legacy_aus(&lesen, neu, alt);
+    if let Some(pfad) =
+        lesen_alt("QUIVER_PROFILE", "QUIVER_PROFIL").filter(|pfad| !pfad.trim().is_empty())
+    {
         konfig.profil = PathBuf::from(pfad.trim());
         // Ein eigenes Profil hat seinen eigenen Tresor.
         konfig.tresor =
@@ -120,16 +131,19 @@ fn kernkonfig(mut konfig: KernKonfig, lesen: impl Fn(&str) -> Option<String>) ->
         // bleibt der des Geräts: er hängt nicht am Profil.
         konfig.datenorte = quiver_client::Datenorte::unter(&konfig.profil);
     }
-    if let Some(wert) = lesen("QUIVER_MCP_ADRESSE") {
+    if let Some(wert) = lesen_alt("QUIVER_MCP_ADDRESS", "QUIVER_MCP_ADRESSE") {
         match wert.trim().parse::<SocketAddr>() {
             Ok(adresse) => konfig.mcp_adresse = adresse,
             Err(fehler) => tracing::warn!(
-                "QUIVER_MCP_ADRESSE ist keine Adresse ({fehler}); bleibe bei {}",
+                "QUIVER_MCP_ADDRESS ist keine Adresse ({fehler}); bleibe bei {}",
                 konfig.mcp_adresse
             ),
         }
     }
-    if lesen("QUIVER_TRESOR").is_some_and(|wert| wert.trim() == "speicher") {
+    if lesen_alt("QUIVER_VAULT", "QUIVER_TRESOR").is_some_and(|wert| {
+        let wert = wert.trim();
+        wert == "memory" || wert == "speicher"
+    }) {
         konfig.tresor = std::sync::Arc::new(quiver_client::SpeicherTresor::neu());
     }
     konfig
@@ -283,8 +297,8 @@ mod tests {
         let eigen = kernkonfig(
             standard.clone(),
             aus(&[
-                ("QUIVER_MCP_ADRESSE", "127.0.0.1:18741"),
-                ("QUIVER_PROFIL", " /tmp/quiver-test "),
+                ("QUIVER_MCP_ADDRESS", "127.0.0.1:18741"),
+                ("QUIVER_PROFILE", " /tmp/quiver-test "),
             ]),
         );
         assert_eq!(eigen.mcp_adresse.port(), 18741);
@@ -293,16 +307,16 @@ mod tests {
         // Unsinn in der Adresse ändert nichts, statt den Start zu verhindern.
         let unsinn = kernkonfig(
             standard.clone(),
-            aus(&[("QUIVER_MCP_ADRESSE", "kein-port")]),
+            aus(&[("QUIVER_MCP_ADDRESS", "kein-port")]),
         );
         assert_eq!(unsinn.mcp_adresse, standard.mcp_adresse);
 
         // Leeres Profil zählt nicht als Angabe.
-        let leer = kernkonfig(standard.clone(), aus(&[("QUIVER_PROFIL", "  ")]));
+        let leer = kernkonfig(standard.clone(), aus(&[("QUIVER_PROFILE", "  ")]));
         assert_eq!(leer.profil, standard.profil);
 
         // Tresor im Speicher: keine Tresor-Datei, keine Nachfrage des Systems.
-        let speicher = kernkonfig(standard.clone(), aus(&[("QUIVER_TRESOR", "speicher")]));
+        let speicher = kernkonfig(standard.clone(), aus(&[("QUIVER_VAULT", "memory")]));
         speicher
             .tresor
             .schreiben("probe", "wert")

@@ -622,10 +622,7 @@ mod tests {
             Laufzeit::Stdio {
                 befehl: "${PFAD}".into(),
                 argumente: vec!["mcp".into()],
-                umgebung: Werte::from([(
-                    "QUIVER_ATTRAPPE_DATEI".to_string(),
-                    "${ABLAGE}".to_string(),
-                )]),
+                umgebung: Werte::from([("QUIVER_MOCK_FILE".to_string(), "${ABLAGE}".to_string())]),
             },
             vec![
                 feld("ABLAGE", quiver_domain::Quelle::Server),
@@ -643,10 +640,7 @@ mod tests {
             "unbekannte Platzhalter bleiben stehen"
         );
         assert_eq!(
-            befehl
-                .umgebung
-                .get("QUIVER_ATTRAPPE_DATEI")
-                .map(String::as_str),
+            befehl.umgebung.get("QUIVER_MOCK_FILE").map(String::as_str),
             Some("/tmp/stand"),
             "dieselbe Umgebung wie die Laufzeit, mit denselben Ersetzungen"
         );

@@ -8,10 +8,15 @@
 //!
 //! | Feld | Windows | macOS | Linux |
 //! | --- | --- | --- | --- |
-//! | `ServerUrl` | `HKLM\Software\Policies\mcp-quiver` | verwaltete Einstellungen `de.weppelmann.mcp-quiver` | `/etc/mcp-quiver/vorgaben.json` |
+//! | `ServerUrl` | `HKLM\Software\Policies\mcp-quiver` | verwaltete Einstellungen `de.weppelmann.mcp-quiver` | `/etc/mcp-quiver/policy.json` |
 //! | `Autostart` | dito (DWORD 1/0) | dito | dito |
-//! | `UpdateHinweis` | dito | dito | dito |
-//! | `UpdateAngebot` (an/aus, standard an) | dito | dito | dito |
+//! | `UpdateNotice` | dito | dito | dito |
+//! | `UpdateOffer` (an/aus, standard an) | dito | dito | dito |
+//!
+//! Bis 0.7 hießen die Datei `vorgaben.json` und die beiden letzten Schlüssel
+//! `UpdateHinweis` und `UpdateAngebot`. Beides wird **dauerhaft** weiter
+//! gelesen; die Verwaltung rollt nicht sofort um. Sind beide da, gewinnt der
+//! neue Name, und das Protokoll nennt den alten.
 //!
 //! Gelesen wird **nur** der verwaltete Bereich: unter macOS ausschließlich
 //! `/Library/Managed Preferences/…` (nicht die Einstellungen des Benutzers),
@@ -32,11 +37,15 @@ pub const KENNUNG: &str = "de.weppelmann.mcp-quiver";
 /// Der Registry-Schlüssel der Vorgaben unter Windows (unter `HKLM`).
 pub const WINDOWS_SCHLUESSEL: &str = r"Software\Policies\mcp-quiver";
 /// Die Datei der Vorgaben unter Linux.
-pub const LINUX_DATEI: &str = "/etc/mcp-quiver/vorgaben.json";
+pub const LINUX_DATEI: &str = "/etc/mcp-quiver/policy.json";
+/// Die Datei der Vorgaben bis 0.7 – sie wird weiter gelesen.
+pub const LINUX_DATEI_ALT: &str = "/etc/mcp-quiver/vorgaben.json";
 /// Die verwalteten Einstellungen unter macOS (nur der verwaltete Bereich).
 pub const MACOS_PLIST: &str = "/Library/Managed Preferences/de.weppelmann.mcp-quiver.plist";
 /// Umgebungsvariable, die den Ort im Entwicklungsbau verlegt (Tests).
-pub const UMGEBUNG: &str = "QUIVER_VORGABEN";
+pub const UMGEBUNG: &str = "QUIVER_POLICY";
+/// Die Variable bis 0.7 – sie wird weiter gelesen.
+pub const UMGEBUNG_ALT: &str = "QUIVER_VORGABEN";
 
 /// So lang darf ein Hinweistext höchstens sein.
 pub const HINWEIS_MAX: usize = 200;
@@ -45,14 +54,20 @@ pub const HINWEIS_MAX: usize = 200;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vorgaben {
     /// Feste Server-Adresse; im Fenster nicht änderbar.
-    #[serde(rename = "ServerUrl", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ServerUrl",
+        alias = "Server",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub server_url: Option<String>,
     /// Autostart an oder aus.
     #[serde(rename = "Autostart", default, skip_serializing_if = "Option::is_none")]
     pub autostart: Option<bool>,
     /// Text des Update-Hinweises; `{version}` wird ersetzt.
     #[serde(
-        rename = "UpdateHinweis",
+        rename = "UpdateNotice",
+        alias = "UpdateHinweis",
         default,
         skip_serializing_if = "Option::is_none"
     )]
@@ -61,7 +76,8 @@ pub struct Vorgaben {
     /// `Some(false)` heißt: nur der Hinweis, kein Tausch (Aufgabe 39).
     /// Standard: an.
     #[serde(
-        rename = "UpdateAngebot",
+        rename = "UpdateOffer",
+        alias = "UpdateAngebot",
         default,
         skip_serializing_if = "Option::is_none"
     )]
@@ -98,7 +114,7 @@ impl Vorgaben {
         if let Some(text) = self.update_hinweis.take() {
             match hinweis_bereinigen(&text) {
                 Some(text) => self.update_hinweis = Some(text),
-                None => tracing::warn!("Vorgabe UpdateHinweis ist leer; sie wird ignoriert"),
+                None => tracing::warn!("Vorgabe UpdateNotice ist leer; sie wird ignoriert"),
             }
         }
         self
@@ -118,8 +134,21 @@ impl Ort {
     /// Der Ort des Systems – im Entwicklungsbau durch [`UMGEBUNG`] verlegt.
     pub fn aus_umgebung() -> Self {
         if cfg!(debug_assertions) {
-            if let Some(pfad) = std::env::var_os(UMGEBUNG).filter(|wert| !wert.is_empty()) {
-                return Self::Datei(PathBuf::from(pfad));
+            let neu = std::env::var_os(UMGEBUNG).filter(|wert| !wert.is_empty());
+            let alt = std::env::var_os(UMGEBUNG_ALT).filter(|wert| !wert.is_empty());
+            match (neu, alt) {
+                (Some(pfad), Some(_)) => {
+                    tracing::warn!(
+                        "{UMGEBUNG_ALT} ist veraltet und wird ignoriert; es gilt {UMGEBUNG}"
+                    );
+                    return Self::Datei(PathBuf::from(pfad));
+                }
+                (Some(pfad), None) => return Self::Datei(PathBuf::from(pfad)),
+                (None, Some(pfad)) => {
+                    tracing::warn!("{UMGEBUNG_ALT} ist veraltet; bitte in {UMGEBUNG} umbenennen");
+                    return Self::Datei(PathBuf::from(pfad));
+                }
+                (None, None) => {}
             }
         }
         Self::System
@@ -157,25 +186,74 @@ pub fn aus_datei(pfad: &Path) -> Vorgaben {
 }
 
 /// Die Vorgaben aus JSON lesen (Linux, Tests).
+///
+/// Gelesen wird über eine Namensliste und nicht über `serde`: so kann eine
+/// Datei den neuen **und** den alten Schlüssel tragen, ohne dass das Lesen
+/// scheitert. Der neue gewinnt. Schalter sind in JSON echte `true`/`false` –
+/// Text wie „aus“ gilt nur in der Registry.
 pub fn aus_json(text: &str) -> Vorgaben {
-    match serde_json::from_str::<Vorgaben>(text) {
-        Ok(vorgaben) => vorgaben,
+    let wert: serde_json::Value = match serde_json::from_str(text) {
+        Ok(wert) => wert,
         Err(fehler) => {
             tracing::warn!("Vorgaben sind kein brauchbares JSON: {fehler}");
-            Vorgaben::default()
+            return Vorgaben::default();
         }
+    };
+    let Some(objekt) = wert.as_object() else {
+        tracing::warn!("Vorgaben sind kein JSON-Objekt");
+        return Vorgaben::default();
+    };
+    let hole = |neu: &str, alt: &str| -> Option<&serde_json::Value> {
+        match (objekt.get(neu), objekt.get(alt)) {
+            (Some(neu), Some(_)) if neu != alt => {
+                tracing::warn!("Vorgabe {neu} ersetzt die veraltete Vorgabe {alt}");
+                Some(neu)
+            }
+            (Some(neu), _) => Some(neu),
+            (None, Some(alt)) if neu != alt => {
+                tracing::warn!("Vorgabe {alt} ist veraltet; bitte in {neu} umbenennen");
+                Some(alt)
+            }
+            (None, _) => None,
+        }
+    };
+    Vorgaben {
+        server_url: hole("ServerUrl", "ServerUrl")
+            .and_then(|wert| wert.as_str())
+            .map(str::to_string),
+        autostart: hole("Autostart", "Autostart").and_then(|wert| wert.as_bool()),
+        update_hinweis: hole("UpdateNotice", "UpdateHinweis")
+            .and_then(|wert| wert.as_str())
+            .map(str::to_string),
+        update_angebot: hole("UpdateOffer", "UpdateAngebot").and_then(|wert| wert.as_bool()),
     }
 }
 
 /// Die Vorgaben aus den Werten einer plist bauen (macOS, Tests).
 pub fn aus_plist(text: &str) -> Vorgaben {
     let werte = plist_werte(text);
-    let wert = |name: &str| werte.get(name).cloned();
+    let wert = |neu: &str, alt: &str| neuer_wert(&werte, neu, alt);
     Vorgaben {
-        server_url: wert("ServerUrl"),
-        autostart: wert("Autostart").and_then(|wert| bool_lesen(&wert)),
-        update_hinweis: wert("UpdateHinweis"),
-        update_angebot: wert("UpdateAngebot").and_then(|wert| bool_lesen(&wert)),
+        server_url: wert("ServerUrl", "ServerUrl"),
+        autostart: wert("Autostart", "Autostart").and_then(|wert| bool_lesen(&wert)),
+        update_hinweis: wert("UpdateNotice", "UpdateHinweis"),
+        update_angebot: wert("UpdateOffer", "UpdateAngebot").and_then(|wert| bool_lesen(&wert)),
+    }
+}
+
+/// Den neuen Namen nehmen; fehlt er, den alten (und das melden).
+fn neuer_wert(werte: &BTreeMap<String, String>, neu: &str, alt: &str) -> Option<String> {
+    match (werte.get(neu), werte.get(alt)) {
+        (Some(neu), Some(_)) if neu != alt => {
+            tracing::warn!("Vorgabe {neu} ersetzt die veraltete Vorgabe {alt}");
+            Some(neu.clone())
+        }
+        (Some(neu), _) => Some(neu.clone()),
+        (None, Some(alt)) if neu != alt => {
+            tracing::warn!("Vorgabe {alt} ist veraltet; bitte in {neu} umbenennen");
+            Some(alt.clone())
+        }
+        (None, _) => None,
     }
 }
 
@@ -185,10 +263,11 @@ pub fn aus_plist(text: &str) -> Vorgaben {
 /// als Text (`1`/`0`) und [`bool_lesen`] versteht beides.
 pub fn aus_werten(werte: &BTreeMap<String, String>) -> Vorgaben {
     Vorgaben {
-        server_url: werte.get("ServerUrl").cloned(),
-        autostart: werte.get("Autostart").and_then(|wert| bool_lesen(wert)),
-        update_hinweis: werte.get("UpdateHinweis").cloned(),
-        update_angebot: werte.get("UpdateAngebot").and_then(|wert| bool_lesen(wert)),
+        server_url: neuer_wert(werte, "ServerUrl", "ServerUrl"),
+        autostart: neuer_wert(werte, "Autostart", "Autostart").and_then(|wert| bool_lesen(&wert)),
+        update_hinweis: neuer_wert(werte, "UpdateNotice", "UpdateHinweis"),
+        update_angebot: neuer_wert(werte, "UpdateOffer", "UpdateAngebot")
+            .and_then(|wert| bool_lesen(&wert)),
     }
 }
 
@@ -304,33 +383,50 @@ fn aus_system() -> Vorgaben {
     linux::lesen()
 }
 
-/// Linux: `/etc/mcp-quiver/vorgaben.json` – nur root-eigen und nicht
-/// welt-schreibbar.
+/// Linux: `/etc/mcp-quiver/policy.json` (bis 0.7 `vorgaben.json`) – nur
+/// root-eigen und nicht welt-schreibbar. Liegen beide da, gilt die neue Datei;
+/// die alte wird gemeldet.
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod linux {
     use std::os::unix::fs::MetadataExt;
 
-    use super::{aus_json, Vorgaben, LINUX_DATEI};
+    use super::{aus_json, Vorgaben, LINUX_DATEI, LINUX_DATEI_ALT};
 
-    pub fn lesen() -> Vorgaben {
-        let pfad = std::path::Path::new(LINUX_DATEI);
-        let Ok(meta) = std::fs::metadata(pfad) else {
-            return Vorgaben::default();
-        };
+    fn eine_datei(pfad: &str) -> Option<Vorgaben> {
+        let meta = std::fs::metadata(pfad).ok()?;
         // Welt-schreibbar oder nicht root: nicht vertrauenswürdig.
         if meta.mode() & 0o002 != 0 || meta.uid() != 0 {
             tracing::warn!(
-                "{LINUX_DATEI} gehört nicht root oder ist welt-schreibbar; \
+                "{pfad} gehört nicht root oder ist welt-schreibbar; \
                  die Vorgaben werden ignoriert"
             );
-            return Vorgaben::default();
+            return None;
         }
         match std::fs::read_to_string(pfad) {
-            Ok(text) => aus_json(&text),
+            Ok(text) => Some(aus_json(&text)),
             Err(fehler) => {
-                tracing::warn!("{LINUX_DATEI} nicht lesbar: {fehler}");
-                Vorgaben::default()
+                tracing::warn!("{pfad} nicht lesbar: {fehler}");
+                None
             }
+        }
+    }
+
+    pub fn lesen() -> Vorgaben {
+        let neu = eine_datei(LINUX_DATEI);
+        let alt = eine_datei(LINUX_DATEI_ALT);
+        match (neu, alt) {
+            (Some(neu), Some(_)) => {
+                tracing::warn!(
+                    "{LINUX_DATEI_ALT} ist veraltet und wird ignoriert; es gilt {LINUX_DATEI}"
+                );
+                neu
+            }
+            (Some(neu), None) => neu,
+            (None, Some(alt)) => {
+                tracing::warn!("{LINUX_DATEI_ALT} ist veraltet; bitte in {LINUX_DATEI} umbenennen");
+                alt
+            }
+            (None, None) => Vorgaben::default(),
         }
     }
 }
@@ -361,13 +457,15 @@ mod windows {
             Err(_) => return Vorgaben::default(),
         };
         let mut werte = std::collections::BTreeMap::new();
-        for name in ["ServerUrl", "UpdateHinweis"] {
+        for name in ["ServerUrl", "UpdateNotice", "UpdateHinweis"] {
             if let Ok(wert) = key.get_value::<String, _>(name) {
                 werte.insert(name.to_string(), wert);
             }
         }
-        if let Ok(wert) = key.get_value::<u32, _>("Autostart") {
-            werte.insert(String::from("Autostart"), wert.to_string());
+        for name in ["Autostart", "UpdateOffer", "UpdateAngebot"] {
+            if let Ok(wert) = key.get_value::<u32, _>(name) {
+                werte.insert(name.to_string(), wert.to_string());
+            }
         }
         super::aus_werten(&werte)
     }

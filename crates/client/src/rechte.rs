@@ -201,6 +201,7 @@ pub fn profil_pruefen(ordner: &Path) -> std::io::Result<()> {
 /// Dieselben Regeln wie im Profil, nur tiefer: hier liegen
 /// `tools/<name>/<sha256>/<programm>` (ausführbar, 0700),
 /// `data/<eintrag>/tresor/tresor.json` und `data/<eintrag>/ssh/…` (0600).
+/// Diese Namen gehören den Werkzeugen und bleiben in Phase 1 unverändert.
 /// Verweise werden nicht verfolgt.
 pub fn daten_pruefen(ordner: &Path) -> std::io::Result<()> {
     ordner_anlegen(ordner)?;
@@ -585,19 +586,19 @@ mod tests {
         let wurzel = tempfile::tempdir().expect("Ordner");
         let ordner = wurzel.path().join("vorhanden");
         std::fs::create_dir_all(ordner.join("unter")).expect("Ordner");
-        std::fs::write(ordner.join("tresor.json"), b"inhalt").expect("Datei");
+        std::fs::write(ordner.join("vault.json"), b"inhalt").expect("Datei");
         std::fs::write(ordner.join("unter").join("datei"), b"tief").expect("Datei");
         ordner_anlegen(&ordner).expect("Rechte");
         assert_eq!(
-            std::fs::read(ordner.join("tresor.json")).expect("lesbar"),
+            std::fs::read(ordner.join("vault.json")).expect("lesbar"),
             b"inhalt"
         );
         assert_eq!(
             std::fs::read(ordner.join("unter").join("datei")).expect("lesbar"),
             b"tief"
         );
-        std::fs::write(ordner.join("tresor.json"), b"neu").expect("schreibbar");
-        std::fs::rename(ordner.join("tresor.json"), ordner.join("tresor.json.alt"))
+        std::fs::write(ordner.join("vault.json"), b"neu").expect("schreibbar");
+        std::fs::rename(ordner.join("vault.json"), ordner.join("vault.json.alt"))
             .expect("umbenennbar");
     }
 
@@ -621,7 +622,7 @@ mod tests {
     fn neues_ist_von_anfang_an_dicht() {
         use std::os::unix::fs::PermissionsExt;
         let ordner = ordner();
-        let ziel = ordner.join("profil").join("zustand.json");
+        let ziel = ordner.join("profil").join("state.json");
         schreiben_atomar(&ziel, b"{}").expect("schreibbar");
         let modus =
             |pfad: &Path| std::fs::metadata(pfad).expect("Datei").permissions().mode() & 0o777;
@@ -636,7 +637,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let ordner = ordner();
         let profil = ordner.join("profil");
-        for name in ["zustand.json", "oberflaeche.json"] {
+        for name in ["state.json", "ui.json"] {
             std::fs::create_dir_all(&profil).expect("Ordner");
             let pfad = profil.join(name);
             std::fs::write(&pfad, b"{}").expect("schreibbar");
@@ -657,8 +658,8 @@ mod tests {
         let modus =
             |pfad: &Path| std::fs::metadata(pfad).expect("Datei").permissions().mode() & 0o777;
         assert_eq!(modus(&profil), ORDNER, "Profilordner");
-        assert_eq!(modus(&profil.join("zustand.json")), DATEI);
-        assert_eq!(modus(&profil.join("oberflaeche.json")), DATEI);
+        assert_eq!(modus(&profil.join("state.json")), DATEI);
+        assert_eq!(modus(&profil.join("ui.json")), DATEI);
         assert_eq!(modus(&protokoll), ORDNER, "Protokollordner");
         assert_eq!(modus(&log), DATEI, "Protokoll");
         let _ = std::fs::remove_dir_all(&ordner);
@@ -674,7 +675,7 @@ mod tests {
         std::fs::set_permissions(&fremd, std::fs::Permissions::from_mode(0o666)).expect("Rechte");
         let profil = ordner.join("profil");
         std::fs::create_dir_all(&profil).expect("Ordner");
-        let ziel = profil.join("zustand.json");
+        let ziel = profil.join("state.json");
         std::os::unix::fs::symlink(&fremd, &ziel).expect("Symlink");
 
         // Beim Nachziehen bleibt das Ziel hinter dem Symlink unberührt.
@@ -706,8 +707,8 @@ mod tests {
         let ordner = ordner();
         let profil = ordner.join("profil");
         std::fs::create_dir_all(&profil).expect("Ordner");
-        let alt = profil.join("zustand.json.1234.deadbeef.neu");
-        let frisch = profil.join("oberflaeche.json.1234.cafebabe.neu");
+        let alt = profil.join("state.json.1234.deadbeef.neu");
+        let frisch = profil.join("ui.json.1234.cafebabe.neu");
         std::fs::write(&alt, b"alt").expect("schreibbar");
         std::fs::write(&frisch, b"frisch").expect("schreibbar");
         let vor_zwei_stunden =
@@ -725,8 +726,8 @@ mod tests {
         assert!(frisch.exists(), "die frische bleibt");
         // Der Zwischenname trägt PID **und** Zufall: zwei Aufgaben im selben
         // Prozess kommen sich nicht in die Quere.
-        let a = zwischenpfad(&profil.join("zustand.json"));
-        let b = zwischenpfad(&profil.join("zustand.json"));
+        let a = zwischenpfad(&profil.join("state.json"));
+        let b = zwischenpfad(&profil.join("state.json"));
         assert_ne!(a, b, "der Zufall macht den Namen eindeutig");
         assert!(a.to_string_lossy().ends_with(".neu"));
         let _ = std::fs::remove_dir_all(&ordner);
@@ -776,7 +777,7 @@ mod tests {
         );
         assert_eq!(modus(&programm), PROGRAMM, "das Programm bleibt ausführbar");
         // Und die allgemeine Regel gilt weiter: der Zustand ist 0600.
-        let zustand = profil.join("zustand.json");
+        let zustand = profil.join("state.json");
         std::fs::write(&zustand, b"{}").expect("Datei");
         std::fs::set_permissions(&zustand, std::fs::Permissions::from_mode(0o644)).expect("Rechte");
         profil_pruefen(&profil).expect("Rechte");
@@ -791,13 +792,13 @@ mod tests {
     fn unter_windows_gehoert_das_profil_nur_dem_benutzer() {
         let ordner = ordner();
         let profil = ordner.join("profil");
-        schreiben_atomar(&profil.join("zustand.json"), b"{}").expect("schreibbar");
+        schreiben_atomar(&profil.join("state.json"), b"{}").expect("schreibbar");
         assert!(
             windows_dacl::nur_eigentuemer(&profil).expect("prüfbar"),
             "die DACL des Profilordners nennt nur den Benutzer"
         );
         assert!(
-            windows_dacl::nur_eigentuemer(&profil.join("zustand.json")).expect("prüfbar"),
+            windows_dacl::nur_eigentuemer(&profil.join("state.json")).expect("prüfbar"),
             "die DACL der Datei nennt nur den Benutzer"
         );
         assert_eq!(rechte_warnung(&profil), None);
@@ -807,7 +808,7 @@ mod tests {
     #[test]
     fn schreiben_ist_ganz_oder_gar_nicht() {
         let ordner = ordner();
-        let ziel = ordner.join("zustand.json");
+        let ziel = ordner.join("state.json");
         schreiben_atomar(&ziel, b"eins").expect("schreibbar");
         schreiben_atomar(&ziel, b"zwei").expect("schreibbar");
         assert_eq!(std::fs::read(&ziel).expect("Datei"), b"zwei");

@@ -26,12 +26,14 @@ use quiver_domain::updates::PaketArt;
 use super::art::Installationsart;
 use super::{entpacken, Aufstellung};
 
-/// So heißt die Sicherung neben dem Programm: `quiver.alt`.
-pub const SICHERUNG_ENDUNG: &str = "alt";
+/// So heißt die Sicherung neben dem Programm: `quiver.old`.
+pub const SICHERUNG_ENDUNG: &str = "old";
+/// Der Name bis 0.7 – eine vorhandene Sicherung wird weiter erkannt.
+pub const SICHERUNG_ENDUNG_ALT: &str = "alt";
 /// Die Marke im Profil, solange die neue Fassung ihren Start nicht bewiesen hat.
-pub const MARKE: &str = "update-offen.json";
+pub const MARKE: &str = crate::migration::UPDATE_PENDING;
 /// Die Bitte um einen Neustart, die der nächste Start des Fensters aufnimmt.
-pub const NEUSTART: &str = "update-neustart.json";
+pub const NEUSTART: &str = crate::migration::UPDATE_RESTART;
 
 /// Was der Tausch ergeben hat.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,13 +204,22 @@ fn ausfuehrbar(pfad: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Die Sicherung neben einer Datei: `quiver.alt`, `quiver.exe.alt`.
+/// Die Sicherung neben einer Datei: `quiver.old`, `quiver.exe.old`.
 pub fn sicherung_pfad(programm: &Path) -> PathBuf {
+    sicherung_pfad_mit(programm, SICHERUNG_ENDUNG)
+}
+
+/// Die Sicherung, wie sie bis 0.7 hieß (`quiver.alt`).
+pub fn sicherung_pfad_alt(programm: &Path) -> PathBuf {
+    sicherung_pfad_mit(programm, SICHERUNG_ENDUNG_ALT)
+}
+
+fn sicherung_pfad_mit(programm: &Path, endung: &str) -> PathBuf {
     let name = programm
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| String::from("quiver"));
-    programm.with_file_name(format!("{name}.{SICHERUNG_ENDUNG}"))
+    programm.with_file_name(format!("{name}.{endung}"))
 }
 
 /// Eine Datei tauschen: alte umbenennen, neue daneben legen.
@@ -349,16 +360,19 @@ pub fn installer_starten(paket: &Path) -> anyhow::Result<()> {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Marke {
     /// Was ersetzt wurde.
+    #[serde(rename = "target", alias = "ziel")]
     pub ziel: PathBuf,
     /// Die alte Fassung daneben.
+    #[serde(rename = "backup", alias = "sicherung")]
     pub sicherung: PathBuf,
     /// Wie oft die neue Fassung schon starten sollte.
-    #[serde(default)]
+    #[serde(rename = "attempts", alias = "versuche", default)]
     pub versuche: u32,
 }
 
 fn marke_pfad(profil: &Path) -> PathBuf {
-    profil.join(MARKE)
+    // `update-pending.json` oder der alte Name `update-offen.json`.
+    crate::migration::pfad(profil, MARKE)
 }
 
 /// Gehören die Pfade einer Marke zu dieser Installation?
@@ -367,7 +381,9 @@ fn marke_pfad(profil: &Path) -> PathBuf {
 /// könnte dort einen beliebigen Pfad nennen – gestartet, gelöscht oder
 /// überschrieben wird aber nur, was zu **dieser** Aufstellung gehört.
 fn pfade_passen(marke: &Marke, eigen: &Path) -> bool {
-    marke.ziel == eigen && marke.sicherung == sicherung_pfad(&marke.ziel)
+    marke.ziel == eigen
+        && (marke.sicherung == sicherung_pfad(&marke.ziel)
+            || marke.sicherung == sicherung_pfad_alt(&marke.ziel))
 }
 
 /// Gehört diese Marke zur eigenen Aufstellung?
@@ -466,7 +482,12 @@ pub fn bestaetigen(profil: &Path, eigen: &Path) {
 /// nachdem dieser Prozess das Profil freigegeben hat.
 pub fn neustart_vormerken(profil: &Path, programm: &Path) -> anyhow::Result<()> {
     let text = serde_json::to_string(&programm.to_path_buf())?;
-    crate::rechte::schreiben_atomar(&profil.join(NEUSTART), text.as_bytes())
+    crate::rechte::schreiben_atomar(&neustart_pfad(profil), text.as_bytes())
+}
+
+/// `update-restart.json` oder der alte Name `update-neustart.json`.
+fn neustart_pfad(profil: &Path) -> PathBuf {
+    crate::migration::pfad(profil, NEUSTART)
 }
 
 /// Einen vorgemerkten Neustart übernehmen (einmal).
@@ -474,7 +495,7 @@ pub fn neustart_vormerken(profil: &Path, programm: &Path) -> anyhow::Result<()> 
 /// Nur das eigene Programm: eine Bitte um einen Start irgendeines Pfades wird
 /// verworfen, ohne etwas anzufassen.
 pub fn neustart_uebernehmen(profil: &Path, eigen: &Path) -> Option<PathBuf> {
-    let pfad = profil.join(NEUSTART);
+    let pfad = neustart_pfad(profil);
     let text = std::fs::read_to_string(&pfad).ok()?;
     let _ = std::fs::remove_file(&pfad);
     let programm: PathBuf = serde_json::from_str(&text).ok()?;

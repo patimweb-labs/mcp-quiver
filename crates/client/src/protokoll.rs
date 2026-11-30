@@ -22,8 +22,8 @@
 //!   Platte, je Tagesdatei eine feste Größe – geprüft **vor** dem Schreiben.
 //!
 //! Der Speicher ist ein Ringpuffer (2000 Aufrufe, 5000 Zeilen). Auf der Platte
-//! liegen `<profil>/protokoll/aufrufe-JJJJ-MM-TT.jsonl` und
-//! `prozesse-JJJJ-MM-TT.jsonl` mit Rechten 0600; was älter als 7 Tage ist,
+//! liegen `<profil>/logs/calls-JJJJ-MM-TT.jsonl` und
+//! `processes-JJJJ-MM-TT.jsonl` mit Rechten 0600; was älter als 7 Tage ist,
 //! fliegt weg, und insgesamt bleiben höchstens 50 MB.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -62,15 +62,17 @@ pub const TAGE: u64 = 7;
 /// So viel Platz dürfen alle Protokolldateien zusammen brauchen.
 pub const GESAMT_BYTES: u64 = 50 * 1024 * 1024;
 /// Der Ordner im Profil.
-pub const ORDNER: &str = "protokoll";
+pub const ORDNER: &str = crate::migration::LOGS;
 
-/// Wie ein Aufruf ausging. `abgelehnt` heißt: der Client hat ihn nicht
+/// Wie ein Aufruf ausging. `rejected` heißt: der Client hat ihn nicht
 /// weitergereicht (unbekanntes Werkzeug, Eintrag läuft nicht).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
 pub enum Status {
+    #[serde(rename = "ok")]
     Ok,
+    #[serde(rename = "error", alias = "fehler")]
     Fehler,
+    #[serde(rename = "rejected", alias = "abgelehnt")]
     Abgelehnt,
 }
 
@@ -78,8 +80,8 @@ impl Status {
     pub fn als_str(self) -> &'static str {
         match self {
             Status::Ok => "ok",
-            Status::Fehler => "fehler",
-            Status::Abgelehnt => "abgelehnt",
+            Status::Fehler => "error",
+            Status::Abgelehnt => "rejected",
         }
     }
 
@@ -93,33 +95,53 @@ impl Status {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Aufruf {
     /// RFC 3339 in UTC (`2026-01-02T03:04:05Z`) – als Text vergleichbar.
+    #[serde(rename = "time", alias = "zeit")]
     pub zeit: String,
     /// Der Agent aus seinem Token; leer, wenn keiner bekannt ist.
     #[serde(default)]
     pub agent: String,
+    #[serde(rename = "entry", alias = "eintrag")]
     pub eintrag: EintragId,
     /// Der Werkzeugname, wie der Agent ihn aufgerufen hat (`echo__echo`).
     pub tool: String,
+    #[serde(rename = "duration_ms", alias = "dauer_ms")]
     pub dauer_ms: u64,
     pub status: Status,
     /// Warum es schiefging – maskiert und gekürzt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "error",
+        alias = "fehler",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fehler: Option<String>,
     /// Die Argumente als gekürztes, maskiertes JSON.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "arguments",
+        alias = "argumente",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub argumente: String,
     /// Größe der Antwort in Zeichen.
-    #[serde(default)]
+    #[serde(rename = "response_size", alias = "antwort_groesse", default)]
     pub antwort_groesse: usize,
     /// Die ersten 500 Zeichen der Antwort – maskiert.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "preview",
+        alias = "vorschau",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub vorschau: String,
 }
 
 /// Eine Zeile, die ein Eintrag auf stderr geschrieben hat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Zeile {
+    #[serde(rename = "time", alias = "zeit")]
     pub zeit: String,
+    #[serde(rename = "entry", alias = "eintrag")]
     pub eintrag: EintragId,
     pub text: String,
 }
@@ -256,7 +278,8 @@ impl Protokoll {
     pub fn neu(profil: &Path) -> Self {
         let (zaehler, _) = tokio::sync::watch::channel(0);
         let protokoll = Self {
-            ordner: profil.join(ORDNER),
+            // `logs/` oder der alte Name `protokoll/`.
+            ordner: crate::migration::ordner(profil, ORDNER),
             aufrufe: Mutex::new(VecDeque::new()),
             zeilen: Mutex::new(VecDeque::new()),
             geheimnisse: Mutex::new(Vec::new()),
@@ -400,7 +423,7 @@ impl Protokoll {
             }
         }
         if let Ok(zeile) = serde_json::to_string(&aufruf) {
-            self.anhaengen("aufrufe", &zeile);
+            self.anhaengen("calls", &zeile);
         }
         self.zaehlen();
     }
@@ -438,7 +461,7 @@ impl Protokoll {
             return;
         }
         if let Ok(text) = serde_json::to_string(&zeile) {
-            self.anhaengen("prozesse", &text);
+            self.anhaengen("processes", &text);
         }
         self.zaehlen();
     }
@@ -953,10 +976,14 @@ fn ist_protokolldatei(pfad: &Path) -> bool {
         && pfad
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("aufrufe-") || name.starts_with("prozesse-"))
+            .is_some_and(|name| {
+                ["aufrufe-", "prozesse-", "calls-", "processes-"]
+                    .iter()
+                    .any(|praefix| name.starts_with(praefix))
+            })
 }
 
-/// Der Tag aus `aufrufe-2026-01-02.jsonl`.
+/// Der Tag aus `calls-2026-01-02.jsonl`.
 fn tag_aus_datei(pfad: &Path) -> Option<i64> {
     let name = pfad.file_name()?.to_str()?;
     let (_, rest) = name.split_once('-')?;
@@ -1029,7 +1056,7 @@ mod tests {
         // Die Datei liegt im Ordner und wird fortgeschrieben.
         let datei = ordner
             .join(ORDNER)
-            .join(format!("aufrufe-{}.jsonl", tag_heute()));
+            .join(format!("calls-{}.jsonl", tag_heute()));
         let inhalt = std::fs::read_to_string(&datei).expect("Datei");
         assert!(inhalt.contains("\"agent\":\"pi\""), "{inhalt}");
         assert_eq!(inhalt.lines().count(), 1);
@@ -1245,9 +1272,9 @@ mod tests {
             let (jahr, monat, tag) = zivil_aus_tagen(heute - 9);
             format!("{jahr:04}-{monat:02}-{tag:02}")
         };
-        let alt_pfad = unterordner.join(format!("aufrufe-{alt}.jsonl"));
+        let alt_pfad = unterordner.join(format!("calls-{alt}.jsonl"));
         std::fs::write(&alt_pfad, "{}\n").expect("schreibbar");
-        let frisch = unterordner.join(format!("aufrufe-{}.jsonl", tag_heute()));
+        let frisch = unterordner.join(format!("calls-{}.jsonl", tag_heute()));
         std::fs::write(&frisch, "{}\n").expect("schreibbar");
 
         protokoll.aufraeumen();
@@ -1267,7 +1294,7 @@ mod tests {
         let mut pfade = Vec::new();
         for abstand in [0, 1, 2] {
             let (jahr, monat, tag) = zivil_aus_tagen(heute - abstand);
-            let pfad = unterordner.join(format!("aufrufe-{jahr:04}-{monat:02}-{tag:02}.jsonl"));
+            let pfad = unterordner.join(format!("calls-{jahr:04}-{monat:02}-{tag:02}.jsonl"));
             let datei = std::fs::File::create(&pfad).expect("Datei");
             datei.set_len(20 * 1024 * 1024).expect("Größe");
             pfade.push(pfad);
@@ -1360,12 +1387,15 @@ mod tests {
 
     #[test]
     fn dateinamen_werden_erkannt() {
+        assert!(ist_protokolldatei(Path::new("calls-2026-01-02.jsonl")));
+        assert!(ist_protokolldatei(Path::new("processes-2026-01-02.jsonl")));
+        // Alte Namen werden beim Aufräumen weiter erkannt.
         assert!(ist_protokolldatei(Path::new("aufrufe-2026-01-02.jsonl")));
         assert!(ist_protokolldatei(Path::new("prozesse-2026-01-02.jsonl")));
         assert!(!ist_protokolldatei(Path::new("anderes-2026-01-02.jsonl")));
-        assert!(!ist_protokolldatei(Path::new("aufrufe-2026-01-02.txt")));
+        assert!(!ist_protokolldatei(Path::new("calls-2026-01-02.txt")));
         assert_eq!(
-            tag_aus_datei(Path::new("prozesse-2026-01-02.jsonl")),
+            tag_aus_datei(Path::new("processes-2026-01-02.jsonl")),
             tag_als_zahl("2026-01-02")
         );
     }
@@ -1467,7 +1497,7 @@ mod tests {
         );
         let datei = ordner
             .join(ORDNER)
-            .join(format!("prozesse-{}.jsonl", tag_heute()));
+            .join(format!("processes-{}.jsonl", tag_heute()));
         let inhalt = std::fs::read_to_string(&datei).expect("Datei");
         assert_eq!(inhalt.lines().count(), ZEILEN_JE_MINUTE, "{inhalt}");
         assert_eq!(protokoll.verworfene_zeilen(), 50);
@@ -1483,7 +1513,7 @@ mod tests {
         let id = EintragId::neu("echo");
         let datei = ordner
             .join(ORDNER)
-            .join(format!("prozesse-{}.jsonl", tag_heute()));
+            .join(format!("processes-{}.jsonl", tag_heute()));
         std::fs::create_dir_all(datei.parent().expect("Ordner")).expect("Ordner");
         std::fs::File::create(&datei)
             .expect("Datei")

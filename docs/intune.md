@@ -45,6 +45,12 @@ Intune → **Devices** → **Configuration** → **Create** → **Custom** (Wind
     (then only the hint; Intune installs it).
 
 The values land in `HKLM\Software\Policies\mcp-quiver`; quiver only reads them.
+> Since 0.8 the values are called `UpdateNotice` and `UpdateOffer`; the previous
+> `UpdateHinweis` and `UpdateAngebot` are **permanently** still read, and the
+> ADMX policies keep their names. If you write the values into the registry
+> directly, you may use the new names. The file on Linux is now `policy.json`;
+> an existing `vorgaben.json` is still read, and the new file wins.
+
 No ADMX? A single registry template with the same four values does the same.
 
 ## macOS
@@ -78,14 +84,14 @@ only place quiver reads them from. The user's own preferences are ignored.
 
 ## Linux (without Intune)
 
-Root writes `/etc/mcp-quiver/vorgaben.json` (see
-`verteilung/vorgaben/vorgaben.json`) — owner root, mode 0644. A file that is
+Root writes `/etc/mcp-quiver/policy.json` (see
+`verteilung/vorgaben/policy.json`) — owner root, mode 0644. A file that is
 world-writable or not owned by root is ignored and logged.
 
 ## What the devices show
 
 The client shows a quiet hint when the server reports a newer version. With a
-policy in place the text comes from `UpdateHinweis` (default: "Version X comes
+policy in place the text comes from `UpdateNotice` (default: "Version X comes
 via device management"). The administration lists every device whose client is
 older — see [updates.md](updates.md).
 

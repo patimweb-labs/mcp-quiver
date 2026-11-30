@@ -37,6 +37,7 @@ pub(crate) mod endpunkt;
 pub mod freigabe;
 mod hilfen;
 mod laufzeit;
+pub mod migration;
 mod netz;
 mod profil;
 pub mod protokoll;
@@ -104,7 +105,7 @@ pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Was der Kern zum Starten braucht.
 #[derive(Clone)]
 pub struct KernKonfig {
-    /// Ordner für `zustand.json` (Standard: `dirs::config_dir()/mcp-quiver`).
+    /// Ordner für `state.json` (Standard: `dirs::config_dir()/mcp-quiver`).
     pub profil: PathBuf,
     /// Wo Programme und Werkzeug-Daten liegen (Standard:
     /// `dirs::data_local_dir()/mcp-quiver`, unter Windows `%LOCALAPPDATA%`).
@@ -113,7 +114,7 @@ pub struct KernKonfig {
     /// Port `0` lässt sich vom Betriebssystem vergeben; die tatsächliche
     /// Adresse steht dann in [`Modell::endpunkt`].
     pub mcp_adresse: SocketAddr,
-    /// Wo Geheimnisse liegen (Standard: verschlüsselte Datei `<profil>/tresor`,
+    /// Wo Geheimnisse liegen (Standard: verschlüsselte Datei `<profil>/vault`,
     /// deren Schlüssel im Schlüsselspeicher des Systems liegt – Rückfall: Datei
     /// im Profil. In Tests: im Speicher).
     pub tresor: Arc<dyn Tresor>,
@@ -419,7 +420,7 @@ pub struct Modell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schluessel: Option<crate::schluesselspeicher::Lage>,
     /// Der gespeicherte Stand war nicht lesbar und liegt als
-    /// `.kaputt-<zeit>` daneben (Paket 3). Der Client läuft weiter.
+    /// `.broken-<time>` daneben (Paket 3). Der Client läuft weiter.
     #[serde(default)]
     pub profil_hinweis: Option<String>,
     /// Steht ein Update an (Aufgabe 34)? Reine Anzeige; eingespielt wird es
@@ -1074,7 +1075,7 @@ pub(crate) struct Innen {
     /// weckt genau einen Wartenden, und den braucht der Abgleich.
     pub(crate) update_erneut: Notify,
     pub(crate) aufgaben: Mutex<Vec<tokio::task::JoinHandle<()>>>,
-    /// Nur **ein** Schreibvorgang auf `zustand.json` zur Zeit. Zwei Aufgaben
+    /// Nur **ein** Schreibvorgang auf `state.json` zur Zeit. Zwei Aufgaben
     /// (Abgleich, Schalten, Meldung) schreiben sonst gleichzeitig dieselbe
     /// Zwischendatei, und einer von beiden fehlt sie beim Umbenennen
     /// (Aufgabe 19: gleichzeitiges Schalten und Abgleichen).
@@ -2341,16 +2342,30 @@ async fn sitzungen_lauf(innen: Arc<Innen>) {
     }
 }
 
-/// Die Sperre des Profils (`<profil>/kern.sperre`). Sie lebt so lange wie der
+/// Die Sperre des Profils (`<profil>/core.lock`). Sie lebt so lange wie der
 /// Kern; ein zweiter Kern auf demselben Ordner bekommt sie nicht und startet
 /// nicht. Der Port taugt dafür nicht: zwei Profile dürfen nebeneinander laufen.
 fn profil_sperren(profil: &Path) -> anyhow::Result<std::fs::File> {
     std::fs::create_dir_all(profil)?;
+    // `core.lock` – oder der alte Name, wenn der Umzug nicht ging. Dann wird
+    // die alte Sperre belegt, und der nächste Start findet sie vor.
+    let ziel = migration::pfad(profil, migration::CORE_LOCK);
+    // Läuft noch eine **alte** Fassung (0.7), hält sie `kern.sperre`. Der
+    // Umzug hat sie dann stehen lassen; hier wird sie erkannt, damit nicht
+    // zwei Kerne auf demselben Profil arbeiten. Ist die alte Sperre selbst
+    // die, die gleich belegt wird, erledigt das der `try_lock` darunter.
+    let alt = profil.join(migration::CORE_LOCK_ALT);
+    if alt != ziel && alt.exists() && !migration::ist_frei(&alt) {
+        anyhow::bail!(
+            "Das Profil {} wird schon benutzt – bitte nur ein quiver je Profil starten",
+            profil.display()
+        );
+    }
     let datei = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(profil.join("kern.sperre"))?;
+        .open(&ziel)?;
     match datei.try_lock() {
         Ok(()) => Ok(datei),
         Err(_) => anyhow::bail!(
@@ -3281,6 +3296,14 @@ impl Kern {
                 }
             }
         };
+        // Einmalig die deutschen Namen aus 0.7 auf die englischen bringen –
+        // **hinter** der Profilsperre, damit kein zweiter Kern mitten im
+        // Umzug steckt (das gilt auch für `--headless`, wo es keine
+        // Instanzprüfung davor gibt). Ein zweiter Aufruf ändert nichts.
+        let umzug = migration::profil_migrieren(&konfig.profil);
+        if let Some(hinweis) = umzug.hinweis() {
+            tracing::warn!("{hinweis}");
+        }
         let (mut gespeichert, mut profil_hinweis) =
             profil::Profil::laden_mit_hinweis(&konfig.profil);
         if let Some(hinweis) = rechte_hinweis {
@@ -3526,7 +3549,7 @@ impl Kern {
         self.innen.stand().protokoll_fuer_agenten
     }
 
-    /// Den Schalter setzen; er landet in `zustand.json`.
+    /// Den Schalter setzen; er landet in `state.json`.
     pub async fn protokoll_fuer_agenten_setzen(&self, an: bool) {
         {
             let mut stand = self.innen.stand();
@@ -3986,7 +4009,7 @@ impl Kern {
 
     /// Einen kaputten Tresor beiseitelegen und mit einem leeren beginnen
     /// (Paket 3, nach der Rückfrage im Fenster). Danach ist der Tresor wieder
-    /// schreibbar; die alten Dateien liegen als `.kaputt-<zeit>` daneben.
+    /// schreibbar; die alten Dateien liegen als `.broken-<time>` daneben.
     pub fn tresor_neu_beginnen(&self) -> anyhow::Result<()> {
         self.innen.konfig.tresor.neu_beginnen()?;
         self.innen.tresor_fehler_setzen(None);

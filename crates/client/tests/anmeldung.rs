@@ -235,7 +235,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
             befehl: attrappe_bin(),
             argumente: vec!["mcp".to_string()],
             umgebung: Werte::from([
-                ("QUIVER_ATTRAPPE_MCP".to_string(), demo_bin()),
+                ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
                     "lesen=Liest eine Mail".to_string(),
@@ -244,7 +244,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
                     "QUIVER_DEMO_LOG".to_string(),
                     p.protokoll.to_string_lossy().to_string(),
                 ),
-                ("QUIVER_ATTRAPPE_DATEI".to_string(), "${ABLAGE}".to_string()),
+                ("QUIVER_MOCK_FILE".to_string(), "${ABLAGE}".to_string()),
             ]),
         },
         felder: vec![

@@ -56,7 +56,7 @@ Im Manifest steht danach `"groupMembershipClaims": "ApplicationGroup"`.
 
 Danach **Administratorzustimmung für … erteilen**. `User.Read` ist nicht nötig.
 
-> Ohne `GroupMember.Read.All` bleibt `QUIVER_ENTRA_GRUPPENNAMEN` aus, und Gruppen heißen zunächst „Entra-Gruppe <erste 8 Zeichen>“. Den Schalter **erst nach** der Zustimmung einschalten, sonst scheitert jede Anmeldung.
+> Ohne `GroupMember.Read.All` bleibt `QUIVER_ENTRA_GROUP_NAMES` aus, und Gruppen heißen zunächst „Entra-Gruppe <erste 8 Zeichen>“. Den Schalter **erst nach** der Zustimmung einschalten, sonst scheitert jede Anmeldung.
 
 ## 4. Gruppen und Benutzer zuweisen
 
@@ -80,7 +80,7 @@ docker exec quiver quiver-server entra-schluessel
 
 Die Ausgabe enthält **nur** das öffentliche Zertifikat. Den Block von `-----BEGIN CERTIFICATE-----` bis `-----END CERTIFICATE-----` als `quiver.crt` speichern und unter **Zertifikate & Geheimnisse → Zertifikate → Hochladen** einfügen. Prüfen: Der Ablauf muss zur Ausgabe passen.
 
-Alternative **Geheimnis** (wenn erlaubt): unter **Geheime Clientschlüssel** anlegen und auf dem Server in `<Daten>/entra-secret` ablegen (Rechte 0600). Nie als Umgebungsvariable. **Beides zugleich geht nicht**, dann startet der Server nicht.
+Alternative **Geheimnis** (wenn erlaubt): unter **Geheime Clientschlüssel** anlegen und auf dem Server in `<data>/entra-secret` ablegen (Rechte 0600). Nie als Umgebungsvariable. **Beides zugleich geht nicht**, dann startet der Server nicht.
 
 ## 6. Server einschalten
 
@@ -90,17 +90,17 @@ docker run -d --name quiver --restart unless-stopped \
   --read-only --tmpfs /tmp:size=32m,mode=1777 \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
   --memory 512m --pids-limit 256 \
-  -e QUIVER_OEFFENTLICH=<ADRESSE> \
+  -e QUIVER_PUBLIC_URL=<ADRESSE> \
   -e QUIVER_ENTRA_TENANT=<TENANT> \
   -e QUIVER_ENTRA_CLIENT_ID=<APP> \
-  -v quiver-daten:/daten mcp-quiver-server
+  -v quiver-daten:/data mcp-quiver-server
 ```
 
 Dieselben Grenzen wie in [betrieb.de.md](betrieb.de.md): das Wurzeldateisystem
 ist nicht beschreibbar, `/tmp` ist ein tmpfs, es gibt keine Kernel-Rechte,
 keinen Aufstieg über setuid und feste Grenzen für Speicher und Prozesse.
 
-Im Log steht „Entra-Mandant …“. Ab jetzt gibt es **keine Geräte-Codes** mehr. Geräte, die vorher mit Code verbunden waren, laufen weiter, bis `QUIVER_ALTGERAETE=gesperrt` gesetzt ist.
+Im Log steht „Entra-Mandant …“. Ab jetzt gibt es **keine Geräte-Codes** mehr. Geräte, die vorher mit Code verbunden waren, laufen weiter, bis `QUIVER_LEGACY_DEVICES=gesperrt` gesetzt ist.
 
 Hinter einem Reverse-Proxy: TLS dort beenden, `QUIVER_PROXIES` auf das Netz des Proxys setzen, und `Host` unverändert durchreichen.
 
@@ -167,7 +167,7 @@ az rest --method post --url "https://graph.microsoft.com/v1.0/servicePrincipals/
   --body "{\"principalId\":\"$G\",\"resourceId\":\"$SP\",\"appRoleId\":\"00000000-0000-0000-0000-000000000000\"}"
 
 # öffentliches Zertifikat hochladen
-docker exec quiver cat /daten/entra-schluessel.crt.pem > quiver.crt
+docker exec quiver cat /data/entra-schluessel.crt.pem > quiver.crt
 az ad app credential reset --id "$APP" --append --cert @quiver.crt --display-name quiver-server
 ```
 
@@ -187,11 +187,11 @@ az ad app credential reset --id "$APP" --append --cert @quiver.crt --display-nam
 | Gruppe erscheint nicht | Noch kein direktes Mitglied hat sich angemeldet, oder sie ist der App nicht zugewiesen |
 | „Kein Zugang“ nach der Anmeldung | Dem Konto ist keine Gruppe zugeordnet (Aufgabe 24). Ein Admin nimmt es in eine Gruppe auf |
 | Menü ohne Bibliothek, Gruppen, Geräte, Benutzer | Die Rolle ist Mitarbeiter (Aufgabe 24). Sie sieht nur Übersicht und Meine Geräte; eine Rolle gibt es am Benutzer oder an einer Gruppe |
-| „Host passt nicht zur Basis-URL“ | Genau die Adresse aus `QUIVER_OEFFENTLICH` aufrufen (`localhost` ist nicht `127.0.0.1`) |
+| „Host passt nicht zur Basis-URL“ | Genau die Adresse aus `QUIVER_PUBLIC_URL` aufrufen (`localhost` ist nicht `127.0.0.1`) |
 
 ## Sicherheit
 
 - Der Client spricht nie mit Microsoft, nur der Server. Agenten sehen kein Token.
 - Identität ist Tenant und Objekt-ID. E-Mail und Name sind nur Anzeige.
-- Refresh-Tokens liegen verschlüsselt am Server; der Schlüssel `<Daten>/schluessel` gehört in die Sicherung, aber getrennt von der Datenbank.
+- Refresh-Tokens liegen verschlüsselt am Server; der Schlüssel `<data>/schluessel` gehört in die Sicherung, aber getrennt von der Datenbank.
 - Wird der Server kompromittiert: Zertifikat in Entra löschen, „Sitzungen widerrufen“ für die Benutzer, neu aufsetzen.

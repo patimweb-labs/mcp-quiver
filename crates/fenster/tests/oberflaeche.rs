@@ -5,7 +5,7 @@
 //! Beispielmodell hinein, über AccessKit bedienen (Rollen und Namen müssen
 //! stimmen, sonst findet der Test nichts), die entstandenen Aktionen prüfen.
 //!
-//! Mit `QUIVER_BILDER=<verzeichnis>` schreibt der Lauf außerdem die
+//! Mit `QUIVER_IMAGES=<verzeichnis>` schreibt der Lauf außerdem die
 //! Bildschirmfotos für README und Doku — erzeugt, nicht von Hand abgelegt.
 
 use std::cell::{Cell, RefCell};
@@ -1811,7 +1811,7 @@ fn hand_cursor_ueber_jedem_knopf_der_toolsseite() {
 
 /// Der Pfad, den der Datei-Dialog im Test liefert: er steht in der Sicht,
 /// damit kein nativer Dialog aufgeht.
-const SICHERUNG: &str = "/tmp/quiver-einstellungen-test.json";
+const SICHERUNG: &str = "/tmp/quiver-settings-test.json";
 
 /// Eine Vorschau, wie sie der Kern nach dem Prüfen liefert.
 fn sicherung_vorschau(hat_geheimnisse: bool) -> Vorschau {
@@ -2086,11 +2086,11 @@ fn das_ergebnis_steht_oben_auf_der_seite() {
 }
 
 /// Wohin die Bildschirmfotos gehen. Ein relativer Pfad gilt ab dem
-/// Wurzelverzeichnis des Repos — so tut `QUIVER_BILDER=docs/bilder` überall
+/// Wurzelverzeichnis des Repos — so tut `QUIVER_IMAGES=docs/bilder` überall
 /// dasselbe, auch wenn cargo im Paketordner testet. Ein leerer Wert heißt
 /// „keine Bilder“; sonst landeten sie im Wurzelverzeichnis.
 fn bilder_ordner() -> Option<PathBuf> {
-    let gesetzt = std::env::var_os("QUIVER_BILDER").map(PathBuf::from)?;
+    let gesetzt = std::env::var_os("QUIVER_IMAGES").map(PathBuf::from)?;
     if gesetzt.as_os_str().is_empty() {
         return None;
     }
@@ -2207,7 +2207,7 @@ fn nichts_ragt_heraus(h: &Harness<'static, Stand>, breite: f32, seite: &str) {
 
 /// Alle Seiten in allen drei Themes und in den drei Größen der Abnahme:
 /// nichts stürzt ab, nichts ragt seitlich hinaus, jede Seite hat ihren
-/// Inhalt. Mit `QUIVER_BILDER` entstehen dabei die Bildschirmfotos in `dark`
+/// Inhalt. Mit `QUIVER_IMAGES` entstehen dabei die Bildschirmfotos in `dark`
 /// und `light`.
 #[test]
 fn alle_seiten_in_allen_themes() {
@@ -4022,11 +4022,11 @@ fn eine_unbrauchbare_kennung_ist_benannt() {
 #[test]
 fn ein_kaputter_tresor_bietet_neu_beginnen_an() {
     let mut stand = modell(verbunden(), eintraege());
-    stand.tresor_fehler = Some("tresor.json ist beschädigt".into());
+    stand.tresor_fehler = Some("vault.json ist beschädigt".into());
     let mut h = fenster(stand, Some(Seite::Tools), Thema::Dunkel, gross());
     h.run();
     assert!(
-        h.query_by_label("Tresor nicht lesbar: tresor.json ist beschädigt")
+        h.query_by_label("Tresor nicht lesbar: vault.json ist beschädigt")
             .is_some(),
         "der Hinweis steht oben"
     );

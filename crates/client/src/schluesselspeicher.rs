@@ -37,7 +37,7 @@ pub const WERKZEUG_PRAEFIX: &str = "quiver-tool/v1/";
 
 /// Der Name der Datei, in der der Hauptschlüssel im Rückfall liegt – derselbe
 /// Ort, an dem früher der Schlüssel des Tresors stand.
-pub const DATEI_NAME: &str = "tresor.schluessel";
+pub const DATEI_NAME: &str = "vault.key";
 
 /// Die HKDF-Info eines Werkzeugs.
 pub fn werkzeug_info(eintrag_id: &str) -> String {
@@ -170,9 +170,10 @@ impl Datei {
         Self { pfad: pfad.into() }
     }
 
-    /// Die Datei im Profil (`<profil>/tresor/tresor.schluessel`).
+    /// Die Datei im Profil (`<profil>/vault/vault.key`, früher
+    /// `tresor/tresor.schluessel`).
     pub fn im_profil(profil: &Path) -> Self {
-        Self::neu(profil.join("tresor").join(DATEI_NAME))
+        Self::neu(crate::migration::im_tresor(profil, DATEI_NAME))
     }
 
     pub fn pfad(&self) -> &Path {
@@ -482,7 +483,7 @@ mod tests {
         );
         // Die Datei liegt im Profil, ist 32 Byte groß und gehört nur dem
         // Benutzer.
-        let pfad = ordner.path().join("tresor").join(DATEI_NAME);
+        let pfad = ordner.path().join(crate::migration::VAULT).join(DATEI_NAME);
         assert_eq!(std::fs::read(&pfad).expect("Datei").len(), 32);
         #[cfg(unix)]
         {
@@ -561,7 +562,7 @@ mod tests {
         // Zu kurz: kein Schlüssel, sondern ein Fehler.
         let haupt = oeffnen_mit(ordner.path(), None).expect("Datei");
         assert_eq!(haupt.art(), Speicherart::Datei);
-        let pfad = ordner.path().join("tresor").join(DATEI_NAME);
+        let pfad = ordner.path().join(crate::migration::VAULT).join(DATEI_NAME);
         std::fs::write(&pfad, [1u8; 5]).expect("schreibbar");
         let fehler = Datei::neu(&pfad).lesen().expect_err("zu kurz");
         assert!(fehler.to_string().contains("32 Byte"), "{fehler}");

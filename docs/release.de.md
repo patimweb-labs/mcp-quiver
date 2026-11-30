@@ -240,7 +240,7 @@ Das macOS-Bündel ausprobieren, ohne das echte Profil zu berühren:
 
 ```bash
 profil=$(mktemp -d)
-QUIVER_PROFIL="$profil" QUIVER_MCP_ADRESSE=127.0.0.1:0 QUIVER_TRESOR=speicher \
+QUIVER_PROFILE="$profil" QUIVER_MCP_ADDRESS=127.0.0.1:0 QUIVER_VAULT=memory \
   ./dist/quiver.app/Contents/MacOS/quiver --headless
 # Strg+C beendet es; danach "rm -rf $profil"
 ```
