@@ -94,6 +94,7 @@ impl Pruefung {
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -197,8 +198,8 @@ fn echo_bin() -> String {
 }
 
 /// Ein Eintrag, der den Echo-Server startet.
-fn eintrag(id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
-    Eintrag {
+fn eintrag(p: &Pruefung, id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu(id),
         version: "0.1.0".into(),
         titel: format!("Titel {id}"),
@@ -214,7 +215,9 @@ fn eintrag(id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
         aktiv: true,
         anmeldung: None,
         einrichtung: None,
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
+    eintrag
 }
 
 fn feld(name: &str, quelle: Quelle, pflicht: bool) -> Feld {
@@ -237,11 +240,13 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
 
     // ---------------------------------------------------------- 1. Admin
     let echo = eintrag(
+        &p,
         "echo",
         Werte::from([("QUIVER_ECHO_PRAEFIX".to_string(), "${PRAEFIX}".to_string())]),
         vec![feld("PRAEFIX", Quelle::Server, false)],
     );
     let geheim = eintrag(
+        &p,
         "geheim",
         Werte::from([("QUIVER_ECHO_PRAEFIX".to_string(), "${TOKEN}".to_string())]),
         vec![feld("TOKEN", Quelle::Geheim, true)],
@@ -475,7 +480,7 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
 async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
     let p = Pruefung::neu().await;
 
-    let abschalt = eintrag("abschalt", Werte::new(), Vec::new());
+    let abschalt = eintrag(&p, "abschalt", Werte::new(), Vec::new());
     p.put("/admin/eintraege/abschalt", &abschalt).await;
     p.put(
         "/admin/saetze/basis",
@@ -538,7 +543,7 @@ async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
 
     // ------------------------------------------------------------ Abschalten
     let beginn = Instant::now();
-    let mut aus = eintrag("abschalt", Werte::new(), Vec::new());
+    let mut aus = eintrag(&p, "abschalt", Werte::new(), Vec::new());
     aus.aktiv = false;
     p.put("/admin/eintraege/abschalt", &aus).await;
 
@@ -752,7 +757,7 @@ async fn warte_auf_zustand(
 async fn eingebunden_mit_echo(p: &Pruefung) -> rmcp::service::RunningService<RoleClient, Zeuge> {
     p.put(
         "/admin/eintraege/echo",
-        &eintrag("echo", Werte::new(), Vec::new()),
+        &eintrag(p, "echo", Werte::new(), Vec::new()),
     )
     .await;
     p.put(
@@ -880,6 +885,7 @@ async fn ohne_anmeldung_am_server_startet_kein_tool() {
         tresor: p.tresor.clone(),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await

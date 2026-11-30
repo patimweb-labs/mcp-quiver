@@ -79,16 +79,24 @@ Daneben steht immer ein Link auf die Änderungen; er öffnet den Systembrowser.
    `<profil>/updates/<version>/`. Der Client prüft `Content-Length` und die
    SHA-256 aus der Antwort des Servers schon beim Schreiben; was nicht passt,
    wird gelöscht.
-3. **Prüfen und Selbsttest.** Entpacken (ZIP/`tar.gz` mit `flate2`, `.dmg` mit
-   `hdiutil`/`ditto`), dann die neue Fassung als `quiver --selbsttest`
-   starten: Exit 0, ohne Fenster, ohne Profil. Scheitert das, bleibt alles, wie
-   es ist.
+3. **Prüfen und Selbsttest.** Zuerst schlägt der Client die Prüfsumme des
+   Pakets **direkt bei GitHub** nach
+   (`…/mcp-quiver/releases/download/v{version}/SHA256SUMS`, nur `https`, keine
+   Weiterleitung außer zu den Auslieferungs-Hosts, kein Geräte-Token). Weicht
+   sie ab oder ist sie nicht erreichbar, gibt es kein Update und die Meldung
+   sagt es. Danach entpacken (ZIP/`tar.gz` mit `flate2`, `.dmg` mit
+   `hdiutil`/`ditto`) und die neue Fassung als `quiver --selbsttest` starten:
+   Exit 0, ohne Fenster, ohne Profil. Scheitert das, bleibt alles, wie es ist.
 4. **Tauschen** je Art der Installation (Tabelle in
    [ADR 0005](adr/0005-client-update.md)): die alte Datei wird zu
    `<name>.alt`, die neue daneben gelegt, eine Marke ins Profil geschrieben.
 5. **Neustart.** Das Fenster sagt „Neue Version X ist eingespielt“, schließt,
    und erst nachdem das Profil freigegeben ist, startet die neue Fassung. Beim
    zweiten Start ohne Beweis kommt die alte Fassung zurück (`<name>.alt`).
+   Marke und Neustart-Bitte stehen im Profil (0600); beide Pfade müssen zur
+   eigenen Aufstellung passen (`ziel` = eigenes Programm bzw. Bündel,
+   `sicherung` = `<ziel>.alt`). Was nicht passt, wird verworfen und gemeldet,
+   nicht angefasst.
 
 Das **Profil wird nie angefasst**: Einstellungen, Tresor, Geräte-Token,
 Angaben, Zugänge, Anmeldungen der Werkzeuge, Autostart und die geladenen

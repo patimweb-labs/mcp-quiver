@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use quiver_client::freigabe::Eintrag as FreigabeEintrag;
 use quiver_client::{EintragSicht, Kern, KernKonfig, SpeicherTresor};
 use quiver_domain::{Eintrag, EintragId, Herkunft, Laufzeit, Programm, System, Werte};
 use quiver_protocol::EintragZustand;
@@ -39,6 +40,9 @@ struct Welt {
     /// Geräte-Token (im Betrieb ist das die Tresor-Datei im Profil).
     tresor: Arc<SpeicherTresor>,
     kern: Kern,
+    /// Die Programmliste des „offiziellen Releases“ (Attrappe auf Loopback).
+    /// Ohne sie startet kein verteiltes Programm.
+    freigabe: Arc<std::sync::Mutex<Vec<FreigabeEintrag>>>,
 }
 
 /// Wo das Programm auf dem Server liegt (Aufgabe 37).
@@ -72,6 +76,9 @@ impl Welt {
         let daten = ordner.join("server");
         let profil = ordner.join("profil");
         let tresor = Arc::new(SpeicherTresor::neu());
+        // Zuerst das „offizielle Release“: der Kern braucht seine Adresse beim
+        // Start.
+        let (freigabe_basis, freigabe) = freigabe_attrappe().await;
         let mut welt = Self {
             ordner: ordner.clone(),
             profil,
@@ -79,8 +86,9 @@ impl Welt {
             basis: String::new(),
             http: reqwest::Client::new(),
             cookie: String::new(),
-            kern: starte_kern(&ordner, tresor.clone()).await,
+            kern: starte_kern(&ordner, tresor.clone(), Some(freigabe_basis)).await,
             tresor,
+            freigabe,
         };
         let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
             .await
@@ -115,8 +123,15 @@ impl Welt {
         std::fs::remove_dir_all(self.daten.join("tools")).ok();
     }
 
-    /// Ein Programm in die Ablage des Servers legen.
+    /// Ein Programm in die Ablage des Servers legen – und dieselbe Datei in
+    /// die Programmliste des „offiziellen Releases“ aufnehmen.
     fn ablegen(&self, inhalt: &[u8]) {
+        self.ablegen_fassung(inhalt, FASSUNG);
+    }
+
+    /// Dasselbe mit einer anderen Tools-Fassung: eine neue Fassung ist ein
+    /// neues Release, und nur dafür gibt es eine neue Programmliste.
+    fn ablegen_fassung(&self, inhalt: &[u8], fassung: &str) {
         let system = System::dieses();
         let ordner = self
             .daten
@@ -124,9 +139,11 @@ impl Welt {
             .join(&system.system)
             .join(&system.arch);
         std::fs::create_dir_all(&ordner).expect("Ordner");
+        self.liste_schreiben(&ordner, fassung);
         let ziel = ordner.join("quiver-devops");
         std::fs::write(&ziel, inhalt).expect("Programm");
         rechte_setzen(&ziel);
+        self.freigeben(inhalt, fassung);
     }
 
     /// Ein Programm ohne Architektur in die Ablage des Servers legen.
@@ -134,9 +151,40 @@ impl Welt {
         let system = System::dieses();
         let ordner = self.daten.join("tools").join(&system.system);
         std::fs::create_dir_all(&ordner).expect("Ordner");
+        self.liste_schreiben(&ordner, FASSUNG);
         let ziel = ordner.join("quiver-devops");
         std::fs::write(&ziel, inhalt).expect("Programm");
         rechte_setzen(&ziel);
+        self.freigeben(inhalt, FASSUNG);
+    }
+
+    /// Die Fassung, die der Server aus `LISTE.json` liest.
+    fn liste_schreiben(&self, ordner: &Path, fassung: &str) {
+        std::fs::write(
+            ordner.join("LISTE.json"),
+            serde_json::json!({
+                "version": fassung,
+                "programme": [{"name": "quiver-devops", "version": fassung}]
+            })
+            .to_string(),
+        )
+        .expect("LISTE.json");
+    }
+
+    /// Dieselben Bytes in die Programmliste des Releases aufnehmen.
+    fn freigeben(&self, inhalt: &[u8], fassung: &str) {
+        let system = System::dieses();
+        let eintrag = FreigabeEintrag {
+            name: "quiver-devops".to_string(),
+            version: fassung.to_string(),
+            system: system.system,
+            arch: system.arch,
+            groesse: inhalt.len() as u64,
+            sha256: hex::encode(<sha2::Sha256 as sha2::Digest>::digest(inhalt)),
+        };
+        let mut liste = self.freigabe.lock().expect("Liste");
+        liste.retain(|alt| alt.name != eintrag.name);
+        liste.push(eintrag);
     }
 
     /// Ein Programm für das System dieses Rechners, wie es der Server nennt.
@@ -295,6 +343,29 @@ impl Welt {
         }
     }
 
+    /// Warten, bis die Karte eine Bestätigung für ihren Befehl verlangt, und
+    /// sie geben – derselbe Weg wie der Knopf im Fenster.
+    async fn befehl_bestaetigen(&self, id: &EintragId) -> quiver_client::FreigabeSicht {
+        let frist = Instant::now() + FRIST;
+        loop {
+            if let Some(hinweis) = self.sicht(id).and_then(|sicht| sicht.freigabe) {
+                assert_eq!(hinweis.art, quiver_client::FreigabeArt::Befehl);
+                assert!(!hinweis.befehl.is_empty(), "der Befehl steht auf der Karte");
+                self.kern
+                    .befehl_vertrauen(id)
+                    .await
+                    .expect("die Bestätigung aus dem Fenster");
+                return hinweis;
+            }
+            assert!(
+                Instant::now() < frist,
+                "keine Bestätigung verlangt: {:?}",
+                self.sicht(id)
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// Warten, bis eine Bedingung im Modell gilt.
     async fn warte_auf(&self, was: &str, bedingung: impl Fn(&Self) -> bool) {
         let frist = Instant::now() + FRIST;
@@ -320,13 +391,53 @@ impl Drop for Welt {
     }
 }
 
-async fn starte_kern(ordner: &Path, tresor: Arc<SpeicherTresor>) -> Kern {
+/// Die Fassung der Tools im Test.
+const FASSUNG: &str = "1.0.0";
+/// Eine neue Tools-Fassung: neue Bytes, neue Prüfsumme, neue Liste.
+const FASSUNG_NEU: &str = "1.0.1";
+
+/// Eine Attrappe des offiziellen Releases auf Loopback: sie liefert die
+/// Programmliste der Fassung. Kein echtes GitHub, kein Netz.
+async fn freigabe_attrappe() -> (String, Arc<std::sync::Mutex<Vec<FreigabeEintrag>>>) {
+    use axum::routing::get;
+    let liste: Arc<std::sync::Mutex<Vec<FreigabeEintrag>>> =
+        Arc::new(std::sync::Mutex::new(Vec::new()));
+    let router = axum::Router::new().route(
+        "/v{version}/PROGRAMME.json",
+        get({
+            let liste = liste.clone();
+            move |axum::extract::Path(version): axum::extract::Path<String>| {
+                let liste = liste.clone();
+                async move {
+                    let programme = liste.lock().expect("Liste").clone();
+                    serde_json::to_string(&quiver_client::freigabe::Liste { version, programme })
+                        .expect("JSON")
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .await
+        .expect("Port frei");
+    let basis = format!("http://{}", listener.local_addr().expect("Adresse"));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    (basis, liste)
+}
+
+async fn starte_kern(
+    ordner: &Path,
+    tresor: Arc<SpeicherTresor>,
+    freigabe_basis: Option<String>,
+) -> Kern {
     Kern::starten(KernKonfig {
         profil: ordner.join("profil"),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor,
         browser: Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -409,7 +520,7 @@ async fn eine_neue_fassung_wird_geholt() {
     let neu = attrappe("echo");
     assert_ne!(alt, neu);
     welt.ablage_leeren();
-    welt.ablegen(&neu);
+    welt.ablegen_fassung(&neu, FASSUNG_NEU);
     // Der Server rechnet die Revision bei der nächsten Frage neu; ein Anlass
     // (eine Änderung in der Verwaltung) weckt die Geräte.
     welt.anstossen().await;
@@ -447,7 +558,7 @@ async fn ein_programm_zwei_eintraege_werden_beide_getauscht() {
 
     let neu = attrappe("echo");
     welt.ablage_leeren();
-    welt.ablegen(&neu);
+    welt.ablegen_fassung(&neu, FASSUNG_NEU);
     welt.anstossen().await;
     for id in [&erster, &zweiter] {
         welt.warte_auf("beide laufen mit der neuen Fassung", |welt| {
@@ -631,7 +742,16 @@ async fn ein_eigenes_programm_laeuft_am_festen_pfad() {
 
     welt.einrichten("eigen", &eigen.to_string_lossy()).await;
     welt.anstossen().await;
-    let laeuft = welt.warte_auf_laeuft(&EintragId::neu("eigen")).await;
+    let id = EintragId::neu("eigen");
+    // Ein fremder Befehl startet erst nach einer Bestätigung im Fenster – die
+    // Karte zeigt dabei den vollständigen Befehl.
+    let hinweis = welt.befehl_bestaetigen(&id).await;
+    assert!(
+        hinweis.befehl.contains("quiver-eigen"),
+        "der vollständige Befehl steht auf der Karte: {}",
+        hinweis.befehl
+    );
+    let laeuft = welt.warte_auf_laeuft(&id).await;
     assert!(
         laeuft.tools.iter().any(|tool| tool == "lesen"),
         "{:?}",
@@ -678,7 +798,7 @@ async fn zwei_abgleiche_zugleich_laden_das_programm_einmal() {
 
     let neu = attrappe("echo");
     welt.ablage_leeren();
-    welt.ablegen(&neu);
+    welt.ablegen_fassung(&neu, FASSUNG_NEU);
     welt.anstossen().await;
     // Drei Anfragen, ohne auf die vorige zu warten.
     for _ in 0..3 {
@@ -804,7 +924,7 @@ async fn nach_einem_neustart_laeuft_das_programm_weiter() {
 
     // Neustart auf demselben Profil.
     let tresor = welt.tresor.clone();
-    welt.kern = starte_kern(&welt.ordner, tresor).await;
+    welt.kern = starte_kern(&welt.ordner, tresor, None).await;
     let laeuft = welt.warte_auf_laeuft(&id).await;
     assert!(
         laeuft.tools.iter().any(|tool| tool == "lesen"),

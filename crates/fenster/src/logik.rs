@@ -1591,6 +1591,7 @@ mod tests {
             unzulaessig: None,
             nicht_installiert: None,
             nicht_fuer_system: false,
+            freigabe: None,
             ladeanteil: None,
             vorgaben: Default::default(),
         }

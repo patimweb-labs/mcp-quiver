@@ -118,6 +118,16 @@ fn rechte_setzen(pfad: &Path) {
 
 /// Eine Attrappe der Veröffentlichung (GitHub): Antwort, Prüfsummen, Paket.
 async fn attrappe_starten(version: &str, paket: Vec<u8>, paketname: String) -> String {
+    attrappe_starten_mit_summe(version, paket, paketname, None).await
+}
+
+/// Dieselbe Attrappe, aber mit einer **falschen** Prüfsumme in `SHA256SUMS`.
+async fn attrappe_starten_mit_summe(
+    version: &str,
+    paket: Vec<u8>,
+    paketname: String,
+    falsche_summe: Option<String>,
+) -> String {
     let sums = Arc::new(Mutex::new(String::new()));
     let bytes = Arc::new(Mutex::new(paket));
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
@@ -191,8 +201,22 @@ async fn attrappe_starten(version: &str, paket: Vec<u8>, paketname: String) -> S
                     }
                 }),
             )
+            // Die Prüfsummen der Fassung, wie sie der Client vor dem
+            // Selbsttest direkt bei der Veröffentlichung nachschlägt.
+            .route(
+                "/v{version}/SHA256SUMS",
+                get({
+                    let sums = sums.clone();
+                    move || {
+                        let sums = sums.clone();
+                        async move { (StatusCode::OK, sums.lock().await.clone().into_bytes()) }
+                    }
+                }),
+            )
     };
-    *sums.lock().await = format!("{}  {paketname}\n", sha256(&bytes.lock().await.clone()));
+    let echt = sha256(&bytes.lock().await.clone());
+    let summe = falsche_summe.unwrap_or(echt);
+    *sums.lock().await = format!("{summe}  {paketname}\n");
     tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
@@ -214,6 +238,13 @@ struct Welt {
 impl Welt {
     /// `version`: was die Attrappe als neueste Version nennt.
     async fn neu(version: &str) -> Self {
+        Self::neu_mit(version, false).await
+    }
+
+    /// Wie [`Welt::neu`], aber die Attrappe nennt in `SHA256SUMS` eine falsche
+    /// Prüfsumme – so sieht ein Paket aus, das nicht zur Veröffentlichung
+    /// gehört.
+    async fn neu_mit(version: &str, falsche_summe: bool) -> Self {
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
         let nummer = ZAEHLER.fetch_add(1, Ordering::SeqCst);
         let ordner = std::env::temp_dir().join(format!(
@@ -230,7 +261,14 @@ impl Welt {
         // Die Attrappe liefert ein ZIP mit dem neuen Programm.
         let name = paketname(version);
         let paket = zip_mit("quiver", NEU.as_bytes());
-        let attrappe = attrappe_starten(version, paket, name).await;
+        let attrappe = attrappe_starten_mit_summe(version, paket.clone(), name.clone(), None).await;
+        // Die zweite Quelle sieht entweder dasselbe Release – oder, für den
+        // Fall „Paket gehört nicht zur Veröffentlichung“, eine falsche Summe.
+        let freigabe_basis = if falsche_summe {
+            attrappe_starten_mit_summe(version, paket, name, Some("0".repeat(64))).await
+        } else {
+            attrappe.clone()
+        };
 
         let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
             .await
@@ -260,6 +298,7 @@ impl Welt {
             tresor: Arc::new(SpeicherTresor::neu()),
             browser: Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: Some(freigabe_basis),
             aufstellung: Aufstellung {
                 art: Installationsart::Zip,
                 programm,
@@ -401,10 +440,45 @@ async fn der_client_bietet_das_update_an_und_tauscht_sich_selbst() {
     assert!(quiver_client::update::selbsttest(&programm));
 
     // Aufräumen: Marke und Neustart gehören dem nächsten Start.
-    quiver_client::update::tausch::bestaetigen(&welt.profil);
+    quiver_client::update::tausch::bestaetigen(&welt.profil, &welt.ziel.join("quiver"));
     assert!(
         !welt.ziel.join("quiver.alt").exists(),
         "Sicherung bleibt sonst liegen"
+    );
+    welt.kern.beenden().await;
+}
+
+/// Weicht die Prüfsumme eines Pakets von der Veröffentlichung ab, wird nicht
+/// getauscht: kein Selbsttest, keine neue Fassung, ein klarer Hinweis.
+#[tokio::test]
+async fn eine_falsche_pruefsumme_verhindert_das_update() {
+    let welt = Welt::neu_mit("9.0.0", true).await;
+    welt.kern.update_pruefen().await.expect("gefragt");
+    welt.warte_auf_lage(|lage| matches!(lage, UpdateLage::Verfuegbar { .. }))
+        .await;
+
+    // Der Server selbst hat das Paket geprüft; erst die zweite Quelle (die
+    // Veröffentlichung) merkt, dass es nicht dazugehört.
+    let fehler = welt
+        .kern
+        .update_installieren()
+        .await
+        .expect_err("kein Update");
+    let text = format!("{fehler:#}");
+    assert!(
+        text.contains("Veröffentlichung") || text.contains("Prüfsumme"),
+        "{text}"
+    );
+    // Die laufende Fassung ist unangetastet, keine Sicherung, kein Neustart.
+    let programm = welt.ziel.join("quiver");
+    assert_eq!(std::fs::read(&programm).expect("alt"), ALT.as_bytes());
+    assert!(
+        !welt.ziel.join("quiver.alt").exists(),
+        "nichts wurde getauscht"
+    );
+    assert!(
+        !welt.profil.join("update-neustart.json").exists(),
+        "kein Neustart vorgemerkt"
     );
     welt.kern.beenden().await;
 }
@@ -453,6 +527,7 @@ async fn eine_vorgabe_schaltet_das_angebot_ab() {
             update_angebot: Some(false),
             ..quiver_client::Vorgaben::default()
         },
+        freigabe_basis: None,
         aufstellung: Aufstellung {
             art: Installationsart::Zip,
             programm: programm.clone(),

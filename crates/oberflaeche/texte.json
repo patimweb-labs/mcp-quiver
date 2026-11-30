@@ -1198,5 +1198,33 @@
   "tools.auf_vorschlag": {
     "de": "Auf Vorschlag zurücksetzen",
     "en": "Reset to the suggestion"
+  },
+  "tools.freigabe_programm": {
+    "de": "Dieses Programm steht nicht im offiziellen Release: »{}«, Fassung {}, Prüfsumme {}… Nur wenn du genau diese Prüfsumme bestätigst, lädt und startet quiver es.",
+    "en": "This program is not part of the official release: \"{}\", version {}, checksum {}…. quiver loads and starts it only if you confirm exactly this checksum."
+  },
+  "tools.freigabe_programm_knopf": {
+    "de": "Diesem Programm vertrauen",
+    "en": "Trust this program"
+  },
+  "tools.freigabe_befehl": {
+    "de": "Dieser Befehl ist hier noch nicht bestätigt (nach dem Update fragt quiver jeden Befehl einmal): {}. Fingerabdruck {}…",
+    "en": "This command is not confirmed on this device yet (after the update quiver asks once per command): {}. Fingerprint {}…"
+  },
+  "tools.freigabe_befehl_knopf": {
+    "de": "Diesem Befehl vertrauen",
+    "en": "Trust this command"
+  },
+  "tools.freigabe_rueckfrage": {
+    "de": "Wirklich? Danach startet genau dieser Befehl auf diesem Gerät – bis der Server ihn ändert.",
+    "en": "Are you sure? This exact command will then run on this device – until the server changes it."
+  },
+  "tools.freigabe_ja": {
+    "de": "Ja, vertrauen",
+    "en": "Yes, trust"
+  },
+  "tools.freigabe_nein": {
+    "de": "Nein",
+    "en": "No"
   }
 }

@@ -343,15 +343,31 @@ Protokoll: [docs/client.de.md](docs/client.de.md).
   Prozesse. Der `Host`-Kopf muss zur Basis-URL passen, CSP ohne Inline, HSTS
   bei https, Grenzen für Rumpf und Zeit, gedrosselte Anmeldung, eine Prüfspur
   über 180 Tage. Jeder Wert steht in [docs/haertung.md](docs/haertung.md).
-- **Der Client fragt nur seinen eigenen Server.** Er spricht nie mit dem
-  Internet: der Server fragt die GitHub-Veröffentlichungen höchstens alle sechs
-  Stunden, mit Streuung, ohne Kennung und ohne Nutzdaten, und
+- **Die Programme kommen vom Server, ihre Herkunft aus dem Release.** Das Soll
+  sagt nur, *welche* Bytes der Server will; woher sie stammen, prüft der Client
+  gegen die offizielle Veröffentlichung auf GitHub (je Tools-Fassung
+  `PROGRAMME.json`, ältere Fassungen über `SHA256SUMS` und das Archiv). Ein
+  verteiltes Programm startet nur, wenn `(name, system, arch, sha256)` in dieser
+  Liste steht — oder wenn der Benutzer im Fenster genau diese Prüfsumme
+  bestätigt („Nicht aus dem offiziellen Release“, mit Name, Fassung, den ersten
+  16 Zeichen und einer Rückfrage). Fremde Befehle (`npx`, `uvx`, `docker`, feste
+  Pfade, Anmelde- und Einrichtungsbefehle) starten erst nach einer Bestätigung
+  je Fingerabdruck aus Programm, Argumenten und Variablennamen. Nichts wird
+  offen durchgewunken: ist GitHub nicht erreichbar, laufen geprüfte Programme
+  weiter und neue warten. Ehrliche Grenze: es gibt noch keine Signatur — wer
+  das GitHub-Repo **und** den Server übernimmt, kann beides abstimmen.
+- **Der Client spricht mit GitHub — und mit sonst niemandem.** Nur für die
+  Programmliste und die Prüfsumme eines Update-Pakets: `https`,
+  Weiterleitungen nur zu den Auslieferungs-Hosts von GitHub, Größen- und
+  Zeitgrenzen, kein Geräte-Token und kein anderer Kopf. Alles andere geht über
+  den eigenen Server: der fragt die GitHub-Veröffentlichungen höchstens alle
+  sechs Stunden, mit Streuung, ohne Kennung und ohne Nutzdaten, und
   `QUIVER_UPDATES=aus` schaltet das ab. Der Client zeigt einen ruhigen Hinweis
   mit dem Text des Betreibers und einem Link auf die Änderungen — und, wenn es
   ein Paket für seine Installation gibt, bietet er an, es einzuspielen: vom
-  Server, geprüft gegen `SHA256SUMS`, mit Selbsttest, getauscht, Profil
-  unberührt. Die Geräteverwaltung (Intune) kann das übernehmen, und
-  `UpdateAngebot=false` lässt nur den Hinweis —
+  Server, geprüft gegen `SHA256SUMS` (vom Server **und** direkt vom Client),
+  mit Selbsttest, getauscht, Profil unberührt. Die Geräteverwaltung (Intune)
+  kann das übernehmen, und `UpdateAngebot=false` lässt nur den Hinweis —
   [docs/intune.de.md](docs/intune.de.md). Keine Analyse, kein Ruf nach Hause.
 - **Der Server spricht weiterhin nur mit Microsoft, wenn Entra eingerichtet
   ist.**

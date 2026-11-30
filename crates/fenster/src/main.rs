@@ -40,9 +40,12 @@ fn main() -> anyhow::Result<()> {
     }
     einrichten_log();
     let konfig = kernkonfig(KernKonfig::standard(), |name| std::env::var(name).ok());
+    // Die Aufstellung dieses Prozesses: nur Pfade, die dazu gehören, werden
+    // angefasst (Marke, Sicherung, Neustart).
+    let eigen = konfig.aufstellung.programm.clone();
     // Die neue Fassung hat ihren Start nicht bewiesen: zurück auf die alte.
-    if let Some(programm) = quiver_client::update::tausch::rueckfall(&konfig.profil) {
-        neustart_starten(&programm);
+    if let Some(programm) = quiver_client::update::tausch::rueckfall(&konfig.profil, &eigen) {
+        neustart_starten(&programm, &eigen);
         return Ok(());
     }
     if argumente.kopflos {
@@ -57,13 +60,14 @@ fn main() -> anyhow::Result<()> {
     }
     // Das Fenster läuft, bis es beendet wird. Danach – und **erst** danach, mit
     // freigegebenem Profil – startet eine neue Fassung (Aufgabe 39).
-    let konfig = {
+    let (profil, eigen) = {
         let profil = konfig.profil.clone();
+        let eigen = konfig.aufstellung.programm.clone();
         fenster(konfig, argumente.hintergrund)?;
-        profil
+        (profil, eigen)
     };
-    if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&konfig) {
-        neustart_starten(&programm);
+    if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&profil, &eigen) {
+        neustart_starten(&programm, &eigen);
     }
     Ok(())
 }
@@ -73,7 +77,16 @@ fn main() -> anyhow::Result<()> {
 /// Sie läuft ohne Argumente: der Benutzer sieht nach dem Update dasselbe
 /// Fenster wie vorher, der Tray ist wieder da, und das Profil ist dasselbe
 /// (der Kern liest es beim Start).
-fn neustart_starten(programm: &std::path::Path) {
+fn neustart_starten(programm: &std::path::Path, eigen: &std::path::Path) {
+    // Letzte Wache: gestartet wird nur das Programm dieser Installation. Was
+    // ein Pfad aus einer Datei sagt, entscheidet nicht darüber, was läuft.
+    if programm != eigen {
+        tracing::warn!(
+            "{} gehört nicht zu dieser Installation; es wird nicht gestartet",
+            programm.display()
+        );
+        return;
+    }
     match std::process::Command::new(programm).spawn() {
         Ok(kind) => tracing::info!("neue Fassung gestartet (PID {})", kind.id()),
         Err(fehler) => tracing::warn!(
@@ -122,14 +135,17 @@ fn kopflos(konfig: KernKonfig) -> anyhow::Result<()> {
     let laufzeit = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
+    let eigen = konfig.aufstellung.programm.clone();
     let kern = laufzeit.block_on(Kern::starten(konfig.clone()))?;
-    quiver_client::update::tausch::bestaetigen(&konfig.profil);
+    quiver_client::update::tausch::bestaetigen(&konfig.profil, &eigen);
     tracing::info!("quiver läuft ohne Fenster — Strg+C oder SIGTERM beendet.");
     let grund = laufzeit.block_on(ende::warte_auf_signal());
     grund.protokollieren();
     laufzeit.block_on(kern.beenden());
-    if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&konfig.profil) {
-        neustart_starten(&programm);
+    if let Some(programm) =
+        quiver_client::update::tausch::neustart_uebernehmen(&konfig.profil, &eigen)
+    {
+        neustart_starten(&programm, &eigen);
     }
     Ok(())
 }
@@ -161,9 +177,10 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
         tracing::debug!("zweite Instanz meldet sich auf {}", waechter.adresse());
     }
 
+    let eigen = konfig.aufstellung.programm.clone();
     let kern = EchterKern::starten(konfig.clone())?;
     // Die Fassung läuft: der Tausch ist bewiesen, Marke und Sicherung weg.
-    quiver_client::update::tausch::bestaetigen(&konfig.profil);
+    quiver_client::update::tausch::bestaetigen(&konfig.profil, &eigen);
     let mut sicht = Sicht::neu(kern.modell(), &einstellungen);
     // Vorgaben der Firma (Aufgabe 34 §3) haben Vorrang vor dem Profil: der
     // Autostart wird gesetzt (nicht nur angezeigt), die Server-Adresse ist fest.

@@ -329,15 +329,31 @@ protocol: [docs/client.md](docs/client.md).
   `Host` header must match the base URL, CSP without inline, HSTS on https,
   body and time limits, throttled sign-in, an audit trail that keeps 180 days.
   Every value is in [docs/haertung.md](docs/haertung.md) (German).
-- **The client asks only its own server.** It never talks to the internet: the
-  server asks the GitHub releases at most every six hours, with jitter, without
-  an identifier and without payload, and `QUIVER_UPDATES=aus` switches that off.
-  The client shows a quiet hint with the operator's text and a link to the
-  changes — and, when a package for its installation exists, offers to install
-  it: from the server, checked against `SHA256SUMS`, self-tested, swapped, with
-  the profile untouched. Device management (Intune) can take that over, and
-  `UpdateAngebot=false` leaves only the hint — [docs/intune.md](docs/intune.md).
-  No analytics, no call home.
+- **Programs come from the server, their origin from the release.** The
+  desired state only says *which* bytes the server wants; the client checks
+  where they come from against the official release on GitHub (per tools
+  version: `PROGRAMME.json`, older versions via `SHA256SUMS` and the archive).
+  It runs a distributed program only if `(name, system, arch, sha256)` is in
+  that list — or if the user confirms exactly that checksum in the window
+  (“not part of the official release”, with name, version, the first 16
+  characters and a confirmation). Foreign commands (`npx`, `uvx`, `docker`,
+  fixed paths, sign-in and setup commands) run only after one confirmation per
+  fingerprint of program, arguments and variable names. Nothing is waved
+  through: if GitHub cannot be reached, already verified programs keep running
+  and new ones wait. Honest limits: no signature yet — whoever controls the
+  GitHub repository *and* the server can align both.
+- **The client talks to GitHub — and to nothing else.** For the release list
+  and the checksum of an update package only: `https`, redirects only to the
+  GitHub delivery hosts, size and time limits, no device token and no other
+  header. Everything else goes through its own server: the server asks the
+  GitHub releases at most every six hours, with jitter, without an identifier
+  and without payload, and `QUIVER_UPDATES=aus` switches that off. The client
+  shows a quiet hint with the operator's text and a link to the changes — and,
+  when a package for its installation exists, offers to install it: from the
+  server, checked against `SHA256SUMS` (by the server *and* directly by the
+  client), self-tested, swapped, with the profile untouched. Device management
+  (Intune) can take that over, and `UpdateAngebot=false` leaves only the hint —
+  [docs/intune.md](docs/intune.md). No analytics, no call home.
 - **The server still talks to Microsoft only when Entra is configured.**
 
 ## Operation

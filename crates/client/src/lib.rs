@@ -34,6 +34,7 @@ mod dateitresor;
 mod einrichtung;
 pub mod einstellungen;
 pub(crate) mod endpunkt;
+pub mod freigabe;
 mod hilfen;
 mod laufzeit;
 mod netz;
@@ -68,6 +69,7 @@ use tokio::sync::{watch, Notify};
 pub use anmeldung::AnmeldeZustand;
 pub use einrichtung::EinrichtZustand;
 pub use einstellungen::{Vorschau, VorschauArt, VorschauEintrag, Zusammenfassung};
+pub use freigabe::Freigabe;
 use hilfen::Abbruch;
 pub use protokoll::{Aufruf, LogFilter, Zeile};
 pub use server_anmeldung::{Browser, SystemBrowser};
@@ -79,6 +81,20 @@ pub use werkzeuge::Ablage;
 
 /// Wie oft der Anmeldezustand der Einträge nachgesehen wird.
 const STATUS_ABSTAND: Duration = Duration::from_secs(10 * 60);
+
+/// So lange wartet der Client höchstens, bis er eine nicht erreichbare
+/// Veröffentlichung erneut fragt.
+const FREIGABE_ABSTAND_MAX: Duration = Duration::from_secs(30 * 60);
+
+/// Wann die Programmliste einer Tools-Fassung zuletzt gefragt wurde und wann
+/// der nächste Versuch fällig ist.
+#[derive(Debug, Default)]
+pub(crate) struct FreigabeLage {
+    /// Fehlversuche in Folge (bestimmt den Abstand).
+    pub(crate) versuche: u32,
+    /// Frühestens dann wieder fragen.
+    pub(crate) naechster: Option<std::time::Instant>,
+}
 
 /// Die Version dieses Clients, wie sie in der Meldung an den Server steht.
 pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -104,6 +120,10 @@ pub struct KernKonfig {
     /// der Ordner schreibbar ist. Standard: das erkennt der Client selbst;
     /// Tests setzen einen Programmordner im Testordner.
     pub aufstellung: update::Aufstellung,
+    /// Woher die Prüfsummen der Veröffentlichung kommen. `None` heißt: das
+    /// offizielle Release. Eine eigene Basis gilt nur auf Loopback und nur für
+    /// Tests (dieselbe Regel wie [`freigabe::Freigabe::mit_basis`]).
+    pub freigabe_basis: Option<String>,
 }
 
 impl KernKonfig {
@@ -119,6 +139,7 @@ impl KernKonfig {
             browser: Arc::new(SystemBrowser),
             vorgaben: vorgaben::lesen(&vorgaben::Ort::aus_umgebung()),
             aufstellung: update::Aufstellung::dieses(),
+            freigabe_basis: None,
         }
     }
 }
@@ -235,6 +256,48 @@ pub struct EintragSicht {
     /// „Wird vom Server geladen …“ zeigt (Nachtrag zu Aufgabe 37).
     #[serde(default)]
     pub ladeanteil: Option<u8>,
+    /// Hier wartet etwas auf eine Bestätigung im Fenster: ein Programm, das
+    /// nicht im offiziellen Release steht, oder ein fremder Befehl.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freigabe: Option<FreigabeSicht>,
+}
+
+/// Warum eine Karte eine Bestätigung verlangt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FreigabeArt {
+    /// Ein verteiltes Programm steht nicht im offiziellen Release.
+    Programm,
+    /// Ein fremder Befehl (`npx`, `uvx`, `docker`, ein fester Pfad).
+    Befehl,
+}
+
+/// Was auf der Karte steht, wenn etwas bestätigt werden muss.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreigabeSicht {
+    pub art: FreigabeArt,
+    /// Programmname des verteilten Programms (sonst leer).
+    #[serde(default)]
+    pub name: String,
+    /// Fassung aus der Bibliothek (sonst leer).
+    #[serde(default)]
+    pub version: String,
+    /// Die volle Prüfsumme; gezeigt werden die ersten 16 Zeichen.
+    #[serde(default)]
+    pub sha256: String,
+    /// Der vollständige Befehl, wie ihn die Karte zeigt.
+    #[serde(default)]
+    pub befehl: String,
+    /// Der Fingerabdruck des Befehls – das wird bestätigt, nicht der Text.
+    #[serde(default)]
+    pub abdruck: String,
+}
+
+impl FreigabeSicht {
+    /// Die ersten 16 Zeichen der Prüfsumme.
+    pub fn sha256_kurz(&self) -> String {
+        self.sha256.chars().take(16).collect()
+    }
 }
 
 /// Ein Zugang eines Eintrags mit `mehrfach`, wie ihn das Fenster zeigt:
@@ -514,6 +577,9 @@ struct Stand {
     /// Wie weit das Laden je Eintrag ist (0–100) – der Anteil auf der Karte,
     /// solange die Größe des Programms bekannt ist.
     ladeanteil: BTreeMap<EintragId, u8>,
+    /// Was auf eine Bestätigung im Fenster wartet: ein Programm ohne Freigabe
+    /// oder ein fremder Befehl.
+    freigabe: BTreeMap<EintragId, FreigabeSicht>,
     /// Was gerade getan wird – für die Anzeige am Kopf der Werkzeugseite.
     fortschritt: Fortschritt,
     /// Anmeldezustand je Eintrag; nur lokal, gehört nicht zur Meldung.
@@ -567,6 +633,7 @@ impl Stand {
                     am_geraet_aus: &self.am_geraet_aus,
                     ladezustand: &self.ladezustand,
                     ladeanteil: &self.ladeanteil,
+                    freigabe: &self.freigabe,
                 },
                 &self.laeufer,
                 &self.anmeldung,
@@ -650,6 +717,8 @@ struct Lokales<'a> {
     ladezustand: &'a BTreeMap<EintragId, EintragZustand>,
     /// Wie weit sie sind (0–100).
     ladeanteil: &'a BTreeMap<EintragId, u8>,
+    /// Was auf eine Bestätigung wartet.
+    freigabe: &'a BTreeMap<EintragId, FreigabeSicht>,
 }
 
 /// Die Sicht auf die Einträge: Soll + lokale Werte → was das Fenster zeigt.
@@ -668,6 +737,7 @@ fn eintraege_sicht(
         am_geraet_aus,
         ladezustand,
         ladeanteil,
+        freigabe,
     } = lokal;
     soll.eintraege
         .iter()
@@ -776,6 +846,7 @@ fn eintraege_sicht(
                 nicht_installiert,
                 nicht_fuer_system,
                 ladeanteil: ladeanteil.get(id).copied(),
+                freigabe: freigabe.get(id).cloned(),
             }
         })
         .collect()
@@ -803,7 +874,9 @@ fn zugaenge_sicht(
                 liste
                     .iter()
                     .map(|(name, werte)| ZugangSicht {
-                        name: name.clone(),
+                        // Der Name geht so ins Fenster, dass kein Steuerzeichen
+                        // oder Richtungswechsel die Anzeige verdreht.
+                        name: protokoll::anzeige_zeichen(name),
                         werte: werte
                             .iter()
                             .filter(|(feld, _)| !geheim_namen.contains(feld.as_str()))
@@ -1006,6 +1079,8 @@ pub(crate) struct Innen {
     /// Nur ein Programm-Laden zur Zeit: zwei Abgleiche zugleich sollen nicht
     /// dieselbe Datei zweimal schreiben (Aufgabe 37).
     pub(crate) programm_wache: tokio::sync::Mutex<()>,
+    /// Abstand und Fehlversuche der Programmliste (zweite Quelle).
+    pub(crate) freigabe_lage: Mutex<FreigabeLage>,
     /// Ist der erste Abgleich dieses Laufs noch offen? Dann zeigt das Fenster
     /// danach kurz „Alles aktuell“ (Nachtrag zu Aufgabe 37).
     pub(crate) erster_abgleich: AtomicBool,
@@ -1100,26 +1175,75 @@ impl Innen {
 
     /// Den Befehl eines Eintrags zu einem startbaren Programm machen
     /// (Aufgabe 37): verteilte Programme kommen aus der Ablage im Profil und
-    /// werden vor **jedem** Start erneut geprüft.
+    /// werden vor **jedem** Start erneut geprüft – die Datei und ihre Herkunft.
     ///
     /// Ist die Datei beschädigt oder fehlt sie, wird sie – genau einmal –
-    /// nachgeladen; passt sie dann nicht, gibt es einen Fehler.
+    /// nachgeladen; passt sie dann nicht, gibt es einen Fehler. Ein fremder
+    /// Befehl startet erst nach einer Bestätigung im Fenster.
     pub(crate) async fn laufzeit_mit_programm(
         &self,
         id: &EintragId,
         laufzeit: Laufzeit,
     ) -> anyhow::Result<Laufzeit> {
-        let _wache = self.programm_wache.lock().await;
+        self.laufzeit_mit_programm_vorlage(id, laufzeit, None).await
+    }
+
+    /// Wie [`Innen::laufzeit_mit_programm`]; `vorlage` ist der Befehl **vor**
+    /// dem Einsetzen der Werte. Bestätigt wird die Vorlage, gestartet wird die
+    /// fertige Zeile.
+    pub(crate) async fn laufzeit_mit_programm_vorlage(
+        &self,
+        id: &EintragId,
+        laufzeit: Laufzeit,
+        vorlage: Option<&Laufzeit>,
+    ) -> anyhow::Result<Laufzeit> {
         let programme = self.stand().soll.programme.clone();
         let mut nachgeladen = false;
+        let mut freigabe_versucht = false;
         loop {
             match werkzeuge::aufloesen(&self.ablage, &programme, &laufzeit) {
-                werkzeuge::Aufloesung::Fremd => return Ok(laufzeit),
+                werkzeuge::Aufloesung::Fremd => {
+                    return self.fremden_befehl(vorlage.unwrap_or(&laufzeit))
+                }
                 werkzeuge::Aufloesung::Pfad(pfad) => {
                     return Ok(werkzeuge::mit_pfad(&laufzeit, &pfad))
                 }
                 werkzeuge::Aufloesung::NichtFuerSystem(_) => {
                     return Err(werkzeuge::StartFehler::NichtFuerSystem.into())
+                }
+                werkzeuge::Aufloesung::NichtFreigegeben {
+                    name,
+                    version,
+                    sha256,
+                    fremd,
+                } => {
+                    if fremd {
+                        tracing::warn!(
+                            eintrag = %id,
+                            programm = %name,
+                            "steht nicht im offiziellen Release; wartet auf eine Bestätigung im Fenster"
+                        );
+                        return Err(werkzeuge::StartFehler::NichtImRelease {
+                            name,
+                            version,
+                            sha256,
+                        }
+                        .into());
+                    }
+                    // Die Liste dieser Fassung fehlt noch: einmal holen, dann
+                    // noch einmal auflösen. Nie offen durchwinken.
+                    if freigabe_versucht {
+                        return Err(werkzeuge::StartFehler::WirdGeprueft.into());
+                    }
+                    freigabe_versucht = true;
+                    if let Err(grund) = self.freigabe_holen(&version).await {
+                        tracing::warn!(
+                            eintrag = %id,
+                            fassung = %version,
+                            "Programmliste nicht abrufbar: {grund:#}"
+                        );
+                        return Err(werkzeuge::StartFehler::WirdGeprueft.into());
+                    }
                 }
                 werkzeuge::Aufloesung::Beschaedigt(name) => {
                     let fehler = || werkzeuge::StartFehler::NichtLadbar(name.clone());
@@ -1138,44 +1262,105 @@ impl Innen {
                         return Err(werkzeuge::StartFehler::NichtFuerSystem.into());
                     };
                     tracing::info!(eintrag = %id, programm = %name, "Programm wird geprüft und neu geladen");
-                    self.ablage
-                        .holen(&self.http, &server, &token, &programm)
+                    // Der Netzweg läuft **ohne** die Sperre: ein hängender
+                    // Server hält keinen anderen Eintrag an.
+                    let geladen = self
+                        .ablage
+                        .laden_mit(&self.http, &server, &token, &programm, |_| {})
                         .await
                         .map_err(|grund| {
                             tracing::warn!(eintrag = %id, "Programm {name} nicht ladbar: {grund:#}");
-                            werkzeuge::StartFehler::NichtLadbar(name.clone())
+                            fehler()
                         })?;
+                    {
+                        // Nur das Umbenennen braucht die Sperre.
+                        let _wache = self.programm_wache.lock().await;
+                        self.ablage.ablegen(&programm, geladen).map_err(|grund| {
+                            tracing::warn!(eintrag = %id, "Programm {name} nicht ablegbar: {grund:#}");
+                            fehler()
+                        })?;
+                    }
                     nachgeladen = true;
                 }
             }
         }
     }
 
+    /// Ein fremder Befehl (`npx`, `uvx`, `docker`, ein fester Pfad) startet
+    /// erst, wenn genau dieser Fingerabdruck im Fenster bestätigt wurde.
+    pub(crate) fn fremden_befehl(&self, laufzeit: &Laufzeit) -> anyhow::Result<Laufzeit> {
+        if self.ablage.vertrauen().befehl(laufzeit) {
+            return Ok(laufzeit.clone());
+        }
+        Err(werkzeuge::StartFehler::BefehlNichtBestaetigt {
+            befehl: crate::freigabe::befehl_anzeigen(laufzeit).unwrap_or_default(),
+            abdruck: crate::freigabe::abdruck(laufzeit).unwrap_or_default(),
+        }
+        .into())
+    }
+
+    /// Die Liste einer Tools-Fassung holen – mit wachsendem Abstand, damit ein
+    /// fehlendes GitHub nicht im Takt abgefragt wird.
+    pub(crate) async fn freigabe_holen(&self, version: &str) -> anyhow::Result<()> {
+        {
+            let lage = self
+                .freigabe_lage
+                .lock()
+                .unwrap_or_else(|vergiftet| vergiftet.into_inner());
+            if let Some(naechster) = lage.naechster {
+                if std::time::Instant::now() < naechster {
+                    anyhow::bail!("die nächste Prüfung ist noch nicht fällig");
+                }
+            }
+        }
+        let ergebnis = self.ablage.freigabe_holen(&self.http, version).await;
+        let mut lage = self
+            .freigabe_lage
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner());
+        match &ergebnis {
+            Ok(_) => {
+                lage.versuche = 0;
+                lage.naechster = None;
+            }
+            Err(_) => {
+                lage.versuche = lage.versuche.saturating_add(1).min(16);
+                let sekunden = 30u64.saturating_mul(1 << lage.versuche.min(6));
+                let abstand = sekunden.min(FREIGABE_ABSTAND_MAX.as_secs());
+                lage.naechster = Some(std::time::Instant::now() + Duration::from_secs(abstand));
+            }
+        }
+        ergebnis.map(|_| ())
+    }
+
+    /// „Erneut prüfen“: den Abstand vergessen und die Liste sofort holen.
+    pub(crate) fn freigabe_erneut(&self) {
+        let mut lage = self
+            .freigabe_lage
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner());
+        lage.versuche = 0;
+        lage.naechster = None;
+    }
+
     /// Wie [`Innen::laufzeit_mit_programm`], für einen Anmelde- oder
     /// Einrichtungsbefehl (Aufgabe 37): auch er startet das verteilte Programm
-    /// – und nur, wenn es geprüft ist.
+    /// – und nur, wenn es geprüft ist. Ein fremder Befehl gilt hier wie überall:
+    /// erst nach einer Bestätigung im Fenster.
     pub(crate) async fn befehl_mit_programm(
         &self,
         id: &EintragId,
         befehl: anmeldung::Befehl,
     ) -> anyhow::Result<anmeldung::Befehl> {
-        if tools::verteilt_name(&Laufzeit::Stdio {
-            befehl: befehl.programm.clone(),
-            argumente: befehl.argumente.clone(),
-            umgebung: befehl.umgebung.clone(),
-        })
-        .is_none()
-        {
-            return Ok(befehl);
-        }
         let laufzeit = self
-            .laufzeit_mit_programm(
+            .laufzeit_mit_programm_vorlage(
                 id,
                 Laufzeit::Stdio {
                     befehl: befehl.programm.clone(),
                     argumente: befehl.argumente.clone(),
                     umgebung: befehl.umgebung.clone(),
                 },
+                Some(&befehl.vorlage),
             )
             .await?;
         let Laufzeit::Stdio { befehl: pfad, .. } = laufzeit else {
@@ -2235,25 +2420,35 @@ async fn eintrag_lauf(innen: Arc<Innen>, id: EintragId, generation: u64, abbruch
         // liest sie beim Start (Aufgabe 14).
         let laufzeit = mit_zugaengen(&innen, &id, laufzeit);
         // Aufgabe 37: das verteilte Programm einsetzen – geprüft, notfalls
-        // nachgeladen.
-        let laufzeit = match innen.laufzeit_mit_programm(&id, laufzeit).await {
-            Ok(laufzeit) => laufzeit,
-            Err(fehler) => {
-                let text = format!("{fehler:#}");
-                fehler_setzen(&innen, &id, generation, text).await;
-                // „Für dieses System gibt es das Tool nicht.“ ist eine
-                // Auskunft: ein neuer Versuch ändert nichts.
-                if fehler
-                    .downcast_ref::<werkzeuge::StartFehler>()
-                    .is_some_and(|fehler| matches!(fehler, werkzeuge::StartFehler::NichtFuerSystem))
-                {
-                    return;
+        // nachgeladen. Das Laden kann dauern; ein Stopp des Eintrags wirkt
+        // deshalb sofort, statt erst zur Frist.
+        let laufzeit = tokio::select! {
+            _ = abbruch.warten() => return,
+            ergebnis = innen.laufzeit_mit_programm(&id, laufzeit) => match ergebnis {
+                Ok(laufzeit) => {
+                    freigabe_hinweis_loeschen(&innen, &id);
+                    laufzeit
                 }
-                if !warten_auf_neustart(&abbruch, &mut backoff).await {
-                    return;
+                Err(fehler) => {
+                    let text = format!("{fehler:#}");
+                    freigabe_hinweis_setzen(&innen, &id, &fehler);
+                    fehler_setzen(&innen, &id, generation, text).await;
+                    // „Für dieses System gibt es das Tool nicht.“ ist eine
+                    // Auskunft: ein neuer Versuch ändert nichts.
+                    if fehler
+                        .downcast_ref::<werkzeuge::StartFehler>()
+                        .is_some_and(|fehler| {
+                            matches!(fehler, werkzeuge::StartFehler::NichtFuerSystem)
+                        })
+                    {
+                        return;
+                    }
+                    if !warten_auf_neustart(&abbruch, &mut backoff).await {
+                        return;
+                    }
+                    continue;
                 }
-                continue;
-            }
+            },
         };
 
         innen.aendern(&id, generation, |laeufer| {
@@ -2428,6 +2623,61 @@ fn mit_zugaengen(
     }
 }
 
+/// Was auf der Karte auf eine Bestätigung wartet, aus dem Startfehler ableiten.
+///
+/// `None` heißt: nichts zu bestätigen – ein alter Hinweis verschwindet dann.
+fn freigabe_hinweis_setzen(innen: &Arc<Innen>, id: &EintragId, fehler: &anyhow::Error) {
+    let hinweis = fehler
+        .downcast_ref::<werkzeuge::StartFehler>()
+        .and_then(|fehler| match fehler {
+            werkzeuge::StartFehler::NichtImRelease {
+                name,
+                version,
+                sha256,
+            } => Some(FreigabeSicht {
+                art: FreigabeArt::Programm,
+                name: name.clone(),
+                version: version.clone(),
+                sha256: sha256.clone(),
+                befehl: String::new(),
+                abdruck: String::new(),
+            }),
+            werkzeuge::StartFehler::BefehlNichtBestaetigt { befehl, abdruck } => {
+                Some(FreigabeSicht {
+                    art: FreigabeArt::Befehl,
+                    name: String::new(),
+                    version: String::new(),
+                    sha256: String::new(),
+                    befehl: befehl.clone(),
+                    abdruck: abdruck.clone(),
+                })
+            }
+            _ => None,
+        });
+    freigabe_vormerken(innen, id, hinweis);
+}
+
+fn freigabe_vormerken(innen: &Arc<Innen>, id: &EintragId, hinweis: Option<FreigabeSicht>) {
+    let geaendert = {
+        let mut stand = innen.stand();
+        match hinweis {
+            Some(hinweis) => {
+                let alt = stand.freigabe.insert(id.clone(), hinweis.clone());
+                alt != Some(hinweis)
+            }
+            None => stand.freigabe.remove(id).is_some(),
+        }
+    };
+    if geaendert {
+        innen.modell_schicken();
+    }
+}
+
+/// Ein gelungener Start braucht keine Bestätigung mehr.
+fn freigabe_hinweis_loeschen(innen: &Arc<Innen>, id: &EintragId) {
+    freigabe_vormerken(innen, id, None);
+}
+
 /// Zustand `Fehler` setzen, Modell und Agenten informieren, melden.
 /// Ein überholter Start (andere Generation) schreibt nichts.
 async fn fehler_setzen(innen: &Arc<Innen>, id: &EintragId, generation: u64, text: String) {
@@ -2572,7 +2822,6 @@ pub(crate) async fn anwenden(innen: &Arc<Innen>, soll: Soll) {
 /// wird hier noch **nicht** übernommen – der Vergleich der Fingerabdrücke
 /// kommt gleich danach.
 async fn programme_abgleichen(innen: &Arc<Innen>, soll: &Soll) -> usize {
-    let _wache = innen.programm_wache.lock().await;
     // Je Programm: alle Einträge, die es starten.
     let mut je_programm: BTreeMap<String, Vec<EintragId>> = BTreeMap::new();
     for eintrag in &soll.eintraege {
@@ -2615,12 +2864,31 @@ async fn programme_abgleichen(innen: &Arc<Innen>, soll: &Soll) -> usize {
         return 0;
     };
     // Was fehlt oder eine andere Prüfsumme trägt, kommt in die Liste – je
-    // Programm einmal, nicht je Eintrag.
+    // Programm einmal, nicht je Eintrag. Geladen wird nur, was freigegeben ist:
+    // die Herkunft steht vor dem ersten Byte fest.
     let mut laden: Vec<(String, quiver_domain::Programm)> = Vec::new();
     for name in &behalten {
         let Some(programm) = soll.programm(name) else {
             continue;
         };
+        if innen.ablage.freigabe_stand(programm) == werkzeuge::FreigabeStand::Unbekannt {
+            if let Err(grund) = innen.freigabe_holen(&programm.version).await {
+                tracing::info!(programm = %name, "Programmliste noch nicht da: {grund:#}");
+            }
+        }
+        if !innen.ablage.freigabe_stand(programm).erlaubt() {
+            tracing::warn!(
+                programm = %name,
+                "nicht aus dem offiziellen Release; wird nicht geladen"
+            );
+            for id in je_programm.get(name).into_iter().flatten() {
+                innen.protokoll.zeile_schreiben(
+                    id,
+                    "Das Programm ist nicht aus dem offiziellen Release – im quiver-Fenster bestätigen oder erneut prüfen.",
+                );
+            }
+            continue;
+        }
         if innen.ablage.vorhanden(programm).is_some() {
             continue;
         }
@@ -2660,24 +2928,37 @@ async fn programme_abgleichen(innen: &Arc<Innen>, soll: &Soll) -> usize {
             innen.ladezustand_setzen(id, Some(zustand.clone()));
         }
         let mut zuletzt = 0u8;
-        let ergebnis = {
+        let geladen = {
             let innen_laden = innen.clone();
             let ids_laden = ids.clone();
             let groesse = programm.groesse;
-            innen
-                .ablage
-                .holen_mit(&innen.http, &server, &token, &programm, |geladen| {
-                    // Nur melden, wenn sich der Anteil ändert: hundert Bilder
-                    // je Programm reichen, eines je Stück wäre Verschwendung.
-                    let anteil = anteil_von(geladen, groesse);
-                    if anteil != zuletzt {
-                        zuletzt = anteil;
-                        for id in &ids_laden {
-                            innen_laden.ladeanteil_setzen(id, anteil);
+            tokio::select! {
+                // Beendet sich der Client, wird kein Laden mehr angefangen:
+                // ein hängender Server hält den Abschied nicht auf.
+                _ = innen.ende.warten() => return geholt,
+                ergebnis = innen
+                    .ablage
+                    .laden_mit(&innen.http, &server, &token, &programm, |geladen| {
+                        // Nur melden, wenn sich der Anteil ändert: hundert Bilder
+                        // je Programm reichen, eines je Stück wäre Verschwendung.
+                        let anteil = anteil_von(geladen, groesse);
+                        if anteil != zuletzt {
+                            zuletzt = anteil;
+                            for id in &ids_laden {
+                                innen_laden.ladeanteil_setzen(id, anteil);
+                            }
                         }
-                    }
-                })
-                .await
+                    }) => ergebnis,
+            }
+        };
+        let ergebnis = match geladen {
+            Err(fehler) => Err(fehler),
+            Ok(geladen) => {
+                // Nur das Umbenennen braucht die Sperre: ein hängender
+                // Netzvorgang hält keinen anderen Eintrag an.
+                let _wache = innen.programm_wache.lock().await;
+                innen.ablage.ablegen(&programm, geladen)
+            }
         };
         match ergebnis {
             Ok(_) => {
@@ -2846,11 +3127,23 @@ impl Kern {
                 konfig.profil.display()
             );
         }
+        // Was das Betriebssystem sonst noch mitschreiben lässt, steht im
+        // Fenster – eine stille Annahme wäre hier zu wenig.
+        let rechte_hinweis = rechte::rechte_warnung(&konfig.profil);
+        if let Some(hinweis) = &rechte_hinweis {
+            tracing::warn!("{hinweis}");
+        }
         // Eine Sperre je Profil: zwei Kerne auf demselben Ordner würden sich
         // gegenseitig die Dateien überschreiben.
         let profil_sperre = profil_sperren(&konfig.profil)?;
         let (mut gespeichert, mut profil_hinweis) =
             profil::Profil::laden_mit_hinweis(&konfig.profil);
+        if let Some(hinweis) = rechte_hinweis {
+            profil_hinweis = Some(match profil_hinweis {
+                Some(alt) => format!("{alt} {hinweis}"),
+                None => hinweis,
+            });
+        }
         // Auch die gespeicherte Adresse wird geprüft (Paket 3): was aus einer
         // alten oder fremden Datei kommt, ist keine vertrauenswürdige Adresse.
         if let Some(url) = gespeichert.server_url.clone() {
@@ -2914,6 +3207,7 @@ impl Kern {
             laeufer: BTreeMap::new(),
             ladezustand: BTreeMap::new(),
             ladeanteil: BTreeMap::new(),
+            freigabe: BTreeMap::new(),
             fortschritt: Fortschritt::Ruhe,
             anmeldung: BTreeMap::new(),
             einrichtung: BTreeMap::new(),
@@ -2960,9 +3254,13 @@ impl Kern {
             auslastung: Mutex::new(Auslastung::default()),
             liste_zuletzt: Mutex::new(None),
             liste_geplant: AtomicBool::new(false),
-            ablage: werkzeuge::Ablage::neu(&konfig.profil),
+            ablage: match &konfig.freigabe_basis {
+                Some(basis) => werkzeuge::Ablage::mit_basis(&konfig.profil, basis),
+                None => werkzeuge::Ablage::neu(&konfig.profil),
+            },
             system: quiver_domain::System::dieses(),
             programm_wache: tokio::sync::Mutex::new(()),
+            freigabe_lage: Mutex::new(FreigabeLage::default()),
             erster_abgleich: AtomicBool::new(true),
             fertig_zeigen: AtomicBool::new(false),
             aufstellung: konfig.aufstellung.clone(),
@@ -3286,6 +3584,58 @@ impl Kern {
             anyhow::bail!("Eintrag {eintrag} ist diesem Gerät nicht zugewiesen");
         }
         self.innen.neu_starten(eintrag).await;
+        Ok(())
+    }
+
+    /// „Diesem Programm vertrauen“: genau die Prüfsumme bestätigen, die auf der
+    /// Karte steht, und den Eintrag neu starten.
+    ///
+    /// Nur das Fenster kommt hierher – der Server und der MCP-Endpunkt haben
+    /// keinen Weg in diese Datei.
+    pub async fn programm_vertrauen(&self, eintrag: &EintragId) -> anyhow::Result<()> {
+        let hinweis = self.innen.stand().freigabe.get(eintrag).cloned();
+        let Some(hinweis) = hinweis.filter(|hinweis| hinweis.art == FreigabeArt::Programm) else {
+            anyhow::bail!("für diesen Eintrag wartet kein Programm auf eine Bestätigung");
+        };
+        self.innen
+            .ablage
+            .vertrauen()
+            .programm_bestaetigen(&hinweis.name, &hinweis.sha256)?;
+        tracing::info!(
+            programm = %hinweis.name,
+            "Prüfsumme im Fenster bestätigt"
+        );
+        freigabe_hinweis_loeschen(&self.innen, eintrag);
+        self.eintrag_neu_starten(eintrag).await
+    }
+
+    /// „Diesen Befehl vertrauen“: den Fingerabdruck bestätigen, der auf der
+    /// Karte stand, und den Eintrag neu starten.
+    ///
+    /// Bestätigt wird der Fingerabdruck – nicht der Text. Ändert der Server
+    /// den Befehl, ist es ein anderer Abdruck und damit eine neue Frage.
+    pub async fn befehl_vertrauen(&self, eintrag: &EintragId) -> anyhow::Result<()> {
+        let hinweis = self.innen.stand().freigabe.get(eintrag).cloned();
+        let Some(hinweis) = hinweis.filter(|hinweis| hinweis.art == FreigabeArt::Befehl) else {
+            anyhow::bail!("für diesen Eintrag wartet kein Befehl auf eine Bestätigung");
+        };
+        if hinweis.abdruck.is_empty() {
+            anyhow::bail!("der Befehl hat keinen Fingerabdruck");
+        }
+        self.innen
+            .ablage
+            .vertrauen()
+            .befehl_abdruck_bestaetigen(&hinweis.abdruck)?;
+        tracing::info!(befehl = %hinweis.befehl, "fremder Befehl im Fenster bestätigt");
+        freigabe_hinweis_loeschen(&self.innen, eintrag);
+        self.eintrag_neu_starten(eintrag).await
+    }
+
+    /// „Erneut prüfen“ nach einem nicht erreichbaren Release: den Abstand
+    /// vergessen und sofort neu fragen.
+    pub fn freigabe_erneut_pruefen(&self) -> anyhow::Result<()> {
+        self.innen.freigabe_erneut();
+        self.innen.erneut.notify_one();
         Ok(())
     }
 
@@ -4152,6 +4502,30 @@ impl Kern {
             schritt: update::UpdateSchritt::Prueft,
             anteil: None,
         });
+        // 3a. Vor dem Selbsttest: die Prüfsumme des Pakets bei der
+        //     Veröffentlichung nachschlagen. Derselbe Server, der das Paket
+        //     liefert, bestimmt damit nicht allein, was hier läuft.
+        let freigabe = match &self.innen.konfig.freigabe_basis {
+            Some(basis) => crate::freigabe::Freigabe::mit_basis(&profil, basis),
+            None => crate::freigabe::client_freigabe(&profil),
+        };
+        if let Err(fehler) = crate::freigabe::client_paket_pruefen(
+            &self.innen.http,
+            &freigabe,
+            &version,
+            &paket.name,
+            &paket.sha256,
+        )
+        .await
+        {
+            let text = format!(
+                "Das Update lässt sich nicht gegen die Veröffentlichung prüfen: {fehler:#}"
+            );
+            tracing::warn!("{text}");
+            self.innen
+                .update_setzen(UpdateLage::Fehler { text: text.clone() });
+            return Err(anyhow::anyhow!(text));
+        }
         let arbeitsordner = ordner.join("entpackt");
         let art = aufstellung.art;
         let programm = aufstellung.programm.clone();

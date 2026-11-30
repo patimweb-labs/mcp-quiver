@@ -110,8 +110,10 @@ impl Geruest {
             fest: Default::default(),
         }]);
 
+        let profil = ordner.join("profil");
+        gemeinsam::eintrag_bestaetigen(&profil, &soll.eintraege[0].eintrag);
         Self {
-            profil: ordner.join("profil"),
+            profil,
             ordner,
             protokoll,
             arm,
@@ -192,6 +194,7 @@ impl Geruest {
             tresor: Arc::new(SpeicherTresor::neu()),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await

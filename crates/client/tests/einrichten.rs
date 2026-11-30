@@ -94,6 +94,7 @@ impl Pruefung {
             tresor: std::sync::Arc::new(SpeicherTresor::neu()),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -281,7 +282,7 @@ fn feld(name: &str, quelle: Quelle) -> Feld {
 /// (`mcp`) und öffnet für die Einrichtung seine Seite (`einrichten`). Alle
 /// Befehle bekommen dieselbe Umgebung, das Ziel kommt aus `${ZIEL}`.
 fn eintrag(p: &Pruefung, id: &str, einrichten: Vec<String>) -> Eintrag {
-    Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu(id),
         version: "1.0.0".into(),
         titel: "Outline".into(),
@@ -308,7 +309,9 @@ fn eintrag(p: &Pruefung, id: &str, einrichten: Vec<String>) -> Eintrag {
         anmeldung: None,
         einrichtung: Some(Einrichtung { einrichten }),
         mehrfach: None,
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
+    eintrag
 }
 
 fn bereit(zustand: &EinrichtZustand) -> bool {
@@ -432,6 +435,9 @@ async fn ein_zweiter_klick_waehrend_der_einrichtung_tut_nichts() {
             p.marker.to_string_lossy().to_string(),
         );
     }
+    // Eine geänderte Umgebung ist ein anderer Fingerabdruck: noch einmal
+    // bestätigen, wie es das Fenster auch verlangte.
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
     p.einbinden(eintrag).await;
     p.warte_auf_laeuft(&id).await;
     let vorher = p.starts();

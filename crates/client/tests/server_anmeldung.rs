@@ -448,6 +448,7 @@ impl Pruefung {
             tresor: tresor.clone(),
             browser: browser.clone(),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -516,6 +517,7 @@ impl Pruefung {
             einrichtung: None,
             mehrfach: None,
         };
+        gemeinsam::eintrag_bestaetigen(&self.ordner.join("profil"), &eintrag);
         self.admin("PUT", "/admin/eintraege/echo", Some(json!(eintrag)))
             .await;
         self.admin(
@@ -776,6 +778,7 @@ async fn abmelden_ohne_server_sagt_es_und_meldet_lokal_ab() {
         tresor: p.tresor.clone(),
         browser: p.browser.clone(),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -982,6 +985,7 @@ async fn entzug_ohne_ereignis_wirkt_beim_oeffnen_des_stroms() {
         tresor: p.tresor.clone(),
         browser: p.browser.clone(),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await

@@ -165,6 +165,13 @@ pub enum Aktion {
     UpdateInstallieren,
     /// „Später“: der Hinweis verschwindet für diese Version (Aufgabe 39).
     UpdateSpaeter,
+    /// „Diesem Programm vertrauen“ nach der Rückfrage: genau diese Prüfsumme
+    /// im Profil bestätigen. Nur das Fenster kann das – der Server und der
+    /// MCP-Endpunkt haben keinen Weg dorthin.
+    ProgrammVertrauen { eintrag: EintragId },
+    /// „Diesem Befehl vertrauen“ nach der Rückfrage: den Fingerabdruck
+    /// bestätigen, der auf der Karte stand.
+    BefehlVertrauen { eintrag: EintragId },
 }
 
 /// Ein Bild: Kopf, Navigation, Seite, Dialog. Gibt die Aktionen zurück, die

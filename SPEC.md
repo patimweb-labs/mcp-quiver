@@ -388,9 +388,42 @@ werden gelöscht, die Konfiguration bleibt. Fremde Läufer (`npx`, `uvx`,
 `docker`) und feste Pfade laufen wie bisher auf dem Gerät. Der Server liefert
 nur, was im Soll des Geräts steht, und nur für dessen System.
 
+**Zweite Quelle.** Die Prüfsumme im Soll sagt nur, *dass* die
+Bytes dieselben sind wie im Soll – nicht, *wer* sie gemacht hat. Deshalb prüft
+der Client die Herkunft an einer zweiten, unabhängigen Stelle: der
+Veröffentlichung auf GitHub. Je Tools-Fassung liest er
+`…/releases/download/v{version}/PROGRAMME.json` (ab Tools 0.3.0; ältere
+Fassungen über `SHA256SUMS` und das Archiv für dieses System, höchstens
+128 MiB, `LISTE.json` daraus). Nur `https`, Weiterleitungen nur zu `github.com`,
+`objects.githubusercontent.com` und `release-assets.githubusercontent.com`,
+Größen- und Zeitgrenzen, **kein** Geräte-Token und kein anderer Kopf. Das
+Ergebnis liegt je Fassung im Profil (0600, atomar); ist GitHub nicht
+erreichbar, laufen bereits geprüfte und bestätigte Prüfsummen weiter, ein
+neues Programm wartet mit „Wird beim offiziellen Release geprüft …“ (Abstand
+wachsend, höchstens alle 30 Minuten, Knopf „Erneut prüfen“) – nie offen
+durchgewunken.
+
+Ein verteiltes Programm startet nur, wenn `(name, system, arch, sha256)` in der
+Liste der Fassung steht, die das Soll nennt, **oder** der Benutzer im Fenster
+genau diese Prüfsumme bestätigt hat (Karte „Nicht aus dem offiziellen
+Release“ mit Name, Fassung, den ersten 16 Zeichen der Prüfsumme und
+„Diesem Programm vertrauen“ samt Rückfrage). Bestätigungen stehen je
+`(name, sha256)` in `<profil>/vertrauen.json` (0600) und sind **nur** über das
+Fenster setzbar – Server und MCP-Endpunkt haben keinen Weg dorthin.
+
+**Fremde Befehle** (`npx`, `uvx`, `docker`, feste Pfade, auch Anmelde- und
+Einrichtungsbefehle) starten erst nach einer einmaligen Bestätigung je
+Fingerabdruck aus Programm, Argumentliste und den *Namen* der
+Umgebungsvariablen. Die Karte zeigt den vollständigen Befehl; ändert der
+Server ihn, ist es ein anderer Fingerabdruck und damit eine neue Frage.
+Bestätigt wird die Vorlage, nicht der eingesetzte Wert: das Konto wechselt,
+der Befehl nicht.
+
 *Preis:* Ohne erreichbaren Server bekommt ein Gerät kein **neues** Programm
-(die bereits geladenen laufen weiter). Wer den Server übernimmt, bestimmt die
-Programme – deshalb TLS überall und die Prüfsumme im Soll, nicht im Programm.
+(die bereits geladenen laufen weiter). Die zweite Quelle ist eine *andere*
+Vertrauensstelle, keine Signatur: wer das GitHub-Repo **und** den Server
+übernimmt, kann beides abstimmen. Wer nur den Server übernimmt (oder eine TLS-Stelle
+mit eigener CA davor), kommt an kein neues Programm.
 
 ### Updates (Aufgabe 34, 39)
 
@@ -414,6 +447,13 @@ tauscht erst dann – je Art der Installation, die er selbst erkennt: ZIP und MS
 einen Hinweis. Die alte Fassung bleibt als `<name>.alt` liegen, eine Marke im
 Profil holt sie beim zweiten Start ohne Beweis zurück.
 
+Vor dem Selbsttest prüft der Client die Prüfsumme des Pakets **direkt bei
+GitHub** (`…/mcp-quiver/releases/download/v{version}/SHA256SUMS`, dieselben
+Regeln wie beim Programm-Release). Weicht sie ab oder ist sie nicht
+erreichbar, gibt es kein Update. Eine Marke im Profil nennt Ziel und
+Sicherung; beide müssen zur eigenen Aufstellung passen, sonst wird die Marke
+verworfen und nichts angefasst.
+
 Das **Profil wird nicht angefasst**: Einstellungen, Tresor, Geräte-Token,
 Angaben, Zugänge, Anmeldungen der Werkzeuge, Autostart und die geladenen
 Programme bleiben. Die Firma schaltet das Angebot per Vorgabe `UpdateAngebot`
@@ -424,7 +464,8 @@ ein.
 bleiben liegen). Der Tausch eines laufenden Programms ist der heikelste Teil
 und je Art einzeln geprüft; für das MSI macht es Windows selbst. Kein
 Signaturschlüssel, kein fremdes Werkzeug, kein root – dafür bekommen
-`deb`/`rpm`-Installationen das Update weiter von Hand.
+`deb`/`rpm`-Installationen das Update weiter von Hand, und ohne erreichbares
+GitHub gibt es kein Selbst-Update.
 
 ### Grenzen im Client (Paket 3)
 
@@ -446,6 +487,13 @@ bekommt im Client feste Grenzen; sie stehen an einer Stelle und sind getestet:
 | Sitzungen am Endpunkt | höchstens 64, ohne Nutzung nach 10 Minuten abgelaufen („verbunden“ folgt daraus) |
 | Herkunft am Endpunkt | mit `Origin` nur von Loopback, `Host` nur der eigene Port, ohne `Origin` erlaubt (CLI-Agent) |
 | Programm vom Server | Größe und SHA-256 wie angekündigt, kein Byte mehr; Ablage `0700`, Datei `0700`; vor jedem Start geprüft, kein Verweis; alte Fassungen nach dem ersten erfolgreichen Start weg |
+| Herkunft eines Programms | gegen die Programmliste der Tools-Fassung bei GitHub geprüft, vor dem Laden **und** vor jedem Start; sonst nur nach Bestätigung genau dieser Prüfsumme im Fenster; nie offen durchgewunken |
+| fremder Befehl | Programm, Argumentliste und Variablennamen bestätigt (Fingerabdruck); Karte zeigt den ganzen Befehl; Änderung ⇒ neue Frage |
+| Laden eines Programms | Netzweg außerhalb der Sperre (Sperre nur für das Umbenennen), Frist 120 s, Abbruch nach 30 s ohne Byte; ein Stopp wirkt sofort, ein anderer Eintrag startet weiter |
+| Update-Marke | Ziel muss das eigene Programm sein, Sicherung `<programm>.alt`; sonst Marke weg, Warnung, nichts angefasst; Marken 0600 |
+| Fehlertext des Servers | 300 Zeichen, ohne Steuer- und Richtungszeichen – in Karte, Protokoll und Zustand |
+| Zugangsnamen beim Import | geprüft (`[A-Za-z0-9_-]{1,40}`), Verstöße „übersprungen“; Namen im Fenster ohne Steuerzeichen |
+| Dateirechte (Windows) | DACL nur für den aktuellen Benutzer, Vererbung aus (`SetNamedSecurityInfoW`); beim Start geprüft und im Fenster gemeldet |
 | Programm-Abruf | nur mit Geräte-Token, nur aus dem Soll des Geräts (sonst 403), nur der Name nach strenger Prüfung, Drossel je Gerät, `ETag`/`If-None-Match`, höchstens 128 MiB |
 | Umgebung eines Werkzeugs | Whitelist (PATH, HOME, USER, LANG, LC_*, TZ, TMPDIR, Proxy, Plattform-nötiges) plus die Werte des Eintrags |
 | Soll-Abgleich | direkt nach dem Öffnen und am Ende des Ereignis-Stroms, zusätzlich alle 5 Minuten ± Streuung — unabhängig davon, ob ein Ereignis ankommt |
@@ -457,8 +505,23 @@ bekommt im Client feste Grenzen; sie stehen an einer Stelle und sind getestet:
 | Import | Datei ≤ 8 MB, geprüfte Kennungen und Mengen, der Rest „übersprungen“; die Maße des Schlüssel-Ableiters aus der Datei werden begrenzt |
 
 **Bewusste Grenze:** Ein Tool läuft mit dem Konto des Benutzers und könnte den
-Tresor lesen. Der Client kann das nicht verhindern; der Schutz sind geprüfte,
-signierte Pakete und die Freigabe durch den Admin (Abschnitt 4).
+Tresor lesen. Der Client kann das nicht verhindern; der Schutz sind die
+Freigabe durch den Admin (Abschnitt 4) und die zweite Quelle für Programme.
+
+**Ehrlich, was die zweite Quelle nicht schützt:**
+
+- Wer **Repository und Server** übernimmt, kann eine eigene Fassung
+  veröffentlichen und sie im selben Zug ins Soll schreiben. Dagegen hilft nur
+  eine Signatur mit einem Schlüssel, der nicht im Repo liegt – die gibt es
+  noch nicht.
+- Ein Angreifer mit **Schreibrecht im Profil** kann Bestätigungen und
+  Programmlisten selbst schreiben. Genau dagegen stehen die Dateirechte
+  (0700/0600, unter Windows eine DACL) – nicht mehr.
+- **Bestätigte** Programme und Befehle laufen weiter, auch wenn das Release
+  später etwas anderes sagt: eine Bestätigung ist eine Entscheidung des
+  Benutzers.
+- Der **Rechner** selbst bleibt außen vor: wer als derselbe Benutzer Code
+  ausführen kann, kommt an Profil und Tresor vorbei.
 
 ## 9. Oberfläche
 

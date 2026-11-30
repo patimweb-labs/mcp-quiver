@@ -241,7 +241,12 @@ impl KernZugang for EchterKern {
                 // Sofort beim Server nachfragen (Nachtrag zu Aufgabe 37).
                 Aktion::ToolsAktualisieren => kern.tools_aktualisieren(),
                 // „Erneut versuchen“ auf einer Karte (Nachtrag zu Aufgabe 37).
-                Aktion::EintragNeuVersuchen { eintrag } => kern.eintrag_neu_starten(&eintrag).await,
+                Aktion::EintragNeuVersuchen { eintrag } => {
+                    // „Erneut versuchen“ fragt auch die zweite Quelle sofort,
+                    // nicht erst nach dem gewachsenen Abstand.
+                    let _ = kern.freigabe_erneut_pruefen();
+                    kern.eintrag_neu_starten(&eintrag).await
+                }
                 // Am Gerät abschalten (Aufgabe 19): speichert vor dem Schalten;
                 // scheitert das Speichern, bleibt alles, wie es war.
                 Aktion::EintragSchalten { eintrag, an } => {
@@ -263,6 +268,9 @@ impl KernZugang for EchterKern {
                     kern.update_spaeter();
                     Ok(())
                 }
+                // Eine Bestätigung im Fenster (zweite Quelle).
+                Aktion::ProgrammVertrauen { eintrag } => kern.programm_vertrauen(&eintrag).await,
+                Aktion::BefehlVertrauen { eintrag } => kern.befehl_vertrauen(&eintrag).await,
             };
             if let Err(fehler) = ergebnis {
                 meldungen

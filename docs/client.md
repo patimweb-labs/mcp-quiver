@@ -168,16 +168,60 @@ not match, it downloads it, verifies size and SHA-256 and restarts it. Tools are
 therefore always at the server's version.
 
 Storage in the profile: `tools/<name>/<sha256>/<program>` — directory 0700,
-file 0700 (on Windows: the user only, via the profile's permissions). It is
+file 0700 (on Windows: a DACL for the current user only, inheritance off). It is
 written to a temporary file in the target directory, size and checksum are
 counted while writing, then `fsync` and rename; only then is the file made
 executable. Before **every** start it is verified again (same file, no link,
-size and SHA-256); if anything is off, it is downloaded again. Old versions are
-removed after the first successful start.
+size and SHA-256 **and** its origin, see below); if anything is off, it is
+downloaded again. Old versions are removed after the first successful start.
+Loading runs outside the lock (which only covers the rename), has a limit of 120
+seconds and aborts when no byte arrives for 30 seconds: a hanging server does
+not hold up another entry, and “Stop” takes effect immediately.
 
 An entry therefore names just the **program name**, such as `quiver-devops`.
-Only our own programs (`quiver-*`) are distributed; an entry with `npx`, `uvx`,
-`docker` or a fixed path works as before. What the server has for which system:
+
+### The second source: the official release
+
+The checksum in the desired state only says *that* the bytes are the same as in
+it — not *who* made them. A hijacked server (or a TLS middlebox with its own CA)
+could otherwise name its own file with its own checksum. So the client reads the
+origin straight from GitHub: per tools version
+`…/patimweb-labs/quiver-tools/releases/download/v{version}/PROGRAMME.json`
+(from tools 0.3.0). Older versions do not have that file; there the client loads
+`SHA256SUMS` and the archive for its system
+(`quiver-tools-{version}-{system}-{arch}.tar.gz`, at most 128 MiB), verifies it
+against `SHA256SUMS` and reads `LISTE.json` from it.
+
+Limits: `https` only, redirects only to `github.com`,
+`objects.githubusercontent.com` and `release-assets.githubusercontent.com`,
+size and time limits, **no** device token and no other header. The result is
+cached per version in `<profile>/freigabe/<version>.json` (0600, atomic). If
+GitHub cannot be reached, programs already verified or confirmed keep running;
+a new one waits with “Being checked against the official release …” (backoff,
+at most every 30 minutes; “Check again” asks immediately).
+
+If the program is not in the list, the card says so — with name, version and
+the first 16 characters of the checksum — and offers **“Trust this program”**.
+The confirmation comes first, then the act; exactly this checksum is confirmed,
+in `<profile>/vertrauen.json` (0600). Only the window can do that: the server
+and the MCP endpoint have no way in.
+
+**Foreign commands** — `npx`, `uvx`, `docker`, fixed paths, sign-in and setup
+commands too — start only after one confirmation per fingerprint of program,
+argument list and the *names* of the environment variables (not their values).
+The card shows the full command. What is confirmed is the template, not the
+substituted value: the account changes, the command does not. If the server
+changes the command, it is a different fingerprint and therefore a new
+question. After this update every existing foreign command needs that
+confirmation **once** — the card says why.
+
+Honest about what this does not protect: whoever controls **repository and
+server** can publish their own version and put it into the desired state in the
+same move (only a signature with a key outside the repository would help — that
+does not exist yet), and whoever can write the profile can write confirmations
+themselves (file permissions are what stands against that, nothing more).
+
+What the server has for which system:
 
 | System | Query |
 | --- | --- |

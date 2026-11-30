@@ -357,10 +357,18 @@ pub fn lesen(pfad: &Path, passwort: Option<&str>) -> anyhow::Result<Gelesen> {
             continue;
         }
         teil.werte = begrenzen(teil.werte, WERTE_MAX);
-        teil.zugaenge = begrenzen(teil.zugaenge, ZUGAENGE_MAX);
-        for werte in teil.zugaenge.values_mut() {
-            *werte = begrenzen(std::mem::take(werte), WERTE_MAX);
+        // Zugangsnamen werden Teile eines Tresorschlüssels und einer
+        // Umgebungsvariable: was kein brauchbarer Name ist, kommt nicht in den
+        // Zustand. Gemeldet wird es – ohne den Namen roh zu übernehmen.
+        let mut zugaenge = BTreeMap::new();
+        for (name, werte) in std::mem::take(&mut teil.zugaenge) {
+            if !quiver_domain::zugangsname_gueltig(&name) {
+                uebersprungen.push(format!("{id}: Zugang »{}«", anzeige_name(&name)));
+                continue;
+            }
+            zugaenge.insert(name, begrenzen(werte, WERTE_MAX));
         }
+        teil.zugaenge = begrenzen(zugaenge, ZUGAENGE_MAX);
         eintraege.insert(id, teil);
     }
     Ok(Gelesen {
@@ -369,6 +377,15 @@ pub fn lesen(pfad: &Path, passwort: Option<&str>) -> anyhow::Result<Gelesen> {
         hat_geheimnisse,
         uebersprungen,
     })
+}
+
+/// Einen Zugangsnamen für eine Meldung lesbar machen: Steuerzeichen weg, und
+/// höchstens so lang, wie ein Name höchstens sein darf.
+fn anzeige_name(name: &str) -> String {
+    crate::protokoll::anzeige_zeichen(name)
+        .chars()
+        .take(40)
+        .collect()
 }
 
 /// Eine Zuordnung auf die ersten `grenze` Einträge kürzen.
@@ -1022,6 +1039,51 @@ mod tests {
         assert!(
             gelesen.uebersprungen.len() >= 7,
             "was wegfällt, wird gemeldet: {:?}",
+            gelesen.uebersprungen
+        );
+    }
+
+    /// Zugangsnamen aus einer fremden Datei werden geprüft: ein Name mit
+    /// Zeilenumbruch oder ein zu langer Name kommt nicht in den Zustand –
+    /// gemeldet wird es trotzdem.
+    #[test]
+    fn unbrauchbare_zugangsnamen_werden_uebersprungen() {
+        let ordner = tempfile::tempdir().unwrap();
+        let pfad = ordner.path().join("zugaenge.json");
+        let mut eintraege = BTreeMap::new();
+        eintraege.insert(
+            "ssh".to_string(),
+            EintragTeil {
+                zugaenge: BTreeMap::from([
+                    ("web-01".to_string(), werte(&[("host", "gut")])),
+                    ("a\nb".to_string(), werte(&[("host", "böse")])),
+                    ("c".repeat(41), werte(&[("host", "zu lang")])),
+                    ("\u{202e}gedreht".to_string(), werte(&[("host", "böse")])),
+                ]),
+                ..EintragTeil::default()
+            },
+        );
+        schreiben(&pfad, eintraege, None, None).expect("schreibbar");
+
+        let gelesen = lesen(&pfad, None).expect("lesbar");
+        let zugaenge = &gelesen.eintraege["ssh"].zugaenge;
+        assert_eq!(
+            zugaenge.keys().collect::<Vec<_>>(),
+            [&"web-01".to_string()],
+            "nur der brauchbare Name bleibt: {zugaenge:?}"
+        );
+        assert_eq!(
+            gelesen.uebersprungen.len(),
+            3,
+            "{:?}",
+            gelesen.uebersprungen
+        );
+        assert!(
+            gelesen
+                .uebersprungen
+                .iter()
+                .all(|text| !text.contains('\n') && !text.contains('\u{202e}')),
+            "die Meldung trägt keine Steuerzeichen: {:?}",
             gelesen.uebersprungen
         );
     }
