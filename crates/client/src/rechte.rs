@@ -360,9 +360,9 @@ mod windows_dacl {
     };
     use windows_sys::Win32::Security::{
         AclSizeInformation, AddAccessAllowedAce, GetAce, GetAclInformation, GetLengthSid,
-        GetTokenInformation, InitializeAcl, TokenUser, ACCESS_ALLOWED_ACE,
-        ACL, ACL_REVISION, ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION,
-        PROTECTED_DACL_SECURITY_INFORMATION, PSID, TOKEN_QUERY, TOKEN_USER,
+        GetTokenInformation, InitializeAcl, TokenUser, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION,
+        ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID,
+        TOKEN_QUERY, TOKEN_USER,
     };
     use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_ACE_TYPE;
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
