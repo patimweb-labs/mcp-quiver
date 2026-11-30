@@ -663,6 +663,9 @@ async fn die_aeltere_version_weicht_der_neuen() {
 }
 
 /// Unter der Platzschwelle wird nichts geladen: 503 statt einer vollen Platte.
+/// Den freien Platz liest der Server nur unter Unix (der Server läuft im
+/// Linux-Container); anderswo gibt es nichts zu prüfen.
+#[cfg(unix)]
 #[tokio::test]
 async fn ohne_freien_platz_wird_nicht_geladen() {
     let p = Pruefung::neu_mit(false, |konfig| {
