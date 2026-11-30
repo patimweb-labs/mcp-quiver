@@ -407,7 +407,15 @@ const V1_BROWSER: &[&str] = &["/auth/stand", "/auth/einrichten"];
 
 /// Gehört dieser Pfad zu v1?
 pub fn ist_v1(pfad: &str) -> bool {
-    pfad.starts_with(quiver_protocol::PRAEFIX) || V1_BROWSER.contains(&pfad)
+    unter_praefix(pfad, quiver_protocol::PRAEFIX) || V1_BROWSER.contains(&pfad)
+}
+
+/// Liegt der Pfad unter diesem Präfix? (`/api/v1` ja, `/api/v10` nicht.)
+fn unter_praefix(pfad: &str, praefix: &str) -> bool {
+    pfad == praefix
+        || pfad
+            .strip_prefix(praefix)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Die Schicht über der ganzen API: sie übersetzt die Antworten unter
@@ -539,6 +547,14 @@ mod tests {
 
     /// Ein Tag-Wert wird nur am Tag-Schlüssel übersetzt, nicht an einem
     /// beliebigen Textfeld.
+    #[test]
+    fn das_praefix_ist_ein_abschnitt() {
+        assert!(unter_praefix("/api/v1", "/api/v1"));
+        assert!(unter_praefix("/api/v1/admin/eintraege", "/api/v1"));
+        assert!(!unter_praefix("/api/v10/admin", "/api/v1"));
+        assert!(!unter_praefix("/api/v2/admin/entries", "/api/v1"));
+    }
+
     #[test]
     fn tag_werte_nur_am_tag_schluessel() {
         let deutsch = nach_deutsch(serde_json::json!({
