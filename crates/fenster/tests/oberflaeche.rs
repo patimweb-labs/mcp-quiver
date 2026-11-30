@@ -513,6 +513,7 @@ fn modell(verbindung: Verbindung, eintraege: Vec<EintragSicht>) -> Modell {
         anmeldewege: None,
         protokoll_fuer_agenten: false,
         tresor_fehler: None,
+        schluessel: None,
         profil_hinweis: None,
         update: quiver_client::UpdateLage::Unbekannt,
         vorgaben: quiver_client::Vorgaben::default(),
@@ -881,6 +882,60 @@ fn angemeldet_als_und_abmelden_mit_rueckfrage() {
     h.get_by_role_and_label(Role::Button, "Abmelden").click();
     h.run();
     assert!(h.state().1.aktionen.borrow().contains(&Aktion::Abmelden));
+}
+
+/// Vertrag „Schlüssel vom Client“: eine Zeile sagt, wo der Schlüssel liegt –
+/// im Schlüsselbund des Systems oder nur als Datei (mit Grund). Den Schlüssel
+/// selbst zeigt niemand an.
+#[test]
+fn die_zeile_zum_schluessel_steht_auf_der_verbindungsseite() {
+    use quiver_client::{SchluesselLage, Speicherart};
+
+    let mut stand = modell(verbunden(), Vec::new());
+    stand.schluessel = Some(SchluesselLage {
+        art: Speicherart::System,
+        grund: None,
+    });
+    let mut h = fenster(stand, Some(Seite::Verbindung), Thema::Dunkel, gross());
+    h.run();
+    assert!(
+        h.query_by_label("Schlüssel: im Schlüsselbund des Systems")
+            .is_some(),
+        "die Zeile für den Schlüsselbund fehlt"
+    );
+
+    let mut stand = modell(verbunden(), Vec::new());
+    stand.schluessel = Some(SchluesselLage {
+        art: Speicherart::Datei,
+        grund: Some("kein Secret Service".into()),
+    });
+    let mut h = fenster(stand, Some(Seite::Verbindung), Thema::Dunkel, gross());
+    h.run();
+    assert!(
+        h.query_by_label("Schlüssel: nur als Datei geschützt")
+            .is_some(),
+        "die Zeile für die Datei fehlt"
+    );
+    assert!(
+        h.query_by_label("Kein Schlüsselbund des Systems verfügbar: kein Secret Service")
+            .is_some(),
+        "der Grund fehlt"
+    );
+
+    // Ohne Hauptschlüssel (Tresor im Arbeitsspeicher) steht hier nichts.
+    let mut h = fenster(
+        modell(verbunden(), Vec::new()),
+        Some(Seite::Verbindung),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    assert!(h
+        .query_by_label("Schlüssel: im Schlüsselbund des Systems")
+        .is_none());
+    assert!(h
+        .query_by_label("Schlüssel: nur als Datei geschützt")
+        .is_none());
 }
 
 #[test]

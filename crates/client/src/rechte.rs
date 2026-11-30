@@ -195,10 +195,56 @@ pub fn profil_pruefen(ordner: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Die Ordner **außerhalb** des Profils nachziehen (Programme und
+/// Werkzeug-Daten, [`crate::werkzeuge::Datenorte`]).
+///
+/// Dieselben Regeln wie im Profil, nur tiefer: hier liegen
+/// `tools/<name>/<sha256>/<programm>` (ausführbar, 0700),
+/// `data/<eintrag>/tresor/tresor.json` und `data/<eintrag>/ssh/…` (0600).
+/// Verweise werden nicht verfolgt.
+pub fn daten_pruefen(ordner: &Path) -> std::io::Result<()> {
+    ordner_anlegen(ordner)?;
+    daten_pruefen_tief(ordner, 0)
+}
+
+/// Wie tief höchstens nachgezogen wird (`data/<eintrag>/ssh/<datei>` = 3).
+const DATEN_TIEFE_MAX: usize = 6;
+
+fn daten_pruefen_tief(ordner: &Path, tiefe: usize) -> std::io::Result<()> {
+    if tiefe > DATEN_TIEFE_MAX {
+        return Ok(());
+    }
+    let eintraege = match std::fs::read_dir(ordner) {
+        Ok(eintraege) => eintraege,
+        Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(fehler) => return Err(fehler),
+    };
+    for eintrag in eintraege.flatten() {
+        let pfad = eintrag.path();
+        let Ok(meta) = std::fs::symlink_metadata(&pfad) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            tracing::warn!(
+                "{} ist ein Symlink; die Rechte werden nicht verfolgt",
+                pfad.display()
+            );
+            continue;
+        }
+        if meta.is_dir() {
+            setze_rechte(&pfad, ORDNER);
+            daten_pruefen_tief(&pfad, tiefe + 1)?;
+        } else if meta.is_file() {
+            datei_schuetzen(&pfad);
+        }
+    }
+    Ok(())
+}
+
 /// Die Ablage der Programme nachziehen: Ordner 0700, Programme 0700
 /// (ausführbar). Verweise werden nicht verfolgt, und tief genug für
 /// `tools/<name>/<sha256>/<programm>` – aber nicht beliebig tief.
-fn programme_pruefen(ordner: &Path, tiefe: usize) {
+pub(crate) fn programme_pruefen(ordner: &Path, tiefe: usize) {
     if tiefe > 8 {
         return;
     }

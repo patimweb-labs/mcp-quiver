@@ -16,7 +16,7 @@ use crate::app::Aktion;
 use crate::bausteine::{self, Icon};
 use crate::logik;
 use crate::modell::{Dialog, Sicht};
-use crate::texte::t;
+use crate::texte::{t, tf};
 use crate::thema::{self, Ton};
 use quiver_client::{Anmeldewege, Verbindung};
 
@@ -47,6 +47,8 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
         }
         abstand(ui);
         hintergrund(ui, sicht);
+        abstand(ui);
+        schluessel(ui, sicht);
         abstand(ui);
         let f = *sicht.thema.farben();
         ui.add(
@@ -81,6 +83,41 @@ fn hintergrund(ui: &mut egui::Ui, sicht: &mut Sicht) {
             );
         },
     );
+}
+
+/// Wo der Schlüssel des Clients liegt (Vertrag „Schlüssel vom Client“).
+///
+/// Eine Zeile, mehr nicht: „im Schlüsselbund des Systems“ oder „nur als Datei
+/// geschützt“ – mit dem Grund, wenn der Schlüsselbund fehlt. Den Schlüssel
+/// selbst zeigt niemand an, und er steht auch in keiner Datei daneben.
+///
+/// `None` im Modell heißt: es gibt keinen Hauptschlüssel (Tresor im
+/// Arbeitsspeicher, etwa zum Ausprobieren) – dann steht hier nichts.
+fn schluessel(ui: &mut egui::Ui, sicht: &Sicht) {
+    let Some(lage) = &sicht.modell.schluessel else {
+        return;
+    };
+    let f = *sicht.thema.farben();
+    let sprache = sicht.sprache;
+    let zeile = match lage.art {
+        quiver_client::Speicherart::System => t(sprache, "schluessel.system"),
+        quiver_client::Speicherart::Datei => t(sprache, "schluessel.datei"),
+    };
+    ui.add(egui::Label::new(text(&f, zeile, Ton::Blass).small()).wrap());
+    if let Some(grund) = &lage.grund {
+        let grund = crate::logik::grund_kurz(grund);
+        ui.add(
+            egui::Label::new(
+                text(
+                    &f,
+                    tf(sprache, "schluessel.datei_grund", &[&grund]),
+                    Ton::Blass,
+                )
+                .small(),
+            )
+            .wrap(),
+        );
+    }
 }
 
 /// Der eingegebene Server, ohne Leerzeichen und ohne Schrägstrich am Ende.

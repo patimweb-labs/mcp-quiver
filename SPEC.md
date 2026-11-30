@@ -495,18 +495,26 @@ bekommt im Client feste Grenzen; sie stehen an einer Stelle und sind getestet:
 | Zugangsnamen beim Import | geprüft (`[A-Za-z0-9_-]{1,40}`), Verstöße „übersprungen“; Namen im Fenster ohne Steuerzeichen |
 | Dateirechte (Windows) | DACL nur für den aktuellen Benutzer, Vererbung aus (`SetNamedSecurityInfoW`); beim Start geprüft und im Fenster gemeldet |
 | Programm-Abruf | nur mit Geräte-Token, nur aus dem Soll des Geräts (sonst 403), nur der Name nach strenger Prüfung, Drossel je Gerät, `ETag`/`If-None-Match`, höchstens 128 MiB |
-| Umgebung eines Werkzeugs | Whitelist (PATH, HOME, USER, LANG, LC_*, TZ, TMPDIR, Proxy, Plattform-nötiges) plus die Werte des Eintrags |
+| Umgebung eines Werkzeugs | Whitelist (PATH, HOME, USER, LANG, LC_*, TZ, TMPDIR, Proxy, Plattform-nötiges) plus die Werte des Eintrags; `QUIVER_*` wird **nicht** geerbt |
+| Schlüssel vom Client | ein verteiltes Werkzeug (`ist_verteilt`) ab Fassung 0.4.0 bekommt `QUIVER_TOOL_DATA` (`<daten>/<eintrag_id>`, 0700) und `QUIVER_KEY=stdin`; die erste Zeile auf stdin ist der Schlüssel des Eintrags (64 Hex + `\n`), danach folgt der MCP-Strom. Fremde Befehle und ältere Fassungen bekommen nichts |
 | Soll-Abgleich | direkt nach dem Öffnen und am Ende des Ereignis-Stroms, zusätzlich alle 5 Minuten ± Streuung — unabhängig davon, ob ein Ereignis ankommt |
-| Tresor | ein Lesezugriff je Abgleich, in `spawn_blocking`, Sperre mit Frist; fehlt der Schlüssel, wird **kein** neuer erzeugt; ein kaputter Tresor verhindert den Start nicht (`Neu beginnen` mit Rückfrage, alte Dateien bleiben als `.kaputt-<zeit>`) |
+| Hauptschlüssel | 32 Byte aus `OsRng`, im Schlüsselspeicher des Systems (macOS Schlüsselbund, Windows Anmeldeinformationsverwaltung, Linux Secret Service über zbus, rein in Rust); Dienst `mcp-quiver`, Konto `hauptschluessel`. Nur wenn es ihn nicht gibt: Datei `<profil>/tresor/tresor.schluessel` (0600) – mit Warnung im Log und Hinweis im Fenster „nur als Datei geschützt“. Nie in Umgebung, Argumenten, Logs oder neben den Daten |
+| Schlüssel je Werkzeug | HKDF-SHA256(Hauptschlüssel, salt = leer, info = `quiver-tool/v1/<eintrag_id>`) – je Eintrag verschieden, deterministisch; der eigene Tresor nimmt info `quiver-client-vault/v1` |
+| Tresor des Clients | ein Lesezugriff je Abgleich, in `spawn_blocking`, Sperre mit Frist; verschlüsselt mit dem abgeleiteten Schlüssel, **kein** Schlüssel neben den Daten; ein kaputter Tresor verhindert den Start nicht: liegt `tresor.schluessel` noch da, wird einmal umgezogen (alt lesen → neu schreiben → zurücklesen und vergleichen → erst dann die alte Datei weg), unlesbar → `.unlesbar-<zeit>` und ein Hinweis „Anmeldungen neu nötig“; nie löschen, nie abstürzen |
 | gespeicherter Stand | Zwischendatei mit PID und Zufall, `fsync` für Datei und Ordner; unlesbar → `.kaputt-<zeit>` und Hinweis im Fenster; eine Sperrdatei verhindert den zweiten Kern auf demselben Profil |
 | zweite Instanz | Sperrdatei im Profil (der Port darin ist nur zum Zeigen, frei gewählt); je Verbindung 500 ms, höchstens 8 |
 | Einrichtung | Frist 15 Minuten, „Abbrechen“ beendet den Prozess, beim Beenden wird aufgeräumt |
 | Agent koppeln | kein Befehl trägt das Token als Argument (die Shell liest es verdeckt ein); die Zwischenablage wird nach 60 s geleert, solange sie den Wert noch enthält |
 | Import | Datei ≤ 8 MB, geprüfte Kennungen und Mengen, der Rest „übersprungen“; die Maße des Schlüssel-Ableiters aus der Datei werden begrenzt |
 
-**Bewusste Grenze:** Ein Tool läuft mit dem Konto des Benutzers und könnte den
-Tresor lesen. Der Client kann das nicht verhindern; der Schutz sind die
-Freigabe durch den Admin (Abschnitt 4) und die zweite Quelle für Programme.
+**Bewusste Grenze:** Ein Tool läuft mit dem Konto des Benutzers. Es bekommt
+seinen eigenen Schlüssel (aus dem Hauptschlüssel abgeleitet) und kann damit
+seine eigenen Daten lesen – **nicht** den Tresor des Clients, dessen Schlüssel
+im Schlüsselspeicher des Systems liegt. Schadsoftware, die als derselbe
+Benutzer läuft, kommt unter Windows und Linux trotzdem an den Schlüssel des
+Systems; dagegen hilft nur ein Passwort beim Start. Der Schutz der Werkzeuge
+sind die Freigabe durch den Admin (Abschnitt 4) und die zweite Quelle für
+Programme.
 
 **Ehrlich, was die zweite Quelle nicht schützt:**
 

@@ -167,8 +167,14 @@ state with what is in the profile. If a program is missing or its checksum does
 not match, it downloads it, verifies size and SHA-256 and restarts it. Tools are
 therefore always at the server's version.
 
-Storage in the profile: `tools/<name>/<sha256>/<program>` — directory 0700,
-file 0700 (on Windows: a DACL for the current user only, inheritance off). It is
+Storage **next to** the profile, in the device's data folder
+(`~/Library/Application Support/mcp-quiver`, on Linux `~/.local/share/mcp-quiver`,
+on Windows `%LOCALAPPDATA%\mcp-quiver` — **not** the roaming profile):
+`tools/<name>/<sha256>/<program>` and `data/<eintrag_id>/` for the tools' own
+data. Directory 0700, file 0700 (on Windows: a DACL for the current user only,
+inheritance off). An old `<profile>/tools` folder is cleaned up after the first
+successful load from the new place (best effort; if Windows still holds a
+running file, the next sync tries again). It is
 written to a temporary file in the target directory, size and checksum are
 counted while writing, then `fsync` and rename; only then is the file made
 executable. Before **every** start it is verified again (same file, no link,
@@ -365,6 +371,48 @@ If the operator switched the offer off (`UpdateAngebot` policy), the hint
 remains; installing is then done by device management (Intune) or by hand from
 the release. Details: [updates.md](updates.md).
 
+## Where the key lives
+
+The tools' secrets (refresh tokens for m365 and zep, SSH private keys) lie
+encrypted in **their** data folder. The key for them does not lie next to them
+but in the **system key store** — and only the client uses it:
+
+| System | Where the main key lives |
+| --- | --- |
+| macOS | Keychain (`mcp-quiver`, account `hauptschluessel`) |
+| Windows | The user's Credential Manager |
+| Linux | Secret Service over D-Bus (GNOME Keyring, KWallet, KeePassXC) — pure Rust |
+
+Without a system store (say a Linux without Secret Service) the client uses the
+file `<profile>/tresor/tresor.schluessel` (0600). The log carries a warning and
+the connection page says “Key: protected as a file only”, with the reason — the
+protection is weaker then.
+
+HKDF-SHA256 derives two kinds of keys from the main key:
+
+- the client vault's key (`quiver-client-vault/v1`),
+- one per tool (`quiver-tool/v1/<eintrag_id>`).
+
+When starting a **distributed** tool from version 0.4.0 on, the client passes
+its data folder (`QUIVER_TOOL_DATA`) and `QUIVER_KEY=stdin`; the
+**first line** on stdin is the entry's key, followed by the MCP stream. Foreign
+commands (`npx`, `docker`, fixed paths) and older tools get nothing; the key
+never appears in the environment, in arguments or in the protocol.
+
+“Always allow” applies **per client build**, not per tool: the prompt appears
+once after a client update, not for every tool.
+
+**What this protects — and what it does not.** An agent, a `cat`, a `grep` or a
+backup of the profile and data folders yields no plaintext, and a tool does not
+reach the client's vault. Against malware running as the same user it does
+**not** help on Windows and Linux: it can query the system store just like the
+client. Only a password at startup would help there, and that does not exist
+yet.
+
+If a vault was unreadable (say a new main key), the client moves the old file
+aside as `tresor.json.unlesbar-<time>`, continues empty and says “sign-ins
+needed again” in the window — the old file is never deleted.
+
 ## Protocol and privacy
 
 The window's **Protocol** page lists every tool call an agent triggers (time,
@@ -429,11 +477,11 @@ All optional:
 
 | Variable | Meaning |
 | --- | --- |
-| `QUIVER_PROFIL` | Profile folder (default `~/Library/Application Support/mcp-quiver` and equivalents) |
+| `QUIVER_PROFIL` | Profile folder (default `~/Library/Application Support/mcp-quiver` and equivalents); a separate profile brings its own programs and tool data |
 | `QUIVER_MCP_ADRESSE` | MCP endpoint (default `127.0.0.1:8741`; a second port lets two instances run side by side) |
 | `QUIVER_AUTOSTART_DIR` | Folder for the autostart file (macOS and Linux; tests and other sessions) |
 | `QUIVER_TRESOR=speicher` | Keep secrets in memory instead of the vault file (for trying things out without traces) |
-| `QUIVER_TOOLS_DIR` | Folder with the programs lying flat instead of the profile store (development) |
+| `QUIVER_TOOLS_DIR` | Folder with the programs lying flat instead of the storage in the data folder (development) |
 
 `--headless` runs the core only (until Ctrl+C); `--hintergrund` brings the tray
 without the window.

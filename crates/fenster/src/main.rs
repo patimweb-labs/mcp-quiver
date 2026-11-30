@@ -114,6 +114,11 @@ fn kernkonfig(mut konfig: KernKonfig, lesen: impl Fn(&str) -> Option<String>) ->
         // Ein eigenes Profil hat seinen eigenen Tresor.
         konfig.tresor =
             std::sync::Arc::new(quiver_client::DateiTresor::fuer_profil(&konfig.profil));
+        // … und seine eigenen Programme und Werkzeug-Daten. Sonst würden zwei
+        // Instanzen (Demo und Alltag, siehe `docs/client.de.md`) dieselben
+        // Dateien im Datenordner des Geräts tauschen. Der Hauptschlüssel
+        // bleibt der des Geräts: er hängt nicht am Profil.
+        konfig.datenorte = quiver_client::Datenorte::unter(&konfig.profil);
     }
     if let Some(wert) = lesen("QUIVER_MCP_ADRESSE") {
         match wert.trim().parse::<SocketAddr>() {

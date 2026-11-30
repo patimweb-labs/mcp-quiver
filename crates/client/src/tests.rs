@@ -734,6 +734,7 @@ fn ein_abgeschalteter_eintrag_zeigt_abgeschaltet() {
 fn die_sicherung_nimmt_die_abschaltung_mit() {
     let id = EintragId::neu("echo");
     let stand = Stand {
+        schluessel: None,
         abgelehnt: false,
         anmelde_grund: None,
         server_url: None,
@@ -879,6 +880,7 @@ fn eine_unbrauchbare_kennung_steht_mit_grund_in_der_sicht() {
 /// Ein Gerüst für Prüfungen an [`darf_laufen`].
 fn stand_mit(soll: &Soll, aus: &BTreeSet<EintragId>) -> Stand {
     Stand {
+        schluessel: None,
         abgelehnt: false,
         anmelde_grund: None,
         server_url: None,
@@ -1370,6 +1372,9 @@ async fn ein_neues_geheimnis_geht_beim_abgleich_nicht_verloren() {
     });
     let mut konfig = KernKonfig::standard();
     konfig.profil = ordner.join("profil");
+    // Programme und Werkzeug-Daten im Testordner: kein echter Profil- oder
+    // Datenordner des Geräts wird angefasst.
+    konfig.datenorte = crate::werkzeuge::Datenorte::unter(&ordner);
     konfig.mcp_adresse = "127.0.0.1:0".parse().expect("Adresse");
     konfig.tresor = tresor.clone();
     let kern = Kern::starten(konfig).await.expect("Kern startet");

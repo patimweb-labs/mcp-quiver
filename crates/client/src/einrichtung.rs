@@ -78,8 +78,9 @@ pub async fn laufen(
     befehl: &Befehl,
     abbruch: Option<Abbruch>,
     protokoll: &Arc<Protokoll>,
+    zugabe: Option<&crate::laufzeit::Zugabe>,
 ) -> anyhow::Result<Ausgang> {
-    befehl_laufen(id, befehl, Some(EINRICHT_FRIST), abbruch, protokoll).await
+    befehl_laufen(id, befehl, Some(EINRICHT_FRIST), abbruch, protokoll, zugabe).await
 }
 
 /// Was aus dem Ausgang eines Einrichtungs-Befehls folgt.

@@ -31,7 +31,6 @@ const FRIST: Duration = Duration::from_secs(90);
 /// Der Server, sein Programmordner und ein eingebundener Client.
 struct Welt {
     ordner: PathBuf,
-    profil: PathBuf,
     daten: PathBuf,
     basis: String,
     http: reqwest::Client,
@@ -74,14 +73,12 @@ impl Welt {
         let _ = std::fs::remove_dir_all(&ordner);
         std::fs::create_dir_all(&ordner).expect("Ordner");
         let daten = ordner.join("server");
-        let profil = ordner.join("profil");
         let tresor = Arc::new(SpeicherTresor::neu());
         // Zuerst das „offizielle Release“: der Kern braucht seine Adresse beim
         // Start.
         let (freigabe_basis, freigabe) = freigabe_attrappe().await;
         let mut welt = Self {
             ordner: ordner.clone(),
-            profil,
             daten: daten.clone(),
             basis: String::new(),
             http: reqwest::Client::new(),
@@ -376,8 +373,10 @@ impl Welt {
     }
 
     /// Liegt die Fassung dieses Programms im Profil?
-    fn im_profil(&self, programm: &Programm) -> PathBuf {
-        self.profil
+    /// Der Pfad des Programms: seit dem Vertrag „Schlüssel vom Client“ liegt
+    /// die Ablage im Datenordner (`Datenorte::unter(&ordner)`), nicht im Profil.
+    fn programm_pfad(&self, programm: &Programm) -> PathBuf {
+        self.ordner
             .join("tools")
             .join(&programm.name)
             .join(&programm.sha256)
@@ -433,6 +432,7 @@ async fn starte_kern(
 ) -> Kern {
     Kern::starten(KernKonfig {
         profil: ordner.join("profil"),
+        datenorte: quiver_client::Datenorte::unter(ordner),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor,
         browser: Arc::new(quiver_client::SystemBrowser),
@@ -481,9 +481,9 @@ async fn das_programm_kommt_vom_server() {
     assert_eq!(laeuft.nicht_installiert, None);
     assert!(!laeuft.nicht_fuer_system);
 
-    // Die Ablage im Profil: tools/<name>/<sha256>/<programm>, 0700.
+    // Die Ablage im Datenordner: tools/<name>/<sha256>/<programm>, 0700.
     let programm = welt.programm(&inhalt);
-    let pfad = welt.im_profil(&programm);
+    let pfad = welt.programm_pfad(&programm);
     assert!(pfad.is_file(), "{} fehlt", pfad.display());
     assert_eq!(std::fs::read(&pfad).expect("Programm"), inhalt);
     #[cfg(unix)]
@@ -534,10 +534,10 @@ async fn eine_neue_fassung_wird_geholt() {
 
     // Die neue Fassung liegt im Profil, die alte ist nach dem Start weg.
     welt.warte_auf("die alte Fassung ist gelöscht", |welt| {
-        !welt.im_profil(&welt.programm(&alt)).exists()
+        !welt.programm_pfad(&welt.programm(&alt)).exists()
     })
     .await;
-    assert!(welt.im_profil(&welt.programm(&neu)).is_file());
+    assert!(welt.programm_pfad(&welt.programm(&neu)).is_file());
 
     welt.kern.beenden().await;
 }
@@ -568,7 +568,7 @@ async fn ein_programm_zwei_eintraege_werden_beide_getauscht() {
         .await;
     }
     welt.warte_auf("die alte Fassung ist gelöscht", |welt| {
-        !welt.im_profil(&welt.programm(&alt)).exists()
+        !welt.programm_pfad(&welt.programm(&alt)).exists()
     })
     .await;
 
@@ -578,7 +578,7 @@ async fn ein_programm_zwei_eintraege_werden_beide_getauscht() {
         welt.sicht(&zweiter).is_none()
     })
     .await;
-    assert!(welt.im_profil(&welt.programm(&neu)).is_file());
+    assert!(welt.programm_pfad(&welt.programm(&neu)).is_file());
     welt.warte_auf_laeuft(&erster).await;
 
     welt.kern.beenden().await;
@@ -598,7 +598,7 @@ async fn ein_spaeter_bereitgelegtes_programm_startet_von_selbst() {
     welt.warte_auf("der Eintrag läuft nicht mehr", |welt| {
         welt.sicht(&id)
             .is_some_and(|sicht| !matches!(sicht.zustand, EintragZustand::Laeuft { .. }))
-            && !welt.im_profil(&welt.programm(&inhalt)).exists()
+            && !welt.programm_pfad(&welt.programm(&inhalt)).exists()
     })
     .await;
     // Der Zustand ist zur Ruhe gekommen (kein Versuch mehr unterwegs).
@@ -620,12 +620,22 @@ async fn entzug_loescht_das_programm_und_behaelt_die_konfiguration() {
     let id = EintragId::neu("devops");
     welt.warte_auf_laeuft(&id).await;
     let programm = welt.programm(&inhalt);
-    assert!(welt.im_profil(&programm).is_file());
+    assert!(welt.programm_pfad(&programm).is_file());
+    // Die Daten des Werkzeugs (Anmeldungen, Schlüssel) liegen unter
+    // `data/<eintrag_id>` – neben dem Profil, nicht darin.
+    let daten = welt.ordner.join("data").join("devops");
+    std::fs::create_dir_all(&daten).expect("Datenordner");
+    std::fs::write(daten.join("anmeldung.json"), b"{}").expect("Daten");
 
     welt.entziehen().await;
-    // Das Gerät verliert den Eintrag; das Programm verschwindet.
+    // Das Gerät verliert den Eintrag; das Programm **und** die Daten
+    // verschwinden.
     welt.warte_auf("das Programm ist gelöscht", |welt| {
-        !welt.im_profil(&programm).exists()
+        !welt.programm_pfad(&programm).exists()
+    })
+    .await;
+    welt.warte_auf("die Daten des Werkzeugs sind gelöscht", |_| {
+        !daten.exists()
     })
     .await;
     welt.warte_auf("der Eintrag ist aus dem Soll", |welt| {
@@ -722,9 +732,9 @@ async fn ein_altbestand_mit_festem_pfad_bekommt_das_programm_vom_server() {
         !laeuft.nicht_fuer_system,
         "der Windows-Pfad ist kein »gibt es hier nicht«"
     );
-    // Beide Einträge laufen mit demselben Programm aus der Ablage im Profil.
+    // Beide Einträge laufen mit demselben Programm aus der Ablage im Datenordner.
     let programm = welt.programm(&inhalt);
-    assert!(welt.im_profil(&programm).is_file());
+    assert!(welt.programm_pfad(&programm).is_file());
     welt.kern.beenden().await;
 }
 
@@ -758,7 +768,7 @@ async fn ein_eigenes_programm_laeuft_am_festen_pfad() {
         laeuft.tools
     );
     // Es liegt nichts im Profil: das Programm bleibt, wo es ist.
-    assert!(!welt.profil.join("tools").join("quiver-eigen").exists());
+    assert!(!welt.ordner.join("tools").join("quiver-eigen").exists());
     welt.kern.beenden().await;
 }
 
@@ -780,7 +790,7 @@ async fn ein_programm_ohne_architektur_gilt_fuer_diese() {
     );
     assert!(!laeuft.nicht_fuer_system);
     let programm = welt.programm(&inhalt);
-    assert!(welt.im_profil(&programm).is_file());
+    assert!(welt.programm_pfad(&programm).is_file());
     welt.kern.beenden().await;
 }
 
@@ -815,7 +825,7 @@ async fn zwei_abgleiche_zugleich_laden_das_programm_einmal() {
 
     // Genau eine Fassung im Profil (die alte fällt nach dem Start weg), und
     // keine Zwischendatei daneben.
-    let ordner = welt.profil.join("tools").join("quiver-devops");
+    let ordner = welt.ordner.join("tools").join("quiver-devops");
     let namen = |ordner: &Path| -> Vec<String> {
         std::fs::read_dir(ordner)
             .expect("Ordner")
@@ -870,11 +880,11 @@ async fn entzug_waehrend_des_ladens_laesst_nichts_zurueck() {
     })
     .await;
     let programm = welt.programm(&inhalt);
-    let ordner = welt.profil.join("tools").join("quiver-devops");
+    let ordner = welt.ordner.join("tools").join("quiver-devops");
     welt.warte_auf("das Programm ist gelöscht", |_| !ordner.exists())
         .await;
-    assert!(!welt.im_profil(&programm).exists());
-    let reste: Vec<String> = std::fs::read_dir(welt.profil.join("tools"))
+    assert!(!welt.programm_pfad(&programm).exists());
+    let reste: Vec<String> = std::fs::read_dir(welt.ordner.join("tools"))
         .map(|leser| {
             leser
                 .flatten()
@@ -901,7 +911,7 @@ async fn nach_einem_neustart_laeuft_das_programm_weiter() {
     let id = EintragId::neu("devops");
     welt.warte_auf_laeuft(&id).await;
     let programm = welt.programm(&inhalt);
-    let pfad = welt.im_profil(&programm);
+    let pfad = welt.programm_pfad(&programm);
     assert!(pfad.is_file());
 
     welt.kern.beenden().await;
@@ -912,8 +922,8 @@ async fn nach_einem_neustart_laeuft_das_programm_weiter() {
     {
         use std::os::unix::fs::PermissionsExt;
         for offen in [
-            welt.profil.join("tools"),
-            welt.profil.join("tools").join("quiver-devops"),
+            welt.ordner.join("tools"),
+            welt.ordner.join("tools").join("quiver-devops"),
             pfad.parent().expect("Ordner").to_path_buf(),
         ] {
             std::fs::set_permissions(&offen, std::fs::Permissions::from_mode(0o755))

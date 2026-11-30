@@ -21,6 +21,11 @@
 //!   Ein Abbruch des Agenten bricht auch den Aufruf beim Tool ab.
 //! - **Umgebung**: der Prozess erbt **nicht** alles, sondern nur, was in
 //!   [`UMGEBUNG_ERLAUBT`] steht, plus die Werte des Eintrags.
+//! - **Schlüssel** (Vertrag „Schlüssel vom Client“ v1): ein verteiltes
+//!   quiver-Werkzeug ab Fassung [`TOOLS_SCHLUESSEL_AB`] bekommt
+//!   [`VAR_WERKZEUG_DATEN`] und [`VAR_SCHLUESSEL`] und liest den Schlüssel als
+//!   **erste Zeile** von stdin ([`Zugabe`]). Fremde Befehle und ältere
+//!   Werkzeuge bekommen beides nicht.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -67,6 +72,126 @@ pub const WERKZEUG_SCHEMA_BYTES: usize = 64 * 1024;
 pub const AUFRUF_FRIST: Duration = Duration::from_secs(120);
 /// So lange darf ein Aufruf höchstens dauern, auch mit Fortschrittsmeldungen.
 pub const AUFRUF_FRIST_MAX: Duration = Duration::from_secs(15 * 60);
+
+/// Ab dieser Fassung der Werkzeuge gilt der Vertrag „Schlüssel vom Client“:
+/// das Werkzeug liest seinen Schlüssel aus der ersten Zeile von stdin.
+pub const TOOLS_SCHLUESSEL_AB: &str = "0.4.0";
+/// Die Variable mit dem Datenordner **dieses** Eintrags.
+pub const VAR_WERKZEUG_DATEN: &str = "QUIVER_TOOL_DATA";
+/// Die Variable, die sagt, woher der Schlüssel kommt.
+pub const VAR_SCHLUESSEL: &str = "QUIVER_KEY";
+/// Der Wert von [`VAR_SCHLUESSEL`]: eine Zeile auf stdin.
+pub const SCHLUESSEL_STDIN: &str = "stdin";
+/// So lang ist die Schlüsselzeile höchstens: 64 Hex und ein Zeilenende.
+pub const SCHLUESSEL_ZEILE_MAX: usize = 65;
+
+/// Was ein verteiltes Werkzeug ab Fassung [`TOOLS_SCHLUESSEL_AB`] zusätzlich
+/// bekommt: seinen Datenordner und seinen Schlüssel.
+///
+/// Der Schlüssel ist HKDF-SHA256(Hauptschlüssel, info
+/// `quiver-tool/v1/<eintrag_id>`) und gilt nur für diesen Eintrag. Er
+/// steht **nie** in der Umgebung, in Argumenten oder im Protokoll – nur in der
+/// ersten Zeile von stdin. `Debug` gibt ihn nicht aus.
+#[derive(Clone)]
+pub struct Zugabe {
+    /// Der Datenordner dieses Eintrags (`<daten>/<eintrag_id>`).
+    pub daten: std::path::PathBuf,
+    /// Der Schlüssel des Eintrags (32 Byte).
+    schluessel: [u8; 32],
+}
+
+impl Zugabe {
+    /// Die Zeile, die als erste auf stdin geht: 64 kleine Hex-Zeichen und ein
+    /// Zeilenende.
+    ///
+    /// Der Text wird nach dem Schreiben überschrieben ([`zeroize`]).
+    pub fn zeile(&self) -> zeroize::Zeroizing<String> {
+        zeroize::Zeroizing::new(format!("{}\n", hex::encode(self.schluessel)))
+    }
+}
+
+impl Drop for Zugabe {
+    /// Der Schlüssel bleibt nicht im Speicher liegen.
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.schluessel);
+    }
+}
+
+impl std::fmt::Debug for Zugabe {
+    /// Nie der Schlüssel, nur der Ordner.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Zugabe")
+            .field("daten", &self.daten)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Die Zugabe für ein Programm – `None`, wenn es keine geben darf.
+///
+/// Drei Bedingungen, alle nötig: das Programm ist ein **verteiltes**
+/// quiver-Werkzeug (`quiver_domain::ist_verteilt`), seine Fassung ist
+/// mindestens [`TOOLS_SCHLUESSEL_AB`], und der Client hat einen
+/// Hauptschlüssel. Fremde Befehle (`npx`, `docker`, ein fester Pfad) und
+/// ältere Werkzeuge bekommen nichts.
+pub fn zugabe_fuer(
+    id: &EintragId,
+    programm: &str,
+    version: &str,
+    schluessel: Option<[u8; 32]>,
+    daten_wurzel: &std::path::Path,
+) -> Option<Zugabe> {
+    quiver_domain::verteiltes_programm(programm)?;
+    if !quiver_domain::fassung_mindestens(version, TOOLS_SCHLUESSEL_AB) {
+        return None;
+    }
+    Some(Zugabe {
+        daten: daten_wurzel.join(id.als_str()),
+        schluessel: schluessel?,
+    })
+}
+
+/// Datenordner anlegen (0700) und die beiden Variablen setzen.
+///
+/// Beides gehört **vor** den Start: ein Werkzeug, das den Ordner nicht hat,
+/// kann nicht laufen; ein Werkzeug, das die Variablen nicht hat, liest keinen
+/// Schlüssel.
+pub fn zugabe_vorbereiten(
+    kommando: &mut tokio::process::Command,
+    zugabe: &Zugabe,
+) -> anyhow::Result<()> {
+    crate::rechte::ordner_anlegen(&zugabe.daten).map_err(|fehler| {
+        anyhow::anyhow!(
+            "Der Datenordner {} lässt sich nicht anlegen: {fehler}",
+            zugabe.daten.display()
+        )
+    })?;
+    kommando
+        .env(VAR_WERKZEUG_DATEN, &zugabe.daten)
+        .env(VAR_SCHLUESSEL, SCHLUESSEL_STDIN);
+    Ok(())
+}
+
+/// Die Schlüsselzeile als **Allererstes** auf stdin schreiben.
+///
+/// Danach folgt der MCP-Strom auf derselben Leitung; bei einem Anmelde- oder
+/// Einrichtungsbefehl wird stdin geschlossen. Wer zuerst schreibt, gewinnt:
+/// der Schlüssel steht vor jeder MCP-Meldung.
+pub async fn schluessel_schreiben(
+    stdin: &mut (impl tokio::io::AsyncWrite + Unpin),
+    zugabe: &Zugabe,
+) -> anyhow::Result<()> {
+    use tokio::io::AsyncWriteExt as _;
+
+    let zeile = zugabe.zeile();
+    // Der Vertrag sagt: höchstens 128 Byte, ein Werkzeug liest genau eine
+    // Zeile. Was länger wäre, wäre kein Schlüssel mehr.
+    if zeile.len() > SCHLUESSEL_ZEILE_MAX {
+        anyhow::bail!("Die Schlüsselzeile ist zu lang");
+    }
+    stdin.write_all(zeile.as_bytes()).await?;
+    stdin.flush().await?;
+    Ok(())
+}
 
 /// Die Umgebungsvariablen, die ein Werkzeug erben darf. Alles andere – und
 /// damit jeder Fremdschlüssel, jedes Cloud-Token der Shell – bleibt draußen.
@@ -314,13 +439,14 @@ pub async fn verbinden(
     id: &EintragId,
     laufzeit: &Laufzeit,
     protokoll: &Arc<Protokoll>,
+    zugabe: Option<&Zugabe>,
 ) -> anyhow::Result<EintragVerbindung> {
     match laufzeit {
         Laufzeit::Stdio {
             befehl,
             argumente,
             umgebung,
-        } => stdio(id, befehl, argumente, umgebung, protokoll).await,
+        } => stdio(id, befehl, argumente, umgebung, protokoll, zugabe).await,
         Laufzeit::Remote { url, kopfzeilen } => remote(url, kopfzeilen).await,
     }
 }
@@ -331,10 +457,38 @@ async fn stdio(
     argumente: &[String],
     umgebung: &quiver_domain::Werte,
     protokoll: &Arc<Protokoll>,
+    zugabe: Option<&Zugabe>,
+) -> anyhow::Result<EintragVerbindung> {
+    let fund = crate::tools::fuer_eintrag(id, befehl, protokoll)?;
+    // Die Meldung nennt nur den Programmnamen; den Pfad kennt das Protokoll.
+    stdio_mit_programm(
+        id,
+        &fund.pfad,
+        &fund.name(),
+        argumente,
+        umgebung,
+        protokoll,
+        zugabe,
+    )
+    .await
+}
+
+/// Der Start eines Stdio-Werkzeugs mit einem schon gefundenen Programm.
+///
+/// Getrennt von [`stdio`], damit ein Test genau diesen Weg prüfen kann
+/// (Schlüsselzeile vor dem MCP-Strom), ohne die Programmsuche zu bemühen.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn stdio_mit_programm(
+    id: &EintragId,
+    programm: &std::path::Path,
+    anzeigename: &str,
+    argumente: &[String],
+    umgebung: &quiver_domain::Werte,
+    protokoll: &Arc<Protokoll>,
+    zugabe: Option<&Zugabe>,
 ) -> anyhow::Result<EintragVerbindung> {
     let name = id.als_str().to_string();
-    let fund = crate::tools::fuer_eintrag(id, befehl, protokoll)?;
-    let mut kommando = tokio::process::Command::new(&fund.pfad);
+    let mut kommando = tokio::process::Command::new(programm);
     kommando
         .args(argumente)
         .stdin(Stdio::piped())
@@ -345,12 +499,23 @@ async fn stdio(
     // (Windows).
     crate::hilfen::ohne_fenster(kommando.as_std_mut());
     umgebung_setzen(&mut kommando, umgebung);
+    if let Some(zugabe) = zugabe {
+        zugabe_vorbereiten(&mut kommando, zugabe)?;
+    }
 
-    // Die Meldung nennt nur den Programmnamen; den Pfad kennt das Protokoll.
     let mut kind = kommando
         .spawn()
-        .with_context(|| format!("{} lässt sich nicht starten", fund.name()))?;
-    let stdin = kind.stdin.take().context("stdin des Kindprozesses")?;
+        .with_context(|| format!("{anzeigename} lässt sich nicht starten"))?;
+    let mut stdin = kind.stdin.take().context("stdin des Kindprozesses")?;
+    // Der Schlüssel steht **vor** der ersten MCP-Meldung. Geschrieben wird,
+    // bevor rmcp die Leitung übernimmt; danach gehören alle Bytes dem MCP.
+    if let Some(zugabe) = zugabe {
+        if let Err(fehler) = schluessel_schreiben(&mut stdin, zugabe).await {
+            let _ = kind.kill().await;
+            return Err(fehler)
+                .with_context(|| format!("{anzeigename} nimmt den Schlüssel nicht an (stdin)"));
+        }
+    }
     let stdout = kind.stdout.take().context("stdout des Kindprozesses")?;
     if let Some(stderr) = kind.stderr.take() {
         stderr_ins_log(name, stderr, protokoll.clone());
@@ -616,6 +781,284 @@ pub const AUFBAU_TIMEOUT: Duration = Duration::from_secs(20);
 mod tests {
     use super::*;
 
+    /// Ein eindeutiger Testordner (Prozessnummer **und** Zähler: unter macOS
+    /// reicht die Zeit allein nicht).
+    fn ordner(name: &str) -> std::path::PathBuf {
+        static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let pfad = std::env::temp_dir().join(format!(
+            "quiver-zugabe-{}-{nummer}-{name}",
+            std::process::id()
+        ));
+        std::fs::remove_dir_all(&pfad).ok();
+        std::fs::create_dir_all(&pfad).expect("Testordner");
+        pfad
+    }
+
+    fn zugabe(daten: std::path::PathBuf, schluessel: [u8; 32]) -> Zugabe {
+        Zugabe { daten, schluessel }
+    }
+
+    /// Die Bedingungen des Vertrags: nur ein **verteiltes** Werkzeug ab
+    /// Fassung 0.4.0 bekommt Datenordner und Schlüssel.
+    #[test]
+    fn nur_verteilte_werkzeuge_ab_fassung_0_4_0_bekommen_etwas() {
+        let id = EintragId::neu("postfach");
+        let daten = std::path::Path::new("/tmp/quiver-daten");
+        let schluessel = Some([1u8; 32]);
+        let fall = |programm: &str, version: &str, key: Option<[u8; 32]>| {
+            zugabe_fuer(&id, programm, version, key, daten).map(|zugabe| zugabe.daten.clone())
+        };
+        // Ein verteiltes Programm ab 0.4.0: ja.
+        assert_eq!(
+            fall("quiver-m365", "0.4.0", schluessel),
+            Some(daten.join("postfach"))
+        );
+        assert!(fall("/pfad/quiver-m365", "0.5.2", schluessel).is_some());
+        // Ältere Fassung: nein.
+        assert_eq!(fall("quiver-m365", "0.3.9", schluessel), None);
+        assert_eq!(fall("quiver-m365", "0.4.0-beta.1", schluessel), None);
+        // Fremder Befehl: nein, auch bei hoher Fassung.
+        assert_eq!(fall("npx", "9.9.9", schluessel), None);
+        assert_eq!(fall("docker", "9.9.9", schluessel), None);
+        assert_eq!(fall("/opt/eigenes", "9.9.9", schluessel), None);
+        // Ohne Hauptschlüssel (Tresor im Speicher, Entwicklung): nein.
+        assert_eq!(fall("quiver-m365", "0.4.0", None), None);
+    }
+
+    /// Die beiden Variablen und der Datenordner (0700) – und der Schlüssel
+    /// steht in keiner von beiden.
+    #[tokio::test]
+    async fn die_umgebung_hat_den_datenordner_und_die_schluesselquelle() {
+        let basis = ordner("umgebung");
+        let zugabe = zugabe(basis.join("postfach"), [0xab; 32]);
+        let mut kommando = tokio::process::Command::new("gibt-es-nicht");
+        zugabe_vorbereiten(&mut kommando, &zugabe).expect("vorbereitet");
+        let umgebung: std::collections::BTreeMap<String, Option<String>> = kommando
+            .as_std()
+            .get_envs()
+            .map(|(name, wert)| {
+                (
+                    name.to_string_lossy().to_string(),
+                    wert.map(|wert| wert.to_string_lossy().to_string()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            umgebung.get(VAR_WERKZEUG_DATEN).cloned().flatten(),
+            Some(basis.join("postfach").to_string_lossy().to_string())
+        );
+        assert_eq!(
+            umgebung.get(VAR_SCHLUESSEL).cloned().flatten(),
+            Some(SCHLUESSEL_STDIN.to_string())
+        );
+        // Der Schlüssel steht nirgends in der Umgebung.
+        assert!(
+            !umgebung
+                .values()
+                .flatten()
+                .any(|wert| wert.contains("ababab")),
+            "kein Schlüssel in der Umgebung"
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let modus = std::fs::metadata(basis.join("postfach"))
+                .expect("Ordner")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(modus, 0o700, "der Datenordner gehört nur dem Benutzer");
+        }
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// Die Schlüsselzeile ist 64 kleine Hex-Zeichen und ein Zeilenende.
+    #[test]
+    fn die_schluesselzeile_ist_64_hex_und_ein_zeilenende() {
+        let zugabe = zugabe(std::path::PathBuf::from("/tmp/x"), [0x0f; 32]);
+        let zeile = zugabe.zeile();
+        assert_eq!(zeile.len(), SCHLUESSEL_ZEILE_MAX);
+        assert!(zeile.ends_with('\n'));
+        assert_eq!(zeile.trim_end(), "0f".repeat(32));
+        assert!(zeile[..64]
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+        // Kleine Buchstaben, so wie der Vertrag es sagt.
+        assert_eq!(zeile[..64], zeile[..64].to_ascii_lowercase());
+    }
+
+    /// Die Attrappe: kleine Umsetzung des Vertrags auf der Werkzeugseite.
+    ///
+    /// Cargo nennt ihren Pfad für Testläufe (`CARGO_BIN_EXE_…`); in einem
+    /// Unit-Test der Kiste steht sie neben dem Testprogramm im Zielordner.
+    fn attrappe() -> std::path::PathBuf {
+        if let Some(pfad) = std::env::var_os("CARGO_BIN_EXE_quiver-key-stub") {
+            return std::path::PathBuf::from(pfad);
+        }
+        let test = std::env::current_exe().expect("Testprogramm");
+        let name = format!("quiver-key-stub{}", std::env::consts::EXE_SUFFIX);
+        // Der Zielordner ist ein Vorfahr des Testprogramms (bei einem
+        // Arbeitsbereich mit eigenem Zielordner ein paar Ebenen höher).
+        let pfad = test
+            .ancestors()
+            .skip(1)
+            .map(|ordner| ordner.join(&name))
+            .find(|pfad| pfad.is_file())
+            .unwrap_or_else(|| panic!("Attrappe {name} nicht im Zielordner"));
+        pfad
+    }
+
+    #[derive(Debug, serde::Deserialize)]
+    struct Bericht {
+        daten: Option<String>,
+        schluessel_variable: Option<String>,
+        schluessel_gueltig: bool,
+        erste_zeile_laenge: usize,
+        erste_zeile_sha256: String,
+        danach_mcp: bool,
+        marke: Option<String>,
+        pfad_gesetzt: bool,
+    }
+
+    fn bericht(pfad: &std::path::Path) -> Bericht {
+        let text = std::fs::read_to_string(pfad).expect("Bericht der Attrappe");
+        serde_json::from_str(&text).expect("Bericht ist JSON")
+    }
+
+    /// Der ganze Weg: das Werkzeug bekommt die zwei Variablen, die
+    /// Schlüsselzeile als **erstes** auf stdin und danach den MCP-Strom.
+    #[tokio::test]
+    async fn das_werkzeug_liest_den_schluessel_vor_dem_mcp_strom() {
+        let basis = ordner("start");
+        let bericht_pfad = basis.join("bericht.json");
+        let zugabe = zugabe(basis.join("postfach"), [0x5a; 32]);
+        let umgebung =
+            quiver_domain::Werte::from([("QUIVER_ATTRAPPE_MARKE".to_string(), "hier".to_string())]);
+        let protokoll = Arc::new(Protokoll::neu(&basis));
+        let argumente = vec![bericht_pfad.to_string_lossy().to_string()];
+
+        // Der Aufbau scheitert (die Attrappe antwortet nicht auf `initialize`)
+        // – was sie gesehen hat, steht trotzdem im Bericht.
+        let ergebnis = stdio_mit_programm(
+            &EintragId::neu("postfach"),
+            &attrappe(),
+            "quiver-key-stub",
+            &argumente,
+            &umgebung,
+            &protokoll,
+            Some(&zugabe),
+        )
+        .await;
+        drop(ergebnis);
+
+        let bericht = bericht(&bericht_pfad);
+        assert_eq!(
+            bericht.daten,
+            Some(basis.join("postfach").to_string_lossy().to_string()),
+            "der Datenordner dieses Eintrags"
+        );
+        assert_eq!(
+            bericht.schluessel_variable.as_deref(),
+            Some(SCHLUESSEL_STDIN)
+        );
+        assert!(bericht.schluessel_gueltig, "64 kleine Hex-Zeichen");
+        assert_eq!(bericht.erste_zeile_laenge, 64);
+        assert_eq!(
+            bericht.erste_zeile_sha256,
+            hex::encode(<sha2::Sha256 as sha2::Digest>::digest(
+                zugabe.zeile().as_bytes()
+            )),
+            "genau der abgeleitete Schlüssel"
+        );
+        assert!(bericht.danach_mcp, "nach dem Schlüssel folgt der MCP-Strom");
+        assert_eq!(bericht.marke.as_deref(), Some("hier"), "Werte des Eintrags");
+        assert!(bericht.pfad_gesetzt, "die gefilterte Umgebung bleibt");
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// Ohne Zugabe (ältere Fassung, fremder Befehl): keine Variablen, keine
+    /// Schlüsselzeile – stdin ist zu.
+    #[tokio::test]
+    async fn ohne_zugabe_bekommt_das_programm_nichts() {
+        let basis = ordner("ohne");
+        let bericht_pfad = basis.join("bericht.json");
+        let befehl = crate::anmeldung::Befehl {
+            programm: attrappe().to_string_lossy().to_string(),
+            argumente: vec![bericht_pfad.to_string_lossy().to_string()],
+            umgebung: quiver_domain::Werte::new(),
+            vorlage: Laufzeit::Stdio {
+                befehl: "quiver-key-stub".to_string(),
+                argumente: Vec::new(),
+                umgebung: quiver_domain::Werte::new(),
+            },
+        };
+        let protokoll = Arc::new(Protokoll::neu(&basis));
+        let ausgang = crate::anmeldung::befehl_laufen(
+            &EintragId::neu("postfach"),
+            &befehl,
+            Some(Duration::from_secs(20)),
+            None,
+            &protokoll,
+            None,
+        )
+        .await
+        .expect("Befehl läuft");
+        assert_eq!(ausgang.code, Some(0));
+
+        let bericht = bericht(&bericht_pfad);
+        assert_eq!(bericht.daten, None);
+        assert_eq!(bericht.schluessel_variable, None);
+        assert!(!bericht.schluessel_gueltig, "keine Schlüsselzeile");
+        assert!(!bericht.danach_mcp, "stdin ist zu");
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// Ein Anmeldebefehl mit Zugabe: die Schlüsselzeile kommt, danach wird
+    /// stdin geschlossen.
+    #[tokio::test]
+    async fn ein_anmeldebefehl_bekommt_die_zeile_und_dann_ein_ende() {
+        let basis = ordner("anmeldung");
+        let bericht_pfad = basis.join("bericht.json");
+        let zugabe = zugabe(basis.join("postfach"), [0x11; 32]);
+        let befehl = crate::anmeldung::Befehl {
+            programm: attrappe().to_string_lossy().to_string(),
+            argumente: vec![bericht_pfad.to_string_lossy().to_string()],
+            umgebung: quiver_domain::Werte::new(),
+            vorlage: Laufzeit::Stdio {
+                befehl: "quiver-key-stub".to_string(),
+                argumente: Vec::new(),
+                umgebung: quiver_domain::Werte::new(),
+            },
+        };
+        let protokoll = Arc::new(Protokoll::neu(&basis));
+        let ausgang = crate::anmeldung::befehl_laufen(
+            &EintragId::neu("postfach"),
+            &befehl,
+            Some(Duration::from_secs(20)),
+            None,
+            &protokoll,
+            Some(&zugabe),
+        )
+        .await
+        .expect("Befehl läuft");
+        assert_eq!(ausgang.code, Some(0));
+
+        let bericht = bericht(&bericht_pfad);
+        assert_eq!(
+            bericht.daten,
+            Some(basis.join("postfach").to_string_lossy().to_string())
+        );
+        assert_eq!(
+            bericht.schluessel_variable.as_deref(),
+            Some(SCHLUESSEL_STDIN)
+        );
+        assert!(bericht.schluessel_gueltig);
+        assert!(!bericht.danach_mcp, "danach ist stdin geschlossen");
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
     #[tokio::test]
     async fn unbekannter_befehl_ist_ein_fehler() {
         let laufzeit = Laufzeit::Stdio {
@@ -630,7 +1073,7 @@ mod tests {
         let ordner =
             std::env::temp_dir().join(format!("quiver-laufzeit-{}-{nummer}", std::process::id()));
         let protokoll = Arc::new(Protokoll::neu(&ordner));
-        let ergebnis = verbinden(&EintragId::neu("test"), &laufzeit, &protokoll).await;
+        let ergebnis = verbinden(&EintragId::neu("test"), &laufzeit, &protokoll, None).await;
         assert!(ergebnis.is_err(), "Start muss scheitern");
         // Die Meldung nennt den Namen, nicht den Ort des Programms.
         let text = format!("{:#}", ergebnis.err().expect("Fehler"));

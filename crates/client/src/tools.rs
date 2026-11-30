@@ -6,7 +6,8 @@
 //! Der Client bringt **keine** Werkzeuge mehr mit. Es gibt zwei Fälle:
 //!
 //! - **Vom Server verteilt:** ein reiner Name, der mit `quiver-` beginnt. Das
-//!   Programm liegt im Profil unter `tools/<name>/<sha256>/<programm>`
+//!   Programm liegt im Datenordner des Geräts unter
+//!   `tools/<name>/<sha256>/<programm>` ([`crate::werkzeuge::Datenorte`])
 //!   ([`crate::werkzeuge`]) und wird vor jedem Start geprüft.
 //! - **Alles andere:** `npx`, `uvx`, `docker`, ein Pfad zu einem eigenen
 //!   Programm. Das gilt wie bisher: ein reiner Name wird im `PATH` gesucht,
@@ -17,7 +18,7 @@
 //!
 //! [`ORDNER_SCHALTER`] (`QUIVER_TOOLS_DIR`) bleibt für die Entwicklung: ein
 //! Ordner, in dem die Programme flach liegen, überschreibt die Ablage im
-//! Profil. Damit lässt sich ein ausgecheckter Stand ohne Server ausprobieren.
+//! Datenordner. Damit lässt sich ein ausgecheckter Stand ohne Server ausprobieren.
 //!
 //! Die Meldung an den Benutzer nennt nie einen fremden Dateipfad, sondern nur
 //! den Programmnamen und den Grund; der volle Pfad steht allein im örtlichen

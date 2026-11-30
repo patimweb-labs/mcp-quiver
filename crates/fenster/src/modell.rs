@@ -644,6 +644,7 @@ mod tests {
             anmeldewege: None,
             protokoll_fuer_agenten: false,
             tresor_fehler: None,
+            schluessel: None,
             profil_hinweis: None,
             update: quiver_client::UpdateLage::Unbekannt,
             vorgaben: quiver_client::Vorgaben::default(),

@@ -20,6 +20,11 @@ path = "src/bin/quiver-demo-mcp.rs"
 name = "quiver-anmelde-attrappe"
 path = "src/bin/quiver-anmelde-attrappe.rs"
 
+# Attrappe für den Vertrag „Schlüssel vom Client“ (Schlüsselzeile auf stdin).
+[[bin]]
+name = "quiver-key-stub"
+path = "src/bin/quiver-key-stub.rs"
+
 [dependencies]
 # Systembrowser ohne Shell (Anmeldung am Server).
 open = "5"
@@ -41,6 +46,15 @@ futures-util = "0.3"
 base64 = "0.22"
 chacha20poly1305 = "0.10"
 rand = "0.9"
+# Schlüssel ableiten (Hauptschlüssel → je Werkzeug, Client-Tresor).
+hkdf = "0.13"
+zeroize = "1"
+# Schlüsselspeicher des Systems: macOS Schlüsselbund, Windows
+# Anmeldeinformationsverwaltung, unter Linux der Secret Service (rein in Rust,
+# zbus – kein libdbus/C). Die Merkmalswahl `v1` bildet die alte Schnittstelle
+# (Dienst + Konto) auf den Systemspeicher ab; fällt er aus, nimmt der Client
+# eine Datei (`schluesselspeicher::Datei`).
+keyring = { version = "4", default-features = false, features = ["v1"] }
 # Schlüssel für die verschlüsselte Sicherung der Einstellungen (Aufgabe 15).
 argon2 = "0.6"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }

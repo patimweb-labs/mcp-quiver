@@ -309,11 +309,16 @@ protocol: [docs/client.md](docs/client.md).
 - **The server runs no tools.** It stores the library, the assignment and the
   users. It never sees a tool password, a tool token or a tool call.
 - **Credentials live on the device.** The client keeps them in an encrypted
-  vault file (`XChaCha20-Poly1305`, key file next to it, folder `0700`, files
-  `0600`). This protects against accidental reading — `cat`, `grep`, a backup of
-  one file, an agent. It is **not** a defence against someone who has the
-  user's account; that person can read the key file too. The same is true for
-  an OS keychain ([ADR 0001](docs/adr/0001-tresor-datei-statt-schluesselbund.md)).
+  vault file (`XChaCha20-Poly1305`, folder `0700`, files `0600`); the key for it
+  does **not** lie next to it but in the system key store (macOS Keychain,
+  Windows Credential Manager, Linux Secret Service), asked for the client only
+  ([ADR 0006](docs/adr/0006-hauptschluessel-im-schluesselspeicher.md)). When a
+  tool starts it receives its own key derived from that one; the client's vault
+  stays unreadable for it. This protects against accidental reading — `cat`,
+  `grep`, a backup of the files, an agent. It is **not** a defence against
+  malware running as the same user: it can query the key store just as well.
+  Where there is no system store, the client falls back to a file in the profile
+  and says so in the window (“protected as a file only”).
 - **Agents see tools, not credentials.** Each agent gets its own token for the
   local endpoint. It never receives a tool password or a Microsoft token; the
   client adds those when it starts or calls the tool.

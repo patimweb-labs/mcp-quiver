@@ -2,6 +2,11 @@
 
 Stand: 2026-11-23 · gilt für mcp-quiver (Client), quiver-m365 und quiver-zep
 
+> **Nachtrag:** Für den Client gilt seit [ADR 0006](0006-hauptschluessel-im-schluesselspeicher.md)
+> wieder ein Hauptschlüssel im Schlüsselspeicher des Systems (mit Datei-Rückfall);
+> die Tresor-Datei und ihr Aufbau bleiben, nur die Schlüsseldatei daneben
+> entfällt. Für die Werkzeuge selbst gilt dieser Beschluss unverändert.
+
 ## Kontext
 
 Der Client (Geräte-Token, Werte mit `quelle: geheim`), quiver-m365 (Refresh-Token) und

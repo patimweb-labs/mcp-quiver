@@ -237,6 +237,7 @@ impl Drop for Pruefung {
 fn konfig_fuer(ordner: &std::path::Path) -> KernKonfig {
     KernKonfig {
         profil: ordner.join("profil"),
+        datenorte: quiver_client::Datenorte::unter(ordner),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -599,7 +600,9 @@ async fn eine_zu_grosse_meldung_startet_den_eintrag_neu() {
 async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
     let ordner = tempfile::tempdir().expect("Ordner");
     let profil = ordner.path().join("profil");
-    let tresor = DateiTresor::fuer_profil(&profil);
+    // Dateischlüssel (so wie bei den Werkzeugen): dieser Test prüft das
+    // „Neu beginnen“ und darf den Schlüsselbund des Systems nicht anfassen.
+    let tresor = DateiTresor::im_ordner(profil.join("tresor"));
     tresor
         .schreiben("geraet-token", "token-von-gestern")
         .expect("schreibbar");
@@ -609,8 +612,9 @@ async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
 
     let kern = Kern::starten(KernKonfig {
         profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
-        tresor: std::sync::Arc::new(DateiTresor::fuer_profil(&profil)),
+        tresor: std::sync::Arc::new(DateiTresor::im_ordner(profil.join("tresor"))),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
@@ -660,6 +664,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
 
     let kern = Kern::starten(KernKonfig {
         profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -690,6 +695,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
     // Ein zweiter Kern auf demselben Profil startet nicht.
     let zweiter = Kern::starten(KernKonfig {
         profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -704,7 +710,8 @@ async fn kaputtes_profil_und_zweiter_kern() {
     kern.beenden().await;
     // Nach dem Beenden ist das Profil wieder frei (ein Neustart).
     let nach = Kern::starten(KernKonfig {
-        profil,
+        profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -748,7 +755,8 @@ async fn eine_unbrauchbare_kennung_startet_nicht() {
     .expect("schreibbar");
 
     let kern = Kern::starten(KernKonfig {
-        profil,
+        profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),

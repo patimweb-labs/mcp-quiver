@@ -113,23 +113,24 @@ deny = [
 [[bans.skip]]
 name = "base64"   # 0.22.1/0.23.1
 [[bans.skip]]
-name = "block-buffer"   # 0.10.4/0.12.1
-[[bans.skip]]
 name = "chacha20"   # 0.10.2/0.9.1
+# Die Kette der Blockchiffren: `chacha20poly1305` (Client-Tresor) rechnet mit
+# cipher 0.4, `secret-service` (Secret Service unter Linux, Schlüsselspeicher)
+# mit cipher 0.5. Beide sind RustCrypto, kein eigener Code benutzt sie direkt.
+[[bans.skip]]
+name = "cipher"   # 0.5.2/0.4.4
+[[bans.skip]]
+name = "inout"   # 0.2.6/0.1.4
 [[bans.skip]]
 name = "cpufeatures"   # 0.2.17/0.3.1
 [[bans.skip]]
 name = "crypto-common"   # 0.1.7/0.2.2
-[[bans.skip]]
-name = "digest"   # 0.10.7/0.11.3
 [[bans.skip]]
 name = "getrandom"   # 0.2.17/0.3.4/0.4.3
 [[bans.skip]]
 name = "rand"   # 0.10.4/0.9.5
 [[bans.skip]]
 name = "rand_core"   # 0.10.1/0.6.4/0.9.5
-[[bans.skip]]
-name = "sha2"   # 0.10.9/0.11.1
 [[bans.skip]]
 name = "pastey"   # 0.1.1/0.2.3
 
