@@ -40,6 +40,7 @@ import type {
   MeinProfil,
   MeinTool,
   PruefspurEintrag,
+  PruefspurStand,
   Rolle,
   Satz,
   SatzId,
@@ -604,5 +605,10 @@ export class Client {
     return anfrage<PruefspurEintrag[]>(
       `${API_BASIS}/admin/pruefspur?limit=${encodeURIComponent(String(limit))}`,
     );
+  }
+
+  /** Hängen die Zeilen der Prüfspur aneinander? */
+  pruefspurStand(): Promise<PruefspurStand> {
+    return anfrage<PruefspurStand>(`${API_BASIS}/admin/pruefspur/stand`);
   }
 }

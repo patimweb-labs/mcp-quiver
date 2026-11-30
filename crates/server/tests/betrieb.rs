@@ -163,3 +163,114 @@ async fn langsamer_rumpf_laeuft_in_das_zeitlimit() {
         .await;
     assert_eq!(status, 408, "langsamer Client bekommt 408");
 }
+
+// ------------------------------------------------ Dokumentierte Container
+
+/// Die Schalter, die ein dokumentierter `docker run` des Servers tragen muss.
+const CONTAINER_SCHALTER: &[(&str, &str)] = &[
+    ("--read-only", "Wurzeldateisystem nicht beschreibbar"),
+    ("--tmpfs /tmp", "nur /tmp ist ein tmpfs"),
+    ("--cap-drop", "keine Kernel-Rechte"),
+    ("no-new-privileges", "kein Aufstieg über setuid"),
+    ("--memory", "Grenze für Speicher"),
+    ("--pids-limit", "Grenze für Prozesse"),
+];
+
+/// Jedes `docker run` des Servers in der Doku trägt dieselben Grenzen wie
+/// `docs/betrieb.md`. Beispiele, die nur einen Teil nennen, sind der Weg, auf
+/// dem eine Härtung still verloren geht.
+#[test]
+fn dokumentierte_container_laeufe_tragen_die_grenzen() {
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .expect("Wurzel des Baums")
+        .to_path_buf();
+    let mut dateien = vec![
+        wurzel.join("README.md"),
+        wurzel.join("README.de.md"),
+        wurzel.join("docs/haertung.md"),
+    ];
+    for ordner in ["docs"] {
+        for eintrag in std::fs::read_dir(wurzel.join(ordner))
+            .expect("docs")
+            .flatten()
+        {
+            let pfad = eintrag.path();
+            if pfad.extension().and_then(|e| e.to_str()) == Some("md") {
+                dateien.push(pfad);
+            }
+        }
+    }
+
+    let mut geprueft = 0usize;
+    for datei in dateien {
+        let Ok(text) = std::fs::read_to_string(&datei) else {
+            continue;
+        };
+        for block in codebloecke(&text) {
+            if !block.contains("docker run") || !block.contains("mcp-quiver-server") {
+                continue;
+            }
+            geprueft += 1;
+            for (schalter, warum) in CONTAINER_SCHALTER {
+                assert!(
+                    block.contains(schalter),
+                    "{}: `docker run` ohne {schalter} ({warum}):\n{block}",
+                    datei.display()
+                );
+            }
+        }
+    }
+    assert!(
+        geprueft >= 2,
+        "kein einziges dokumentiertes Beispiel gefunden – die Suche ist kaputt"
+    );
+}
+
+/// Oberfläche und Programme im Abbild gehören `root` und sind nur lesbar: der
+/// Dienst (UID 10001) kann sie damit nicht austauschen.
+#[test]
+fn programme_und_oberflaeche_gehoeren_root() {
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .expect("Wurzel des Baums");
+    let dockerfile = std::fs::read_to_string(wurzel.join("Dockerfile")).expect("Dockerfile");
+    let mut geprueft = 0usize;
+    for zeile in dockerfile.lines() {
+        let zeile = zeile.trim();
+        if !zeile.starts_with("COPY ") {
+            continue;
+        }
+        if !zeile.contains("/opt/quiver/admin") && !zeile.contains("/opt/quiver/tools") {
+            continue;
+        }
+        geprueft += 1;
+        assert!(
+            !zeile.contains("--chown"),
+            "Oberfläche und Programme dürfen nicht dem Dienstbenutzer gehören: {zeile}"
+        );
+    }
+    assert_eq!(geprueft, 2, "beide Kopien stehen im Dockerfile");
+}
+
+/// Die eingezäunten Codeblöcke eines Markdown-Textes.
+fn codebloecke(text: &str) -> Vec<String> {
+    let mut bloecke = Vec::new();
+    let mut aktuell: Option<String> = None;
+    for zeile in text.lines() {
+        if zeile.trim_start().starts_with("```") {
+            match aktuell.take() {
+                Some(block) => bloecke.push(block),
+                None => aktuell = Some(String::new()),
+            }
+            continue;
+        }
+        if let Some(block) = aktuell.as_mut() {
+            block.push_str(zeile);
+            block.push('\n');
+        }
+    }
+    bloecke
+}

@@ -234,14 +234,32 @@ fn nur_gepruefte_pakete_des_eigenen_systems_werden_angeboten() {
 }
 
 #[test]
-fn nur_adressen_mit_https_oder_loopback() {
+fn nur_die_auslieferungs_hosts_und_loopback() {
+    // Die Hosts, die ein GitHub-Release nennt.
     assert!(adresse_erlaubt("https://github.com/a/b.zip"));
+    assert!(adresse_erlaubt(
+        "https://objects.githubusercontent.com/github-production-release-asset/x/y?token=1"
+    ));
+    assert!(adresse_erlaubt(
+        "https://release-assets.githubusercontent.com/releases/download/v1/a.tar.gz"
+    ));
+    // Loopback für Tests und die Entwicklung.
     assert!(adresse_erlaubt("http://127.0.0.1:8080/download/x"));
     assert!(adresse_erlaubt("http://localhost:1/x"));
+    assert!(adresse_erlaubt("http://[::1]:8740/x"));
+    // Alles andere gilt nicht – auch nicht mit `https`.
     assert!(!adresse_erlaubt("http://example.test/x"));
+    assert!(!adresse_erlaubt("https://example.test/x"));
+    assert!(!adresse_erlaubt("https://10.0.0.5/x"));
+    assert!(!adresse_erlaubt("https://intern.example.test/paket.tar.gz"));
+    assert!(!adresse_erlaubt("https://github.com.example.test/x"));
+    assert!(!adresse_erlaubt("https://user@github.com/x"));
+    assert!(!adresse_erlaubt("ftp://github.com/x"));
     assert!(!adresse_erlaubt("ftp://example.test/x"));
     assert!(!adresse_erlaubt("javascript:alert(1)"));
     assert!(!adresse_erlaubt(""));
+    // Ein anderer Port auf einem erlaubten Host ist derselbe Host.
+    assert!(adresse_erlaubt("https://github.com:443/a/b.zip"));
 }
 
 #[test]

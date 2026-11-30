@@ -19,7 +19,8 @@ Er bringt selbst keine mit. Ordner neben dem Programm und Tools im Client-Paket 
 
 - Das Server-Abbild enthält die Programme je Plattform (Windows x64, macOS arm64 und x64, Linux x64 und arm64), komprimiert, aus dem
   festgelegten Release von quiver-tools (Aufgabe 38), geprüft gegen dessen Prüfsummen. Zusätzlich kann der Betreiber weitere Programme
-  in `<daten>/tools/<system>/` legen (nur root-Admin am Server, nicht über die Weboberfläche).
+  über `QUIVER_PROGRAMME` in einem Ordner ablegen, den root gehört und den der
+  Dienst nur lesen kann (nicht über die Weboberfläche).
 - `GET /geraet/tools/{name}?system=…&arch=…` (nur mit Geräte-Token, nur Tools aus dem Soll dieses Geräts), gestreamt, Größengrenze,
   Drossel, ETag. Der Soll-Eintrag nennt je Tool Version, Größe, SHA-256 für das System des Geräts (der Client meldet System und
   Architektur). Änderung der Programme ändert die Revision.

@@ -49,6 +49,28 @@ Die Quelle ist im Betrieb fest auf das Repository des Projekts gestellt; Tests
 und Entwicklung dürfen `QUIVER_UPDATE_QUELLE` auf eine Loopback-Adresse zeigen
 lassen.
 
+## Woher Pakete geladen werden
+
+Der Server holt ein Paket nur von den Hosts, die ein GitHub-Release nennt:
+`github.com`, `objects.githubusercontent.com` und
+`release-assets.githubusercontent.com` (in Tests Loopback). Eine andere
+Adresse — auch eine `https`-Adresse im eigenen Netz — wird nicht geholt; die
+Liste steht als `DOWNLOAD_HOSTS` in `crates/domain/src/updates.rs`, und
+Weiterleitungen auf eine andere Adresse gelten nicht.
+
+## Wie viel Platz die Ablage belegen darf
+
+Die Pakete liegen unter `<daten>/updates/<version>/` — im selben Verzeichnis
+wie die Datenbank. Damit eine volle Platte nicht jede Schreiboperation anhält:
+
+* **2 GiB** insgesamt. Ist die Ablage größer, weicht die **älteste** Version;
+  aufgeräumt wird beim Start und nach jedem neuen Paket.
+* Bleiben weniger als **1 GiB** frei, wird nichts mehr geladen: das Gerät
+  bekommt **503** statt eines halb geschriebenen Pakets.
+* Je Version und Paket läuft **ein** Ladevorgang. Zehn Geräte, die dasselbe
+  Paket gleichzeitig abrufen, ergeben einen Download und neun Antworten aus
+  der Ablage.
+
 ## Was der Client zeigt
 
 Der Client fragt seinen Server höchstens alle sechs Stunden (Streuung 30

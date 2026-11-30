@@ -59,7 +59,11 @@ impl Pruefung {
             std::process::id()
         ));
         benutzer::root_setzen_auf_platte(&ordner, ROOT_EMAIL, ROOT_PASSWORT).expect("Root setzen");
-        let router = app(Konfig::neu(&ordner)).await.expect("App baut");
+        let mut konfig = Konfig::neu(&ordner);
+        // Die Tests legen ihre Programme in `<daten>/tools` ab; beim echten
+        // Start fällt ein Ordner weg, den der Dienst beschreiben kann.
+        konfig.programme = vec![ordner.join("tools")];
+        let router = app(konfig).await.expect("App baut");
         let mut p = Self {
             ordner,
             router,
@@ -232,6 +236,18 @@ impl Pruefung {
             Some(json!(gruppe)),
         )
         .await
+    }
+
+    /// Einen bereits abgelaufenen Code ablegen (acht Zeichen, wie ein echter).
+    fn abgelaufener_code(&self) -> String {
+        let conn = rusqlite::Connection::open(self.ordner.join("quiver.db")).expect("Datenbank");
+        conn.execute(
+            "INSERT OR REPLACE INTO codes (code, gruppen_json, gueltig_bis) \
+             VALUES (?1, '[]', ?2)",
+            rusqlite::params!["ABGELAUF", "2020-01-01T00:00:00Z"],
+        )
+        .expect("Code abgelegt");
+        String::from("ABGELAUF")
     }
 
     async fn code_anlegen(&self, gruppen: &[&str], minuten: Option<u32>) -> Code {
@@ -579,15 +595,16 @@ async fn codes_sind_einmalig_und_laufen_ab() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(rumpf["fehler"].is_string());
 
-    // Abgelaufener Code → 410.
-    let kurz = p.code_anlegen(&[], Some(0)).await;
+    // Abgelaufener Code → 410. Die API legt nur gültige an (1 bis 525600
+    // Minuten), deshalb kommt dieser von Hand in die Ablage.
+    let kurz = p.abgelaufener_code();
     let (status, rumpf) = p
         .anfrage(
             "POST",
             "/anmelden",
             None,
             Some(json!(Anmelden {
-                code: kurz.code,
+                code: kurz,
                 name: "Rechner C".into()
             })),
         )
@@ -1268,6 +1285,80 @@ async fn rumpfgrenze_je_route() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{rumpf}");
 }
 
+/// Die Ströme haben ein eigenes Kontingent, das deutlich unter dem
+/// Verbindungslimit liegt: selbst wenn alle Ströme offen sind, bleibt für
+/// Anmeldung und Verwaltung genug Platz.
+#[test]
+fn stroeme_lassen_plaetze_frei() {
+    const {
+        assert!(
+            quiver_server::STROEME_GESAMT * 4 <= quiver_server::betrieb::VERBINDUNGEN,
+            "Ströme dürfen höchstens ein Viertel der Verbindungen belegen"
+        );
+        assert!(
+            quiver_server::STROEME_JE_GERAET > 0,
+            "ein Gerät braucht mindestens einen Strom"
+        );
+        assert!(
+            quiver_server::STROEME_JE_GERAET * 4 <= quiver_server::STROEME_GESAMT,
+            "ein einzelnes Gerät soll das Gesamtkontingent nicht allein füllen"
+        );
+    }
+}
+
+/// Volle Ströme legen Anmeldung und Verwaltung nicht lahm: die Ströme zählen
+/// in ihrem eigenen Kontingent, nicht gegen die Verbindungen der übrigen Wege.
+#[tokio::test]
+async fn volle_stroeme_lassen_anmeldung_und_verwaltung_zu() {
+    let p = Pruefung::neu().await;
+    let je_geraet = quiver_server::STROEME_JE_GERAET;
+    let geraete = quiver_server::STROEME_GESAMT.div_ceil(je_geraet);
+
+    let mut offen = Vec::new();
+    for nummer in 0..geraete {
+        let code = p.code_anlegen(&[], Some(60)).await;
+        let geraet = p
+            .anmelden(&code.code, &format!("Stromgeraet {nummer}"))
+            .await;
+        for strom in 0..je_geraet {
+            let anfrage = Request::builder()
+                .uri("/api/v1/geraet/ereignisse")
+                .header("host", HOST)
+                .header("authorization", format!("Bearer {}", geraet.token))
+                .body(Body::empty())
+                .expect("Anfrage");
+            let antwort = p.router.clone().oneshot(anfrage).await.expect("Antwort");
+            assert_eq!(
+                antwort.status(),
+                StatusCode::OK,
+                "Gerät {nummer}, Strom {strom}"
+            );
+            offen.push(antwort);
+        }
+    }
+
+    // Ein weiterer Strom wird abgewiesen – das Kontingent ist voll.
+    let code = p.code_anlegen(&[], Some(60)).await;
+    let geraet = p.anmelden(&code.code, "Weiteres Gerät").await;
+    let anfrage = Request::builder()
+        .uri("/api/v1/geraet/ereignisse")
+        .header("host", HOST)
+        .header("authorization", format!("Bearer {}", geraet.token))
+        .body(Body::empty())
+        .expect("Anfrage");
+    let antwort = p.router.clone().oneshot(anfrage).await.expect("Antwort");
+    assert_eq!(antwort.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // Anmeldung und Verwaltung gehen trotzdem: sie haben ihren Platz.
+    let code = p.code_anlegen(&[], Some(60)).await;
+    let neu = p.anmelden(&code.code, "Trotz voller Ströme").await;
+    assert!(!neu.token.is_empty());
+    let (status, rumpf) = p.admin("GET", "/admin/ueberblick", None).await;
+    assert_eq!(status, StatusCode::OK, "{rumpf}");
+
+    drop(offen);
+}
+
 #[tokio::test]
 async fn ereignis_stroeme_sind_begrenzt() {
     let p = Pruefung::neu().await;
@@ -1729,6 +1820,26 @@ async fn zu_grosse_texte_und_zu_viele_felder_sind_422() {
     gruppe_lang.titel = "G".repeat(121);
     let (status, _) = p.put_gruppe(&gruppe_lang).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let mut gruppe_lang = gruppe(&"g".repeat(81), &[]);
+    gruppe_lang.titel = String::from("Gruppe");
+    let (status, _) = p.put_gruppe(&gruppe_lang).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Satz-Name 80.
+    for satz_lang in [
+        Satz {
+            titel: "S".repeat(121),
+            ..satz("basis", "wetter", json!({}))
+        },
+        Satz {
+            id: SatzId::neu("s".repeat(81)),
+            ..satz("basis", "wetter", json!({}))
+        },
+    ] {
+        let (status, rumpf) = p.put_satz(&satz_lang).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rumpf}");
+    }
 }
 
 #[tokio::test]
@@ -1778,6 +1889,153 @@ async fn eine_meldung_wird_gekuerzt_und_nicht_abgelehnt() {
     );
     let text = meldung["eintraege"][0][1]["text"].as_str().expect("Text");
     assert_eq!(text.chars().count(), 501, "gekürzt mit …");
+}
+
+// ------------------------------------- Härtung: Grenzen der Werte
+
+/// Ein Einmal-Code gilt zwischen einer Minute und einem Jahr: ein unsinniger
+/// Wert ist **422** und beendet keinen Handler.
+#[tokio::test]
+async fn minuten_eines_einmal_codes_sind_begrenzt() {
+    let p = Pruefung::neu().await;
+
+    for minuten in [0u32, 525_601, 4_294_967_295] {
+        let (status, rumpf) = p
+            .admin(
+                "POST",
+                "/admin/codes",
+                Some(json!({ "gruppen": [], "minuten": minuten, "unbegrenzt": false })),
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "minuten={minuten}: {rumpf}"
+        );
+    }
+
+    // Die Ränder gehen, und `unbegrenzt` bleibt unberührt.
+    for minuten in [1u32, 525_600] {
+        let (status, rumpf) = p
+            .admin(
+                "POST",
+                "/admin/codes",
+                Some(json!({ "gruppen": [], "minuten": minuten, "unbegrenzt": false })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "minuten={minuten}: {rumpf}");
+    }
+    let (status, rumpf) = p
+        .admin(
+            "POST",
+            "/admin/codes",
+            Some(json!({ "gruppen": [], "unbegrenzt": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rumpf}");
+    assert!(rumpf["gueltig_bis"].is_null(), "{rumpf}");
+}
+
+/// Ein Gerätename hat überall dieselbe Länge – auch beim Anmelden mit einem
+/// Einmal-Code.
+#[tokio::test]
+async fn ein_zu_langer_geraetname_wird_abgelehnt() {
+    let p = Pruefung::neu().await;
+    let code = p.code_anlegen(&[], Some(60)).await;
+
+    let (status, rumpf) = p
+        .anfrage(
+            "POST",
+            "/anmelden",
+            None,
+            Some(json!({ "code": code.code, "name": "n".repeat(5000) })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rumpf}");
+    // Der Code ist dabei nicht verbraucht: mit einem passenden Namen geht es.
+    let geraet = p.anmelden(&code.code, &"n".repeat(80)).await;
+    assert_eq!(geraet.geraet.name.chars().count(), 80);
+
+    // Dasselbe beim Umbenennen in der Verwaltung und in der eigenen Sicht.
+    let (status, rumpf) = p
+        .admin(
+            "PUT",
+            &format!("/admin/geraete/{}", geraet.geraet.id),
+            Some(json!({ "name": "n".repeat(5000), "gruppen": [], "gesperrt": false })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rumpf}");
+}
+
+/// Die Programmliste einer Meldung kommt vom Gerät: auch ihre Felder werden
+/// gekürzt, nicht übernommen.
+#[tokio::test]
+async fn die_programmliste_einer_meldung_wird_gekuerzt() {
+    let p = Pruefung::neu().await;
+    let geraet = p.aufbau().await;
+    let (status, rumpf) = p
+        .anfrage(
+            "POST",
+            "/geraet/meldung",
+            Some(&geraet.token),
+            Some(json!({
+                "revision": "r".repeat(500),
+                "client_version": "1.0.0",
+                "eintraege": [],
+                "programme": [{
+                    "name": "n".repeat(500),
+                    "version": "v".repeat(500),
+                    "groesse": 1,
+                    "sha256": "a".repeat(500),
+                    "system": "s".repeat(500),
+                    "arch": "a".repeat(500),
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{rumpf}");
+
+    let (status, liste) = p.admin("GET", "/admin/geraete", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let meldung = &liste[0]["meldung"];
+    assert_eq!(
+        meldung["revision"].as_str().expect("Text").chars().count(),
+        64
+    );
+    let programm = &meldung["programme"][0];
+    assert_eq!(programm["name"].as_str().expect("Text").chars().count(), 81);
+    assert_eq!(
+        programm["version"].as_str().expect("Text").chars().count(),
+        65
+    );
+    assert_eq!(
+        programm["system"].as_str().expect("Text").chars().count(),
+        81
+    );
+    assert_eq!(programm["arch"].as_str().expect("Text").chars().count(), 81);
+}
+
+/// Ein Code, der länger ist als die Vertragsform, wird **vor** der Drossel
+/// abgewiesen – und landet damit nicht in der Drossel-Karte.
+#[tokio::test]
+async fn ein_ueberlanger_code_kommt_nicht_in_die_drossel() {
+    let p = Pruefung::neu().await;
+    let lang = "Z".repeat(60_000);
+    for nummer in 0..20 {
+        let (status, rumpf) = p
+            .anfrage(
+                "POST",
+                "/anmelden",
+                None,
+                Some(json!({ "code": lang, "name": "Testrechner" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "Versuch {nummer}: {rumpf}");
+    }
+    // Danach ist die Adresse nicht gesperrt: ein richtiger Code geht sofort.
+    let code = p.code_anlegen(&[], Some(60)).await;
+    let geraet = p.anmelden(&code.code, "Testrechner").await;
+    assert!(!geraet.token.is_empty());
 }
 
 // ------------------------------------ Härtung: unbekannter Satz (15)

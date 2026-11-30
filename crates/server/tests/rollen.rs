@@ -714,6 +714,93 @@ async fn die_gruppenrolle_braucht_eine_rueckfrage_mit_der_zahl() {
     .await;
 }
 
+/// Die Prüfspur nennt das **Ziel**: beim Anlegen die Kennung aus dem Pfad, beim
+/// Rollenwechsel zusätzlich die neue Rolle.
+#[tokio::test]
+async fn die_pruefspur_nennt_das_ziel() {
+    mit_zeitlimit(async {
+        let p = Pruefung::neu().await;
+        let root = p.root_cookie.clone();
+        let neu = json!({
+            "id": "neu",
+            "titel": "Neue Gruppe",
+            "saetze": [],
+            "entra": [],
+        });
+        let (status, rumpf) = p
+            .anfrage(Some(&root), "PUT", "/api/v1/admin/gruppen/neu", Some(neu))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rumpf}");
+
+        let (status, rumpf) = p
+            .anfrage(
+                Some(&root),
+                "PUT",
+                "/api/v1/admin/gruppen/neu/rolle",
+                Some(json!({ "rolle": "admin", "selbst_bestaetigt": true })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rumpf}");
+
+        let (status, rumpf) = p
+            .anfrage(Some(&root), "GET", "/api/v1/admin/pruefspur", None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let texte = rumpf.to_string();
+        assert!(texte.contains("id=neu"), "die Kennung fehlt: {texte}");
+        assert!(texte.contains("Rolle=admin"), "die Rolle fehlt: {texte}");
+    })
+    .await;
+}
+
+/// Die Verwaltung fragt, ob die Kette der Prüfspur unverändert ist.
+#[tokio::test]
+async fn die_verwaltung_sieht_den_stand_der_pruefspur() {
+    mit_zeitlimit(async {
+        let p = Pruefung::neu().await;
+        let root = p.root_cookie.clone();
+        // Etwas ändern, damit die Spur Zeilen hat.
+        let (status, rumpf) = p
+            .anfrage(
+                Some(&root),
+                "PUT",
+                "/api/v1/admin/gruppen/neu",
+                Some(json!({
+                    "id": "neu",
+                    "titel": "Neue Gruppe",
+                    "saetze": [],
+                    "entra": [],
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rumpf}");
+
+        let (status, rumpf) = p
+            .anfrage(Some(&root), "GET", "/api/v1/admin/pruefspur/stand", None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rumpf}");
+        assert_eq!(rumpf["unveraendert"], json!(true), "{rumpf}");
+        assert!(
+            rumpf["zeilen"].as_u64().unwrap_or(0) >= 1,
+            "die Spur hat Zeilen: {rumpf}"
+        );
+
+        // Ein Mitarbeiter kommt nicht an den Stand (dasselbe Recht wie die Spur).
+        p.benutzer(MITARBEITER, Rolle::Benutzer, false, &[ENTRA_TEAM]);
+        let mitarbeiter = p.sitzung(MITARBEITER);
+        let (status, _) = p
+            .anfrage(
+                Some(&mitarbeiter),
+                "GET",
+                "/api/v1/admin/pruefspur/stand",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    })
+    .await;
+}
+
 /// Die Rolle am Benutzer schreibt in die Prüfspur; der Weg steht dabei.
 #[tokio::test]
 async fn die_pruefspur_nennt_rolle_und_weg() {
@@ -735,6 +822,102 @@ async fn die_pruefspur_nennt_rolle_und_weg() {
             .await;
         let texte = rumpf.to_string();
         assert!(texte.contains("Rolle benutzer → admin"), "{texte}");
+    })
+    .await;
+}
+
+// ------------------------------------------------- Rolle nur über /rolle
+
+/// Eine **neue** Gruppe bringt ihre Rolle nicht im gewöhnlichen PUT mit: das
+/// wäre eine Rolle ohne Rückfrage und ohne die Zahl der Betroffenen.
+#[tokio::test]
+async fn eine_neue_gruppe_bringt_keine_rolle_mit() {
+    mit_zeitlimit(async {
+        let p = Pruefung::neu().await;
+        let root = p.root_cookie.clone();
+        let (status, rumpf) = p
+            .anfrage(
+                Some(&root),
+                "PUT",
+                "/api/v1/admin/gruppen/neu",
+                Some(json!({
+                    "id": "neu",
+                    "titel": "Neue Gruppe",
+                    "saetze": [],
+                    "entra": [],
+                    "rolle": "admin",
+                })),
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "die Rolle gehört nicht in den normalen PUT: {rumpf}"
+        );
+        // Und die Gruppe ist nicht entstanden.
+        let (status, _) = p
+            .anfrage(Some(&root), "GET", "/api/v1/admin/gruppen/neu", None)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // Ohne Rolle geht derselbe Aufruf durch; die Rolle kommt danach über
+        // ihren eigenen Weg.
+        let (status, rumpf) = p
+            .anfrage(
+                Some(&root),
+                "PUT",
+                "/api/v1/admin/gruppen/neu",
+                Some(json!({
+                    "id": "neu",
+                    "titel": "Neue Gruppe",
+                    "saetze": [],
+                    "entra": [],
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rumpf}");
+        let (status, rumpf) = p
+            .anfrage(
+                Some(&root),
+                "PUT",
+                "/api/v1/admin/gruppen/neu/rolle",
+                Some(json!({ "rolle": "admin", "selbst_bestaetigt": true })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rumpf}");
+        assert_eq!(rumpf["rolle"], "admin");
+    })
+    .await;
+}
+
+/// Eine bestehende Gruppe ändert ihre Rolle ebenfalls nicht im normalen PUT.
+#[tokio::test]
+async fn eine_bestehende_gruppe_aendert_ihre_rolle_nicht_im_put() {
+    mit_zeitlimit(async {
+        let p = Pruefung::neu().await;
+        p.gruppe_ablegen(&Gruppe {
+            id: GruppeId::neu("betrieb"),
+            titel: "Betrieb".into(),
+            saetze: Vec::new(),
+            entra: Vec::new(),
+            rolle: None,
+        });
+        let root = p.root_cookie.clone();
+        let (status, rumpf) = p
+            .anfrage(
+                Some(&root),
+                "PUT",
+                "/api/v1/admin/gruppen/betrieb",
+                Some(json!({
+                    "id": "betrieb",
+                    "titel": "Betrieb",
+                    "saetze": [],
+                    "entra": [],
+                    "rolle": "admin",
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rumpf}");
     })
     .await;
 }

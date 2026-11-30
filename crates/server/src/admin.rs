@@ -22,6 +22,11 @@ use crate::speicher;
 use crate::zustand::Zustand;
 use crate::{db, hilfen, soll_aus};
 
+/// So lange gilt ein Einmal-Code ohne eigene Angabe (Minuten).
+pub const CODE_MINUTEN_STANDARD: u32 = 60;
+/// So lange darf ein Einmal-Code höchstens gelten (ein Jahr in Minuten).
+pub const CODE_MINUTEN_MAX: u32 = 525_600;
+
 /// Ergebnis einer Löschprüfung.
 enum Loeschstand {
     WirdBenutzt,
@@ -353,9 +358,10 @@ pub(crate) async fn gruppe_setzen(
         // Eine Rolle gilt für alle Mitglieder: sie ändert sich nur über
         // `PUT /admin/gruppen/{id}/rolle` mit Rückfrage (Aufgabe 24). Ein
         // stilles Übernehmen aus dem normalen Speichern wäre eine Rolle ohne
-        // Rückfrage.
+        // Rückfrage – und beim **Anlegen** sogar eine, die niemand bestätigt
+        // hat.
         let alte_rolle = alt.as_ref().and_then(|gruppe| gruppe.rolle);
-        if alt.is_some() && alte_rolle != zu_speichern.rolle {
+        if alte_rolle != zu_speichern.rolle {
             return Ok((Vec::new(), false, true));
         }
         // Unbekannte Sätze werden benannt und abgelehnt (422) – eine Gruppe,
@@ -371,8 +377,8 @@ pub(crate) async fn gruppe_setzen(
         return Err(FehlerAntwort::inzwischen_geaendert(&format!("Gruppe {id}")));
     }
     if rolle_geaendert {
-        return Err(FehlerAntwort::konflikt(format!(
-            "die Rolle einer Gruppe ändert nur PUT /admin/gruppen/{id}/rolle \
+        return Err(FehlerAntwort::unverarbeitbar(format!(
+            "die Rolle einer Gruppe setzt nur PUT /admin/gruppen/{id}/rolle \
              (mit Rückfrage und Zahl der Betroffenen)"
         )));
     }
@@ -446,6 +452,12 @@ pub(crate) async fn gruppe_rolle_setzen(
         .or_else(|| akteur.benutzer.name.clone())
         .unwrap_or_else(|| akteur.benutzer.oid.clone());
     let kennung = id.clone();
+    // Die neue Rolle für die Spur festhalten, bevor der Rumpf in die Aufgabe
+    // wandert.
+    let neue_rolle = aenderung
+        .rolle
+        .map(|rolle| rolle.als_str())
+        .unwrap_or("keine");
     let (gruppe, _betroffene) = db(&zustand, {
         let wer = wer.clone();
         move |conn| {
@@ -492,7 +504,10 @@ pub(crate) async fn gruppe_rolle_setzen(
     })
     .await??;
     zustand.melde_aenderung();
-    mit_etag(gruppe)
+    let mut antwort = mit_etag(gruppe)?;
+    // Das Ziel dieser Änderung ist die neue Rolle – nur der Handler kennt sie.
+    crate::spur::ziel_setzen(&mut antwort, format!("Rolle={neue_rolle}"));
+    Ok(antwort)
 }
 
 // ----------------------------------------------------------------- Geräte
@@ -538,8 +553,31 @@ pub(crate) async fn geraete_liste(
     Ok(Json(staende))
 }
 
+/// Darf dieser Rechtesatz Rollen vergeben? (Eine Rolle ist eine Menge von
+/// Rechten – „Verwalten“ allein genügt hier nicht.)
+fn darf_rollen_vergeben(rechte: &[quiver_domain::Recht]) -> bool {
+    rechte.contains(&quiver_domain::Recht::RollenVergeben)
+}
+
+/// Bringt diese Änderung der manuellen Gruppen eine Gruppe **mit Rolle** an das
+/// Gerät, die vorher nicht dort war?
+fn zuordnung_aendert_rolle(
+    conn: &rusqlite::Connection,
+    alt: &[quiver_domain::GruppeId],
+    neu: &[quiver_domain::GruppeId],
+) -> anyhow::Result<bool> {
+    for id in neu.iter().filter(|id| !alt.contains(id)) {
+        let gruppe: Option<Gruppe> = speicher::hole(conn, speicher::GRUPPEN, id.als_str())?;
+        if gruppe.and_then(|gruppe| gruppe.rolle).is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) async fn geraet_setzen(
     State(zustand): State<Arc<Zustand>>,
+    axum::Extension(akteur): axum::Extension<crate::sitzung::SitzungKontext>,
     Path(id): Path<String>,
     headers: HeaderMap,
     Koerper(aenderung): Koerper<GeraetAendern>,
@@ -569,6 +607,17 @@ pub(crate) async fn geraet_setzen(
             ))));
         }
         let manuell = aenderung.gruppen.clone();
+        // Eine Gruppe mit Rolle wirkt über das Gerät auf die Rolle seines
+        // Besitzers. Sie an ein Gerät zu hängen ist deshalb ein Rollenwechsel
+        // und verlangt dasselbe Recht wie jeder andere.
+        if !darf_rollen_vergeben(akteur.benutzer.rolle.rechte())
+            && zuordnung_aendert_rolle(conn, &zeile.manuell, &manuell)?
+        {
+            return Ok(Err(FehlerAntwort::verboten(format!(
+                "eine Gruppe mit Rolle an ein Gerät zu hängen verlangt das Recht \
+                 rollen-vergeben (Gruppe {kennung})"
+            ))));
+        }
         let entra = match zeile.oid.as_deref() {
             Some(oid) => speicher::benutzer_holen(conn, oid)?
                 .map(|benutzer| benutzer.entra)
@@ -634,9 +683,17 @@ pub(crate) async fn code_anlegen(
     let gueltig_bis = if anfrage.unbegrenzt {
         None
     } else {
-        let minuten = anfrage.minuten.unwrap_or(60);
+        let minuten = anfrage.minuten.unwrap_or(CODE_MINUTEN_STANDARD);
+        if !(1..=CODE_MINUTEN_MAX).contains(&minuten) {
+            return Err(FehlerAntwort::unverarbeitbar(format!(
+                "minuten liegt zwischen 1 und {CODE_MINUTEN_MAX} (ein Jahr); \
+                 ohne Ablauf gilt unbegrenzt"
+            )));
+        }
+        // `saturating_add`: die Grenze oben schließt den Überlauf aus, und
+        // selbst ein falscher Wert darf den Handler nicht beenden.
         Some(hilfen::als_text(
-            hilfen::jetzt() + time::Duration::minutes(i64::from(minuten)),
+            hilfen::jetzt().saturating_add(time::Duration::minutes(i64::from(minuten))),
         ))
     };
     let gruppen = anfrage.gruppen;
@@ -692,4 +749,44 @@ pub(crate) async fn programme(
     State(zustand): State<Arc<Zustand>>,
 ) -> Ergebnis<Json<Vec<Programm>>> {
     Ok(Json(zustand.programme.alle()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quiver_domain::Recht;
+
+    /// Eine Teil-Rolle mit **nur** `Verwalten` darf keine Rolle vergeben – dazu
+    /// gehört `rollen-vergeben`, und das ist eine eigene Entscheidung.
+    #[test]
+    fn eine_teil_rolle_ohne_rollen_vergeben_darf_keine_rolle_geben() {
+        let teil_rolle: Vec<Recht> = vec![Recht::Verwalten];
+        assert!(!darf_rollen_vergeben(&teil_rolle));
+        assert!(!darf_rollen_vergeben(&[]));
+        assert!(!darf_rollen_vergeben(&[
+            Recht::Verwalten,
+            Recht::BenutzerVerwalten,
+        ]));
+
+        // Mit dem Recht geht es – und die Rollen, die es heute gibt, haben es.
+        let teil_rolle: Vec<Recht> = vec![Recht::Verwalten, Recht::RollenVergeben];
+        assert!(darf_rollen_vergeben(&teil_rolle));
+        for rolle in Rolle::ALLE {
+            if rolle.darf(Recht::Verwalten) {
+                assert!(
+                    darf_rollen_vergeben(rolle.rechte()),
+                    "{rolle:?} darf verwalten, aber keine Rolle vergeben"
+                );
+            }
+        }
+    }
+
+    /// Ein Einmal-Code gilt zwischen einer Minute und einem Jahr.
+    #[test]
+    fn die_grenzen_eines_einmal_codes() {
+        const {
+            assert!(CODE_MINUTEN_MAX == 525_600, "ein Jahr in Minuten");
+            assert!(CODE_MINUTEN_STANDARD >= 1 && CODE_MINUTEN_STANDARD <= CODE_MINUTEN_MAX);
+        }
+    }
 }

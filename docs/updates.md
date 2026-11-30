@@ -46,6 +46,27 @@ downgrade hint.
 The source is fixed to the project's repository in production; tests and
 development may point `QUIVER_UPDATE_QUELLE` at a loopback address.
 
+## Where packages are fetched from
+
+The server fetches a package only from the hosts a GitHub release names:
+`github.com`, `objects.githubusercontent.com` and
+`release-assets.githubusercontent.com` (loopback in tests). Any other address —
+including an `https` address on the local network — is not fetched; the list is
+`DOWNLOAD_HOSTS` in `crates/domain/src/updates.rs`, and a redirect to another
+address does not count.
+
+## How much space the store may use
+
+The packages live under `<data>/updates/<version>/` — the same directory as the
+database. So that a full disk cannot stop every write:
+
+* **2 GiB** in total. If the store is larger, the **oldest** version goes; the
+  store is pruned at start-up and after every new package.
+* With less than **1 GiB** free, nothing more is fetched: the device gets
+  **503** instead of a half-written package.
+* One download per version and package. Ten devices fetching the same package
+  at the same time produce one download and nine answers from the store.
+
 ## What the client shows
 
 The client asks its server at most every six hours (jitter 30 minutes) and gets

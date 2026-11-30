@@ -214,6 +214,12 @@ pub struct UpdateKonfig {
     pub abstand: Duration,
     /// Zusätzliche Streuung (damit viele Server nicht im Takt fragen).
     pub streuung: Duration,
+    /// So groß darf die Paketablage `<daten>/updates` insgesamt werden. Ist sie
+    /// größer, weicht die älteste Version.
+    pub pakete_gesamt_max: u64,
+    /// So viel Platz muss auf dem Dateisystem der Ablage frei bleiben; darunter
+    /// wird nichts mehr geladen.
+    pub platz_frei_min: u64,
 }
 
 impl std::fmt::Debug for UpdateKonfig {
@@ -223,6 +229,8 @@ impl std::fmt::Debug for UpdateKonfig {
             .field("quelle", &self.quelle)
             .field("abstand", &self.abstand)
             .field("streuung", &self.streuung)
+            .field("pakete_gesamt_max", &self.pakete_gesamt_max)
+            .field("platz_frei_min", &self.platz_frei_min)
             .finish()
     }
 }
@@ -234,6 +242,8 @@ impl Default for UpdateKonfig {
             quelle: String::from(UPDATE_QUELLE),
             abstand: UPDATE_ABSTAND,
             streuung: UPDATE_STREUUNG,
+            pakete_gesamt_max: crate::updates::PAKETE_GESAMT_MAX,
+            platz_frei_min: crate::updates::PLATZ_FREI_MIN,
         }
     }
 }
@@ -275,11 +285,15 @@ pub struct Konfig {
     /// So viele Anmeldevorgänge dürfen gleichzeitig offen sein
     /// ([`crate::anmeldung::OFFENE_VORGAENGE_MAX`]). Im Test kleiner.
     pub offene_vorgaenge_max: usize,
+    /// So viele offene Anmeldevorgänge darf **eine** Adresse haben
+    /// ([`crate::anmeldung::OFFENE_VORGAENGE_JE_ADRESSE`]). Im Test kleiner.
+    pub offene_vorgaenge_je_adresse: usize,
     /// Update-Prüfung (Aufgabe 34).
     pub updates: UpdateKonfig,
     /// Wo die Programme liegen, die der Server an die Geräte verteilt
-    /// (Aufgabe 37), in der Reihenfolge, in der sie gelten: erst was der
-    /// Betreiber ablegt, dann was das Abbild mitbringt.
+    /// (Aufgabe 37), in der Reihenfolge, in der sie gelten. Beim Start werden
+    /// Ordner aussortiert, die der Dienstbenutzer beschreiben kann
+    /// ([`crate::programme::nur_fremde`]).
     pub programme: Vec<PathBuf>,
 }
 
@@ -287,7 +301,7 @@ impl Konfig {
     /// Eine Konfiguration für Tests und den alten Weg ohne Entra.
     pub fn neu(daten: impl Into<PathBuf>) -> Self {
         let daten: PathBuf = daten.into();
-        let programme = programme_ordner(&daten);
+        let programme = programme_ordner();
         Self {
             daten,
             admin_dist: None,
@@ -303,6 +317,7 @@ impl Konfig {
             laufzeit: Laufzeit::neu(),
             rumpf_zeit: crate::RUMPF_ZEIT,
             offene_vorgaenge_max: crate::anmeldung::OFFENE_VORGAENGE_MAX,
+            offene_vorgaenge_je_adresse: crate::anmeldung::OFFENE_VORGAENGE_JE_ADRESSE,
             updates: UpdateKonfig::default(),
             programme,
         }
@@ -516,8 +531,9 @@ impl Konfig {
             laufzeit: Laufzeit::neu(),
             rumpf_zeit: crate::RUMPF_ZEIT,
             offene_vorgaenge_max: crate::anmeldung::OFFENE_VORGAENGE_MAX,
+            offene_vorgaenge_je_adresse: crate::anmeldung::OFFENE_VORGAENGE_JE_ADRESSE,
             updates,
-            programme: programme_ordner(&daten),
+            programme: programme_ordner(),
         })
     }
 
@@ -535,25 +551,23 @@ impl Konfig {
 /// Wo die Programme liegen, die der Server an die Geräte verteilt
 /// (Aufgabe 37).
 ///
-/// Immer dabei: `<daten>/tools` — der Betreiber legt dort ab, was er selbst
-/// verteilen will (nur root am Server, nicht über die Weboberfläche). Dazu
-/// kommt `QUIVER_PROGRAMME` (mehrere Ordner, durch `:` oder `;` getrennt),
-/// sonst der Ordner des Abbilds (`/opt/quiver/tools`). Die Reihenfolge ist die
-/// Geltung: was zuerst gefunden wird, gilt.
-pub fn programme_ordner(daten: &std::path::Path) -> Vec<PathBuf> {
-    let mut ordner = vec![daten.join("tools")];
+/// Zwei Quellen, und beide werden **ausdrücklich** genannt: `QUIVER_PROGRAMME`
+/// (mehrere Ordner, durch `:` oder `;` getrennt) und sonst der Ordner des
+/// Abbilds (`/opt/quiver/tools`). Der Datenordner ist **keine** Quelle: dort
+/// schreibt der Dienst selbst, und was der Dienst schreiben kann, ist keine
+/// Grundlage für das, was Geräte ausführen (siehe [`crate::programme::nur_fremde`]).
+///
+/// Die Reihenfolge ist die Geltung: was zuerst gefunden wird, gilt.
+pub fn programme_ordner() -> Vec<PathBuf> {
     match std::env::var("QUIVER_PROGRAMME") {
-        Ok(wert) if !wert.trim().is_empty() => {
-            ordner.extend(
-                wert.split([':', ';'])
-                    .map(str::trim)
-                    .filter(|teil| !teil.is_empty())
-                    .map(PathBuf::from),
-            );
-        }
-        _ => ordner.push(PathBuf::from("/opt/quiver/tools")),
+        Ok(wert) if !wert.trim().is_empty() => wert
+            .split([':', ';'])
+            .map(str::trim)
+            .filter(|teil| !teil.is_empty())
+            .map(PathBuf::from)
+            .collect(),
+        _ => vec![PathBuf::from("/opt/quiver/tools")],
     }
-    ordner
 }
 
 /// Den Schalter `QUIVER_ENTRA_GRUPPENNAMEN` lesen: Standard aus, sonst Startfehler.

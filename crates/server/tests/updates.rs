@@ -47,6 +47,8 @@ struct Veroeffentlichung {
     adresse: String,
     /// Wird beim Beenden der Attrappe gesetzt: dann antwortet sie nicht mehr.
     aus: Arc<AtomicUsize>,
+    /// Wie oft ein Paket (nicht `SHA256SUMS`) abgerufen wurde.
+    abrufe: Arc<AtomicUsize>,
 }
 
 impl Veroeffentlichung {
@@ -58,6 +60,7 @@ impl Veroeffentlichung {
             std::collections::BTreeMap::<String, Vec<u8>>::new(),
         ));
         let aus = Arc::new(AtomicUsize::new(0));
+        let abrufe = Arc::new(AtomicUsize::new(0));
 
         // Erst der Port, dann die Antworten: die Attrappe nennt ihre eigene
         // Adresse in den Download-Verweisen (wie GitHub).
@@ -126,8 +129,10 @@ impl Veroeffentlichung {
                     "/download/{name}",
                     get({
                         let aus = aus.clone();
+                        let abrufe = abrufe.clone();
                         move |Pfad(name): Pfad<String>| {
                             let aus = aus.clone();
+                            let abrufe = abrufe.clone();
                             let pfade = pfade.clone();
                             let sums = sums.clone();
                             async move {
@@ -138,6 +143,7 @@ impl Veroeffentlichung {
                                     let text = sums.lock().await.clone();
                                     return (StatusCode::OK, text.into_bytes());
                                 }
+                                abrufe.fetch_add(1, Ordering::SeqCst);
                                 match pfade.lock().await.get(&name).cloned() {
                                     Some(bytes) => (StatusCode::OK, bytes),
                                     None => (StatusCode::NOT_FOUND, Vec::new()),
@@ -169,7 +175,16 @@ impl Veroeffentlichung {
         tokio::spawn(async move {
             let _ = dienen.await;
         });
-        Self { adresse, aus }
+        Self {
+            adresse,
+            aus,
+            abrufe,
+        }
+    }
+
+    /// Wie oft ein Paket abgerufen wurde.
+    fn abrufe(&self) -> usize {
+        self.abrufe.load(Ordering::SeqCst)
     }
 
     /// Die Attrappe verstummt (für den Nachweis, dass aus der Ablage geliefert
@@ -189,6 +204,13 @@ struct Pruefung {
 
 impl Pruefung {
     async fn neu(falsche_pruefsumme: bool) -> Self {
+        Self::neu_mit(falsche_pruefsumme, |_| {}).await
+    }
+
+    async fn neu_mit(
+        falsche_pruefsumme: bool,
+        anpassen: impl FnOnce(&mut quiver_server::Konfig),
+    ) -> Self {
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
         let nummer = ZAEHLER.fetch_add(1, Ordering::Relaxed);
         let ordner = std::env::temp_dir().join(format!(
@@ -204,6 +226,7 @@ impl Pruefung {
         // `api_adresse` hängt `/releases/latest` an – die Attrappe bedient
         // genau diesen Weg.
         konfig.updates.quelle = attrappe.adresse.clone();
+        anpassen(&mut konfig);
         let router = quiver_server::app(konfig).await.expect("App baut");
         let mut p = Self {
             ordner,
@@ -569,4 +592,138 @@ async fn ein_geloeschtes_geraet_bekommt_nichts_mehr() {
         .roh_bytes("GET", &pfad, Some(&geraet.token), None, None)
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+// ------------------------------------------------- Paketablage (Grenzen)
+
+/// Zehn gleichzeitige Abrufe desselben Pakets ergeben **einen** Download: der
+/// Server lädt einmal, die übrigen warten und lesen aus der Ablage.
+#[tokio::test]
+async fn zehn_gleichzeitige_abrufe_laden_einmal() {
+    let p = Arc::new(Pruefung::neu(false).await);
+    let geraet = p.geraet("Testrechner").await;
+    let pfad = format!(
+        "/api/v1/geraet/updates/paket/{}?system=linux&arch=x64",
+        p.linux_paket()
+    );
+
+    let mut aufgaben = Vec::new();
+    for _ in 0..10 {
+        let p = p.clone();
+        let token = geraet.token.clone();
+        let pfad = pfad.clone();
+        aufgaben.push(tokio::spawn(async move {
+            p.roh_bytes("GET", &pfad, Some(&token), None, None).await
+        }));
+    }
+    for aufgabe in aufgaben {
+        let (status, _, bytes) = aufgabe.await.expect("Aufgabe");
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(bytes, LINUX_PAKET);
+    }
+    assert_eq!(p._attrappe.abrufe(), 1, "ein Paket, ein Ladevorgang");
+}
+
+/// Die Ablage hat eine Gesamtgrenze; die älteste Version weicht.
+#[tokio::test]
+async fn die_aeltere_version_weicht_der_neuen() {
+    let p = Pruefung::neu_mit(false, |konfig| {
+        // Klein genug, dass die alte Version die Grenze allein überschreitet.
+        konfig.updates.pakete_gesamt_max = 4 * 1024;
+    })
+    .await;
+    let alt = p.ordner.join("updates").join("0.4.0");
+    std::fs::create_dir_all(&alt).expect("alte Version");
+    std::fs::write(
+        alt.join("quiver-0.4.0-linux-x86_64.tar.gz"),
+        vec![0u8; 8 * 1024],
+    )
+    .expect("altes Paket");
+    let altes_paket = alt.join("quiver-0.4.0-linux-x86_64.tar.gz");
+    assert!(altes_paket.is_file());
+
+    let geraet = p.geraet("Testrechner").await;
+    let pfad = format!(
+        "/api/v1/geraet/updates/paket/{}?system=linux&arch=x64",
+        p.linux_paket()
+    );
+    let (status, _, bytes) = p
+        .roh_bytes("GET", &pfad, Some(&geraet.token), None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, LINUX_PAKET);
+
+    // Die neue Version liegt da, die alte ist weg.
+    let neu = p.ordner.join("updates").join("0.5.0");
+    assert!(
+        neu.join(p.linux_paket()).is_file(),
+        "die neue Version bleibt"
+    );
+    assert!(!alt.exists(), "die älteste Version weicht zuerst");
+}
+
+/// Unter der Platzschwelle wird nichts geladen: 503 statt einer vollen Platte.
+/// Den freien Platz liest der Server nur unter Unix (der Server läuft im
+/// Linux-Container); anderswo gibt es nichts zu prüfen.
+#[cfg(unix)]
+#[tokio::test]
+async fn ohne_freien_platz_wird_nicht_geladen() {
+    let p = Pruefung::neu_mit(false, |konfig| {
+        // Kein Dateisystem hat so viel frei – die Schwelle greift immer.
+        konfig.updates.platz_frei_min = u64::MAX;
+    })
+    .await;
+    let geraet = p.geraet("Testrechner").await;
+    let pfad = format!(
+        "/api/v1/geraet/updates/paket/{}?system=linux&arch=x64",
+        p.linux_paket()
+    );
+    let (status, _, _) = p
+        .roh_bytes("GET", &pfad, Some(&geraet.token), None, None)
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(p._attrappe.abrufe(), 0, "nichts geladen");
+    let ziel = p.ordner.join("updates").join("0.5.0").join(p.linux_paket());
+    assert!(!ziel.exists(), "{} liegt trotzdem da", ziel.display());
+}
+
+/// Beim Start wird die Ablage auf ihre Grenze gebracht: die älteste Version
+/// weicht, bevor der Betrieb beginnt.
+#[tokio::test]
+async fn beim_start_weicht_die_aelteste_version() {
+    let p = Pruefung::neu_mit(false, |konfig| {
+        konfig.updates.pakete_gesamt_max = 4 * 1024;
+    })
+    .await;
+    // Nach dem Bau der App (also nach dem Start) liegen drei alte Versionen in
+    // der Ablage – zusammen über der Grenze.
+    for version in ["0.2.0", "0.3.0", "0.4.0"] {
+        let ordner = p.ordner.join("updates").join(version);
+        std::fs::create_dir_all(&ordner).expect("Version");
+        std::fs::write(ordner.join("paket.tar.gz"), vec![0u8; 8 * 1024]).expect("Paket");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    // Ein zweiter Start mit derselben Ablage räumt auf.
+    let mut konfig = quiver_server::Konfig::neu(&p.ordner);
+    konfig.updates.pakete_gesamt_max = 4 * 1024;
+    let _router = quiver_server::app(konfig).await.expect("App baut");
+
+    let uebrig: Vec<String> = std::fs::read_dir(p.ordner.join("updates"))
+        .expect("Ablage")
+        .flatten()
+        .map(|eintrag| eintrag.file_name().to_string_lossy().to_string())
+        .collect();
+    assert!(
+        !uebrig.iter().any(|name| name == "0.2.0"),
+        "die älteste Version ist weg: {uebrig:?}"
+    );
+    let (gesamt, _) = std::fs::read_dir(p.ordner.join("updates"))
+        .expect("Ablage")
+        .flatten()
+        .map(|eintrag| eintrag.metadata().map(|meta| meta.len()).unwrap_or(0))
+        .fold((0u64, 0usize), |(summe, anzahl), groesse| {
+            (summe + groesse, anzahl + 1)
+        });
+    assert!(gesamt <= 4 * 1024, "die Grenze hält: {gesamt} Bytes");
 }

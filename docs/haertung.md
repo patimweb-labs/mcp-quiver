@@ -14,16 +14,23 @@ ohne Zusatzsoftware. Die Tests dazu liegen bei den jeweiligen Modulen
 | Rumpfgrenze | 64 KB je Anfrage, 256 KB für Einträge; darüber **413** | `src/lib.rs`, `src/fehler.rs` |
 | Zeitlimits | Kopfzeilen 10 s, Rumpf 30 s (je Anfrage); danach wird die Verbindung geschlossen bzw. **408** geantwortet | `src/betrieb.rs`, `src/lib.rs` |
 | Verbindungen | höchstens 256 gleichzeitig; ohne freien Platz wird die neue Verbindung sofort geschlossen | `src/betrieb.rs` |
-| Ereignis-Ströme | höchstens 4 je Gerät und 200 insgesamt; darüber **429** | `src/zustand.rs`, `src/geraet.rs` |
-| Prüfspur | jede ändernde Verwaltungsroute schreibt wer/was/Ziel (Methode, Pfadmuster, Aktion) — ohne Werte und Geheimnisse | `src/spur.rs` |
+| Ereignis-Ströme | höchstens 2 je Gerät und 64 insgesamt (ein Viertel der Verbindungen); darüber **429**. Anmeldung und Verwaltung behalten damit immer einen Platz | `src/zustand.rs`, `src/geraet.rs` |
+| Prüfspur | jede ändernde Verwaltungsroute schreibt wer/was/**Ziel**: Methode, Pfadmuster, Aktion, die Kennungen aus dem Pfad (`id`, `oid`, `gruppe`, `name`) und bei Rollen die neue Rolle — ohne Geheimnisse | `src/spur.rs` |
+| Prüfspur, Kette | jede Zeile trägt den SHA-256 der vorherigen; beim Start und in der Verwaltung (`GET /admin/pruefspur/stand`) wird die Kette nachgerechnet („Prüfspur unverändert“ / „Prüfspur wurde verändert“) | `src/speicher.rs`, `src/spur.rs` |
 | Prüfspur, Aufräumen | Einträge bleiben 180 Tage; aufgeräumt wird höchstens stündlich im Hintergrund, nicht beim Schreiben. Fehlversuche je Adresse und Stunde stehen als **ein** Eintrag mit Zähler (Index auf `zeit`) | `src/speicher.rs`, `src/refresh.rs` |
-| Anmelde-Start | `/auth/geraet/start` und `/auth/admin/start` sind je Adresse gedrosselt; höchstens 2000 offene Vorgänge, darüber **503** mit Hinweis. Aufgeräumt wird im Hintergrund (Index auf `gueltig_bis`) | `src/anmeldung.rs`, `src/speicher.rs` |
+| Anmelde-Start | `/auth/geraet/start` und `/auth/admin/start` sind je Adresse gedrosselt; höchstens 2000 offene Vorgänge. Ist die Gesamtgrenze erreicht, weicht der **älteste** (ein Dritter sperrt die Anmeldung damit nicht); je Adresse gilt ein eigenes Kontingent von 50, darüber **503** mit Hinweis. Abgelaufene Vorgänge werden vor dem Zählen gelöscht | `src/anmeldung.rs`, `src/speicher.rs` |
 | Drossel-Karte | höchstens 50 000 Einträge; der älteste ohne Sperre weicht zuerst. Aufgeräumt in Schritten zu 1000, damit die Sperre nicht alles aufhält | `src/drossel.rs` |
 | Root-Drossel | Eine Adresse, von der in 30 Tagen eine Root-Anmeldung gelang, unterliegt nur der IP-Drossel; für andere gilt zusätzlich die Konto-Drossel. Ist die Adresse nicht unterscheidbar, sperrt das Konto höchstens 60 s | `src/benutzer.rs` |
 | Ersteinrichtung | Code ist Pflicht, sobald der Server nicht nur auf Loopback lauscht (also auch im Container), unabhängig von der Basis-URL. Ausnahme nur `QUIVER_EINRICHTUNG=ohne-code` **und** Loopback-Basis-URL, mit deutlicher Warnung im Log. Fehlversuche zählen je Adresse (10), global erst nach 100 | `src/einrichtung.rs`, `src/config.rs` |
 | Geräte-Token | Alter und letzte Nutzung werden gespeichert; 60 Tage ungenutzt oder 365 Tage alt → `neu-anmelden`. Vorhandene Geräte beginnen bei der Migration bei Null | `src/auth.rs`, `src/speicher.rs` |
 | Gleichzeitiges Bearbeiten | `ETag` auf Eintrag, Satz, Gruppe und Gerät; ein abweichender `If-Match` ergibt **409** („inzwischen geändert“), die Verwaltung lädt dann neu | `src/admin.rs`, `admin/src/logik/etag.ts` |
-| Grenzen der Verwaltung | Namen 80, Titel 120, Beschreibung 1000, Felder 50, Argumente 50 (je 4000), Umgebung 50 (je 4000); darüber **422** mit benanntem Feld. Eine Meldung wird gekürzt (200 Einträge, Text 500) statt abgelehnt | `src/grenzen.rs` |
+| Grenzen der Verwaltung | Namen 80, Titel 120, Beschreibung 1000, Felder 50, Argumente 50 (je 4000), Umgebung 50 (je 4000); darüber **422** mit benanntem Feld. Der Gerätename hat dieselbe Grenze auch beim Anmelden mit Einmal-Code. Eine Meldung wird gekürzt (200 Einträge, Text 500, Programmliste 200 mit gekürzten Feldern, Revision 64) statt abgelehnt | `src/grenzen.rs`, `src/geraet.rs` |
+| Einmal-Codes | Gültigkeit 1 bis 525 600 Minuten (ein Jahr), darüber **422**; `unbegrenzt` bleibt möglich, gerechnet wird ohne Überlauf | `src/admin.rs` |
+| Geräte-Anmeldung | Der eingegebene Code wird **vor** der Drossel auf die Vertragsform geprüft (400); der Drossel-Schlüssel ist ein Hash, nie die Eingabe | `src/geraet.rs`, `src/drossel.rs` |
+| Rollen vergeben | Eine Gruppe trägt ihre Rolle nur über `PUT /admin/gruppen/{id}/rolle` (Rückfrage, Zahl der Betroffenen, Recht `rollen-vergeben`) — auch beim Anlegen; der gewöhnliche PUT mit `rolle` ergibt **422**. Eine Gruppe mit Rolle an ein Gerät zu hängen verlangt dasselbe Recht | `src/admin.rs` |
+| Update-Ablage | 2 GiB insgesamt, älteste Version weicht zuerst (beim Start und nach jedem Paket); unter 1 GiB freiem Platz wird nichts geladen (**503**). Ein Ladevorgang je Version und Paket, damit gleichzeitige Abrufe nicht vielfach laden | `src/updates.rs` |
+| Update-Adressen | nur `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (Loopback in Tests) — eine andere Adresse aus der Release-Antwort wird nicht geholt | `crates/domain/src/updates.rs` |
+| Programmablage | `/opt/quiver/tools` und `/opt/quiver/admin` gehören `root:root` und sind nur lesbar; der Datenordner ist keine Programmquelle. Beim Start fallen Ordner weg, die der Dienstbenutzer beschreiben kann (Warnung im Log) | `Dockerfile`, `src/programme.rs` |
 | Gruppen und Sätze | Verweise auf unbekannte Sätze oder Einträge ergeben **422** mit den Namen | `src/admin.rs` |
 | Fehler nach außen | Ein 500 trägt nur eine kurze Meldung mit Kennung; die Einzelheiten stehen unter derselben Kennung im Log. Ebenso nennt eine abgelehnte Rumpf-Form keine Feldpfade | `src/fehler.rs` |
 | Sicherung vor Migration | über die Sicherungsschnittstelle von SQLite (mit WAL), danach `integrity_check` auf Sicherung und Datenbank | `src/speicher.rs` |
@@ -38,7 +45,11 @@ ohne Zusatzsoftware. Die Tests dazu liegen bei den jeweiligen Modulen
 Die Prüfspur entsteht in einer Wache und nicht in den Ansichten: eine Route
 kann sie nicht vergessen, auch keine, die später dazukommt. Eine abgelehnte
 Änderung (400, 403, 404, 409, 422) schreibt nichts — die Spur ist ein Verzeichnis
-der Änderungen, kein Zugriffsprotokoll.
+der Änderungen, kein Zugriffsprotokoll. Die Kennungen aus dem Pfad stehen dabei
+(`id=team`); nur Werte, die ausschließlich der Handler kennt (etwa die neue
+Rolle), trägt der Handler selbst bei. Geprüft wird die Kette ab der ältesten
+vorhandenen Zeile — sie ist der Anker, weil beim Aufräumen ältere Zeilen
+wegfallen.
 
 ## Container
 

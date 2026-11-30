@@ -24,9 +24,15 @@ use crate::Konfig;
 ///
 /// Ein Client braucht einen; ein zweiter ist ein Neustart, der den alten noch
 /// nicht geschlossen hat. Mehr ist ein Fehler und soll den Server nicht binden.
-pub const STROEME_JE_GERAET: usize = 4;
+pub const STROEME_JE_GERAET: usize = 2;
 /// So viele Ereignis-Ströme dürfen insgesamt offen sein.
-pub const STROEME_GESAMT: usize = 200;
+///
+/// Die Ströme haben ein **eigenes** Kontingent neben dem Verbindungslimit
+/// (`betrieb::VERBINDUNGEN`) und bleiben deutlich darunter: ein Viertel der
+/// Verbindungen. Selbst wenn alle Ströme offen sind, bleiben damit Plätze für
+/// Anmeldung und Verwaltung frei. Der Test `stroeme_lassen_plaetze_frei` hält
+/// das fest.
+pub const STROEME_GESAMT: usize = 64;
 
 /// Der gemeinsame Zustand aller Aufrufe.
 pub(crate) struct Zustand {
@@ -66,6 +72,9 @@ pub(crate) struct Zustand {
     /// Nur ein Abruf der Veröffentlichung zur Zeit (Aufgabe 39): ein Paket,
     /// ein Weg nach draußen.
     pub(crate) update_wache: AsyncMutex<()>,
+    /// Ein Ladevorgang je Paket (`<version>/<name>`): zehn gleichzeitige
+    /// Abrufe desselben Pakets ergeben **einen** Download, nicht zehn.
+    paket_wachen: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
 }
 
 impl Zustand {
@@ -103,6 +112,7 @@ impl Zustand {
             uhr,
             updates: Mutex::new(crate::updates::Lage::neu()),
             update_wache: AsyncMutex::new(()),
+            paket_wachen: Mutex::new(HashMap::new()),
         }
     }
 
@@ -156,6 +166,19 @@ impl Zustand {
 
     pub(crate) fn verbundene(&self) -> Vec<GeraetId> {
         crate::sperre(&self.verbunden).keys().cloned().collect()
+    }
+
+    /// Die Sperre für ein Paket der Veröffentlichung (`<version>/<name>`).
+    ///
+    /// Dieselbe Form wie bei [`Zustand::refresh_sperre`]: der Eintrag lebt so
+    /// lange wie der Vorgang, danach bleibt eine leere Sperre zurück – die
+    /// Liste wächst nur mit den Paketen einer Veröffentlichung.
+    pub(crate) fn paket_sperre(&self, schluessel: &str) -> Arc<AsyncMutex<()>> {
+        let mut karte = crate::sperre(&self.paket_wachen);
+        karte
+            .entry(schluessel.to_string())
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone()
     }
 
     /// Die Sperre für das Nachprüfen eines Benutzers.

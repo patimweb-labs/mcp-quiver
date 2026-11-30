@@ -655,13 +655,21 @@ Tests. Werte, Grenzen und Fundstellen: [docs/haertung.md](docs/haertung.md).
   zweiten Server (oder einen Proxy, der den Kopf richtig setzt).
 - **Festlegung: Grenzen statt Großzügigkeit.** Rumpf 64 KB (Einträge 256 KB,
   darüber 413), Kopfzeilen 10 s, Rumpf 30 s (danach 408), höchstens 256
-  Verbindungen und 4 Ereignis-Ströme je Gerät (200 gesamt, darüber 429).
+  Verbindungen, dazu ein **eigenes** Kontingent von 2 Ereignis-Strömen je Gerät
+  und 64 insgesamt (ein Viertel der Verbindungen, darüber 429). Namen 80
+  Zeichen, ein Einmal-Code gilt 1 bis 525 600 Minuten, offene Anmeldevorgänge
+  50 je Adresse und 2000 insgesamt — bei voller Gesamtzahl weicht der älteste.
   *Preis:* Ein sehr großer `server.json`-Eintrag über 256 KB wird abgewiesen;
-  ein Client mit vielen parallelen Strömen bekommt 429 und muss aufräumen.
+  ein Client mit vielen parallelen Strömen bekommt 429 und muss aufräumen; wer
+  von einer Adresse aus 50 Vorgänge offen lässt, wartet dort.
 - **Festlegung: die Prüfspur entsteht in einer Wache.** Jede ändernde
-  Verwaltungsroute schreibt wer/was/Ziel (Methode, Pfadmuster, Aktion), nie
-  Werte. *Preis:* Doppelte Zeilen dort, wo eine Ansicht zusätzlich fachlich
-  schreibt; und eine fehlgeschlagene Änderung steht nicht in der Spur.
+  Verwaltungsroute schreibt wer/was/Ziel (Methode, Pfadmuster, Aktion, die
+  Kennungen aus dem Pfad und bei Rollen die neue Rolle), nie Geheimnisse. Jede
+  Zeile trägt den Hash der vorherigen; die Kette wird beim Start und in der
+  Verwaltung nachgerechnet. *Preis:* Doppelte Zeilen dort, wo eine Ansicht
+  zusätzlich fachlich schreibt; eine fehlgeschlagene Änderung steht nicht in der
+  Spur; und wer die Datenbank beschreiben kann, kann die Kette ab der ältesten
+  vorhandenen Zeile neu legen — die Spur ist ein Nachweis, kein Beweis.
 - **Festlegung: Dateirechte 0700/0600, beim Anlegen und beim Start.** Server:
   Datenordner, Datenbank samt `-wal`/`-shm`, Sicherungen, `entra-*`,
   `schluessel`; Client: Profilordner, Stand, Fenster-Einstellungen, Protokolle,
@@ -672,9 +680,13 @@ Tests. Werte, Grenzen und Fundstellen: [docs/haertung.md](docs/haertung.md).
 - **Festlegung: die Laufzeit ist das Programm.** Container ohne Shell und ohne
   Paketverwaltung (distroless), Benutzer 10001:999, Basis-Abbilder auf Digests
   festgelegt, `--read-only`, `--cap-drop=ALL`, `no-new-privileges`,
-  `--memory`, `--pids-limit`, Log-Rotation. *Preis:* kein `docker exec sh`, kein
-  Debuggen von Hand im Container; Hilfe kommt über Unterbefehle
-  (`quiver-server benutzer`, `… gesund`).
+  `--memory`, `--pids-limit`, Log-Rotation. Programme und Oberfläche im Abbild
+  gehören `root` und sind nur lesbar; der Datenordner ist keine Programmquelle,
+  und ein Programmordner, den der Dienst beschreiben kann, wird nicht
+  ausgeliefert. *Preis:* kein `docker exec sh`, kein Debuggen von Hand im
+  Container; eigene Programme brauchen ein eigenes, nur lesbar eingebundenes
+  Verzeichnis; Hilfe kommt über Unterbefehle (`quiver-server benutzer`,
+  `… gesund`).
 - **Festlegung: die Lieferkette wird geprüft.** `cargo-deny` (Sicherheitslücken
   auch für eingestellte Kisten, Lizenzen, nur crates.io, keine doppelten
   Krypto-Kisten) und `npm audit` laufen in der CI; jede Ausnahme steht mit Grund

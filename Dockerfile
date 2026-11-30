@@ -64,7 +64,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && chmod 755 /usr/local/bin/programme
 # Die Fassung des Releases (ohne „v“). Leer = keine Programme.
-ARG QUIVER_TOOLS_VERSION=0.2.1
+ARG QUIVER_TOOLS_VERSION=0.3.0
 ARG QUIVER_TOOLS_BASIS="https://github.com/patimweb-labs/quiver-tools/releases/download"
 ENV QUIVER_TOOLS_VERSION=$QUIVER_TOOLS_VERSION \
     QUIVER_TOOLS_BASIS=$QUIVER_TOOLS_BASIS \
@@ -88,11 +88,15 @@ COPY --from=laufzeit /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=laufzeit --chown=10001:999 /daten /daten
 COPY --from=laufzeit --chown=10001:999 /tmp /tmp
 COPY --from=server /quiver-server /usr/local/bin/quiver-server
-COPY --from=admin --chown=10001:999 /src/admin/dist /opt/quiver/admin
-# Die Programme je Plattform (Aufgabe 37). Was der Betreiber zusätzlich in
-# `<daten>/tools/<system>/` legt, geht vor – dort kommt niemand außer root
-# heran, und die Weboberfläche ändert daran nichts.
-COPY --from=programme --chown=10001:999 /programme /opt/quiver/tools
+# Oberfläche und Programme bleiben `root:root` und nur lesbar (Vorgabe der
+# Kopie: 0755/0644). Der Dienst läuft als 10001 und kann sie damit nicht
+# austauschen: was er nicht schreiben kann, kann er auch nicht unterschieben.
+# Wer eigene Programme verteilen will, nennt mit `QUIVER_PROGRAMME` einen
+# Ordner, den der Dienst nur lesen kann.
+COPY --from=admin /src/admin/dist /opt/quiver/admin
+# Die Programme je Plattform (Aufgabe 37), entpackt nach
+# `/opt/quiver/tools/<system>/<arch>/`.
+COPY --from=programme /programme /opt/quiver/tools
 ENV QUIVER_ADRESSE=0.0.0.0:8740 \
     QUIVER_PROGRAMME=/opt/quiver/tools \
     QUIVER_DATEN=/daten \

@@ -13,7 +13,7 @@ import {
 import type { ListOption } from "@weppelmann/components";
 
 import { fehlertext, type Client } from "../api/client";
-import type { PruefspurEintrag } from "../api/typen";
+import type { PruefspurEintrag, PruefspurStand } from "../api/typen";
 import Auswahl from "../bausteine/Auswahl.vue";
 import Karte from "../bausteine/Karte.vue";
 import Leer from "../bausteine/Leer.vue";
@@ -47,6 +47,8 @@ interface Daten {
 }
 
 const zustand = shallowRef<Zustand<Daten>>(laedt());
+/** Hängen die Zeilen aneinander? (Der Server rechnet die Kette nach.) */
+const stand = ref<PruefspurStand | null>(null);
 const suche = ref("");
 const artfilter = ref<Artfilter>("alle");
 const nachladen = ref(false);
@@ -83,6 +85,13 @@ function setzeArt(wert: string | null): void {
 /** Laden mit einem Limit; das Ergebnis entscheidet, ob es mehr gibt. */
 async function hole(limit: number, mitLadeanzeige: boolean): Promise<void> {
   if (mitLadeanzeige) zustand.value = laedt();
+  // Der Stand der Kette kommt nebenher: er ist eine Auskunft über die Spur,
+  // kein Grund, die Liste nicht zu zeigen.
+  try {
+    stand.value = await props.client.pruefspurStand();
+  } catch {
+    stand.value = null;
+  }
   const geladen = await props.client.pruefspur(anfrage_limit(limit));
   zustand.value = fertig({
     geladen,
@@ -147,6 +156,21 @@ onMounted(laden);
         <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
       </div>
     </div>
+
+    <p v-if="stand" class="hinweis">
+      <Status
+        :ton="stand.unveraendert ? 'leise' : 'fehler'"
+        :text="
+          stand.unveraendert
+            ? 'Prüfspur unverändert'
+            : 'Prüfspur wurde verändert'
+        "
+      />
+      <span>
+        {{ stand.zeilen }} Einträge nachgerechnet – jede Zeile trägt den Hash
+        der vorherigen.
+      </span>
+    </p>
 
     <p class="hinweis">
       <ScrollText class="hinweis__zeichen" aria-hidden="true" />

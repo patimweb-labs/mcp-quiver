@@ -4,15 +4,21 @@
 //! Die Programme, die der Server an die Geräte verteilt (Aufgabe 37).
 //!
 //! Der Server führt keine Werkzeuge aus; er hält ihre Programme bereit. Zwei
-//! Quellen gibt es:
+//! Quellen gibt es, und beide werden ausdrücklich genannt:
 //!
 //! 1. das **Abbild**: die Archive des festgelegten Releases von quiver-tools
 //!    (Aufgabe 38), beim Bauen entpackt und gegen `SHA256SUMS` geprüft, unter
-//!    `/opt/quiver/tools/<system>/<arch>/`;
-//! 2. der **Betreiber**: `<daten>/tools/<system>/` (nur root am Server, nicht
-//!    über die Weboberfläche). Was dort liegt, geht vor.
+//!    `/opt/quiver/tools/<system>/<arch>/` – im Abbild `root:root` und nur
+//!    lesbar;
+//! 2. der **Betreiber**: `QUIVER_PROGRAMME` nennt seine Ordner mit
+//!    ausdrücklichem Pfad. Was dort liegt, geht vor.
 //!
-//! Gesucht wird in genau dieser Reihenfolge, und innerhalb einer Quelle geht
+//! Was der Dienstbenutzer selbst beschreiben kann, ist **keine** Quelle: aus
+//! einem solchen Ordner liefert der Server nichts aus, und der Start sagt es
+//! ([`nur_fremde`]). Der Datenordner gehört dem Dienst (Datenbank, Schlüssel)
+//! und taugt deshalb nicht als Ablage für Programme.
+//!
+//! Gesucht wird in der Reihenfolge der Ordner, und innerhalb eines Ordners geht
 //! die genauere Angabe vor: `<system>/<arch>/` vor `<system>/`.
 //!
 //! Eine `LISTE.json` neben den Programmen nennt Fassung, Größe und Prüfsumme
@@ -229,7 +235,7 @@ impl Ablage {
         let mut treffer: BTreeMap<String, (usize, usize, Fund)> = BTreeMap::new();
         for (rang, wurzel) in self.wurzeln.iter().enumerate() {
             // Erst die genauere Angabe (mit Architektur), dann die allgemeine.
-            // Ein Ordner ohne Architektur (`<daten>/tools/<system>/`) gilt für
+            // Ein Ordner ohne Architektur (`<ordner>/<system>/`) gilt für
             // **jede** Architektur: das Programm trägt dann die angefragte,
             // nicht eine leere. Sonst fragte der Client mit `arch=x64` und
             // bekäme ein Programm mit `arch=""` – und damit 400 (Aufgabe 37).
@@ -422,6 +428,74 @@ fn liste_lesen(ordner: &Path) -> Liste {
             );
             Liste::default()
         }
+    }
+}
+
+// ------------------------------------------------- Auslieferbare Ordner
+
+/// Die Ordner, aus denen der Server ausliefert: nur solche, die der eigene
+/// Prozess **nicht** beschreiben kann.
+///
+/// Geprüft wird mit einer Probe: der Dienst legt eine leere Datei an und
+/// entfernt sie wieder. Gelingt das, kann jeder Weg, der im Dienst läuft – oder
+/// jeder, der im Container `docker exec` darf – ein Programm austauschen; die
+/// Prüfsumme käme dann aus der ausgetauschten Datei, und das Gerät hätte keinen
+/// Widerspruch. Solche Ordner fallen mit einer Warnung weg.
+///
+/// Ordner, die es nicht gibt, bleiben in der Liste: dort liegt nichts, und ein
+/// später angelegter Ordner ist wieder eine Frage des Startes.
+pub fn nur_fremde(wurzeln: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    let mut aus = Vec::new();
+    for wurzel in wurzeln {
+        // Der Ordner **und** seine Unterordner `<system>/` und
+        // `<system>/<arch>/`: ein beschreibbarer Unterordner unter einem
+        // fremden Wurzelordner wäre derselbe Weg.
+        if baum_beschreibbar(wurzel, 2) {
+            tracing::warn!(
+                "{} ist für den Dienstbenutzer beschreibbar – daraus wird nichts \
+                 ausgeliefert. Programme gehören root und nur lesbar in ein eigenes \
+                 Verzeichnis (QUIVER_PROGRAMME).",
+                wurzel.display()
+            );
+            continue;
+        }
+        aus.push(wurzel.clone());
+    }
+    aus
+}
+
+/// Ist dieser Ordner oder einer seiner Unterordner (bis `tiefe`) für den
+/// Prozess beschreibbar? Verweise werden nicht verfolgt.
+fn baum_beschreibbar(ordner: &Path, tiefe: usize) -> bool {
+    if ist_beschreibbar(ordner) {
+        return true;
+    }
+    if tiefe == 0 {
+        return false;
+    }
+    let Ok(eintraege) = std::fs::read_dir(ordner) else {
+        return false;
+    };
+    eintraege.flatten().any(|eintrag| {
+        eintrag.file_type().is_ok_and(|art| art.is_dir())
+            && baum_beschreibbar(&eintrag.path(), tiefe - 1)
+    })
+}
+
+/// Kann der laufende Prozess in diesem Ordner eine Datei anlegen?
+fn ist_beschreibbar(ordner: &Path) -> bool {
+    if !ordner.is_dir() {
+        return false;
+    }
+    static ZAEHLER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let probe = ordner.join(format!(".quiver-probe-{}-{nummer}", std::process::id()));
+    match std::fs::write(&probe, b"") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
     }
 }
 
@@ -670,6 +744,68 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         aufgabe.abort();
+    }
+
+    /// Ein Ordner, den der Dienst selbst beschreiben kann, ist keine Quelle:
+    /// daraus wird nichts ausgeliefert. Ein nur lesbarer Ordner bleibt.
+    #[cfg(unix)]
+    #[test]
+    fn nur_ordner_die_der_dienst_nicht_beschreiben_kann() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let schreibbar = baum("schreibbar");
+        programm(&schreibbar.join("linux/x64/quiver-devops"), b"austauschbar");
+        let lesbar = baum("lesbar");
+        programm(&lesbar.join("linux/x64/quiver-devops"), b"geschuetzt");
+        // Ein dritter Baum: die Wurzel ist geschützt, ein Unterordner nicht.
+        let halb = baum("halb");
+        programm(&halb.join("linux/x64/quiver-devops"), b"halb");
+        let rechte = |pfad: &Path, modus: u32| {
+            std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(modus)).expect("Rechte")
+        };
+        for ordner in [
+            lesbar.join("linux/x64"),
+            lesbar.join("linux"),
+            lesbar.clone(),
+        ] {
+            rechte(&ordner, 0o555);
+        }
+        rechte(&halb, 0o555);
+
+        // Als root sind die Bits wirkungslos; dann sagt der Test nichts aus.
+        if std::fs::write(lesbar.join(".probe"), b"").is_ok() {
+            let _ = std::fs::remove_file(lesbar.join(".probe"));
+            let _ = std::fs::set_permissions(&lesbar, std::fs::Permissions::from_mode(0o755));
+            let _ = std::fs::remove_dir_all(&schreibbar);
+            let _ = std::fs::remove_dir_all(&lesbar);
+            return;
+        }
+
+        let aus = nur_fremde(&[schreibbar.clone(), lesbar.clone(), halb.clone()]);
+        assert_eq!(
+            aus,
+            vec![lesbar.clone()],
+            "nur der ganz geschützte Ordner bleibt – auch ein beschreibbarer Unterordner zählt"
+        );
+        // Aus dem verworfenen Ordner kommt auch nichts: er ist gar nicht mehr
+        // in der Ablage.
+        let ablage = Ablage::neu(aus);
+        assert!(ablage
+            .finden(&system("linux", "x64"), "quiver-devops")
+            .is_some());
+        assert!(!schreibbar.join(".quiver-probe").exists());
+
+        for ordner in [
+            lesbar.clone(),
+            lesbar.join("linux"),
+            lesbar.join("linux/x64"),
+            halb.clone(),
+        ] {
+            let _ = std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o755));
+        }
+        let _ = std::fs::remove_dir_all(&schreibbar);
+        let _ = std::fs::remove_dir_all(&lesbar);
+        let _ = std::fs::remove_dir_all(&halb);
     }
 
     #[test]
