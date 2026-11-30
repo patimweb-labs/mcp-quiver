@@ -765,3 +765,40 @@ fn alte_daten_ohne_fest_sind_vorschlaege() {
     .unwrap();
     assert!(schlicht.vorgaben().fest.is_empty());
 }
+
+// --------------------------------------------------------- Werkzeug-Fassung
+
+/// Der Vertrag „Schlüssel vom Client“ gilt ab genau `0.4.0` – nicht für
+/// `0.3.9`, nicht für eine Vorabfassung und nicht für Unsinn.
+#[test]
+fn die_werkzeug_fassung_wird_zahl_fuer_zahl_verglichen() {
+    for (version, erwartet) in [
+        ("0.4.0", true),
+        ("0.4", true),
+        ("0.4.1", true),
+        ("0.5.0", true),
+        ("1.0.0", true),
+        ("0.3.9", false),
+        ("0.3", false),
+        ("0.0.1", false),
+        // Eine Vorabfassung ist kleiner als ihre Fassung.
+        ("0.4.0-beta.1", false),
+        ("0.4.0-rc.1", false),
+        // Verglichen wird Zahl für Zahl, nicht als Text.
+        ("0.10.0", true),
+        ("0.4.10", true),
+        // Was keine Fassung ist, gilt als zu alt.
+        ("", false),
+        ("neu", false),
+        ("0.4.x", false),
+        ("0.4.0.1", false),
+        ("-1.0.0", false),
+    ] {
+        assert_eq!(fassung_mindestens(version, "0.4.0"), erwartet, "{version}");
+    }
+    // Der Bau-Zusatz zählt nicht.
+    assert!(fassung_mindestens("0.4.0+45", "0.4.0"));
+    // Auch eine andere Untergrenze funktioniert.
+    assert!(fassung_mindestens("2.0.0", "1.2.3"));
+    assert!(!fassung_mindestens("1.2.2", "1.2.3"));
+}

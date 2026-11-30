@@ -190,6 +190,7 @@ impl Geruest {
 
         let kern = Kern::starten(KernKonfig {
             profil: self.profil.clone(),
+            datenorte: quiver_client::Datenorte::unter(&self.profil),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: Arc::new(SpeicherTresor::neu()),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),

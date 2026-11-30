@@ -70,7 +70,8 @@ impl Geraet {
                 .expect("Tresor schreibbar");
         }
         let kern = Kern::starten(KernKonfig {
-            profil,
+            profil: profil.clone(),
+            datenorte: quiver_client::Datenorte::unter(&profil),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -536,4 +537,130 @@ fn der_dateiname_traegt_das_datum() {
     assert!(Path::new(&name)
         .extension()
         .is_some_and(|ext| ext == "json"));
+}
+
+// ------------------------------------------- Sicherungen älterer Fassungen
+
+/// Eine Sicherung, die **Client 0.6.2** geschrieben hat (Passwort
+/// `Vorlage-Passwort-2026`, nur Testwerte), muss sich in jeder neueren
+/// Fassung einspielen lassen – auch nachdem der Tresor seinen Schlüssel aus
+/// dem Schlüsselspeicher des Systems bekommt. So kommen Passwörter aus einem
+/// alten Tresor über Export/Import in die neue Fassung.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn eine_sicherung_von_0_6_2_laesst_sich_einspielen() {
+    let vorlage =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/daten/einstellungen-0.6.2.json");
+
+    // Ein Soll mit genau den Feldern der Sicherung.
+    let mut devops = eintrag("devops", "DevOps", None);
+    devops.felder = vec![
+        feld("PFLICHT", Quelle::Client, true),
+        feld("organisation", Quelle::Client, false),
+        feld("token", Quelle::Geheim, false),
+    ];
+    let mut ssh = eintrag(
+        "ssh",
+        "SSH",
+        Some(Mehrfach {
+            titel: "Verbindungen".into(),
+            einzahl: "Verbindung".into(),
+            felder: vec![
+                feld("host", Quelle::Client, true),
+                feld("benutzer", Quelle::Client, false),
+                feld("passwort", Quelle::Geheim, false),
+            ],
+        }),
+    );
+    ssh.felder = vec![feld("PFLICHT", Quelle::Client, true)];
+    let soll = Soll::neu(
+        [devops, ssh]
+            .into_iter()
+            .map(|eintrag| SollEintrag {
+                eintrag,
+                werte: Werte::new(),
+                fest: Default::default(),
+            })
+            .collect(),
+    );
+
+    // Das neue Gerät: Datei-Tresor mit dem Hauptschlüssel aus einem
+    // (Test-)Schlüsselspeicher – nie der echte Schlüsselbund.
+    let ordner = neuer_ordner();
+    let profil = ordner.join("profil");
+    std::fs::create_dir_all(&profil).expect("Profilordner");
+    std::fs::write(
+        profil.join("zustand.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({ "soll": soll })).expect("JSON"),
+    )
+    .expect("Profil schreibbar");
+    let speicher: Arc<dyn quiver_client::schluesselspeicher::Schluesselspeicher> =
+        Arc::new(quiver_client::schluesselspeicher::Speicher::neu());
+    let haupt = Arc::new(
+        quiver_client::schluesselspeicher::oeffnen_mit(&profil, Some(speicher))
+            .expect("Hauptschlüssel"),
+    );
+    let tresor_ordner = profil.join("tresor");
+    let tresor = Arc::new(quiver_client::DateiTresor::mit_haupt(
+        &tresor_ordner,
+        haupt.clone(),
+    ));
+    let kern = Kern::starten(KernKonfig {
+        profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
+        mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
+        tresor: tresor.clone(),
+        browser: std::sync::Arc::new(quiver_client::SystemBrowser),
+        vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
+        aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
+    })
+    .await
+    .expect("Kern startet");
+
+    let vorschau = kern
+        .einstellungen_pruefen(&vorlage, Some("Vorlage-Passwort-2026"))
+        .expect("Vorschau der alten Sicherung");
+    assert!(vorschau.hat_geheimnisse);
+    assert_eq!(vorschau.uebersprungen(), 0);
+
+    let zusammenfassung = kern
+        .einstellungen_importieren(&vorlage, Some("Vorlage-Passwort-2026"))
+        .await
+        .expect("Import der alten Sicherung");
+    assert_eq!(zusammenfassung.eintraege, 2);
+    assert_eq!(zusammenfassung.geheimnisse, 2);
+    assert!(zusammenfassung.uebersprungen.is_empty());
+    kern.beenden().await;
+
+    // Offene Werte und Zugänge im Profil …
+    let stand: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(profil.join("zustand.json")).expect("Profil lesbar"))
+            .expect("JSON");
+    let text = stand.to_string();
+    assert!(text.contains("beispiel-org"), "{text}");
+    assert!(text.contains("web-01.example.test"), "{text}");
+    assert!(!text.contains("vorlage-geheim"), "kein Geheimnis im Profil");
+
+    // … die Geheimnisse im neuen Tresor: lesbar mit dem Hauptschlüssel,
+    // ohne Schlüsseldatei daneben, kein Klartext auf der Platte.
+    let neu_gelesen = quiver_client::DateiTresor::mit_haupt(&tresor_ordner, haupt);
+    assert_eq!(
+        neu_gelesen
+            .lesen("wert/devops/token")
+            .expect("lesbar")
+            .as_deref(),
+        Some("vorlage-geheim-devops")
+    );
+    assert_eq!(
+        neu_gelesen
+            .lesen("zugang/ssh/web-01/passwort")
+            .expect("lesbar")
+            .as_deref(),
+        Some("vorlage-geheim-ssh")
+    );
+    assert!(!tresor_ordner.join("tresor.schluessel").exists());
+    let roh = std::fs::read(tresor_ordner.join("tresor.json")).expect("Tresor-Datei");
+    assert!(!String::from_utf8_lossy(&roh).contains("vorlage-geheim"));
+
+    let _ = std::fs::remove_dir_all(&ordner);
 }

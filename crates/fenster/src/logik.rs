@@ -1474,6 +1474,27 @@ pub fn zeitraum_text(sprache: Sprache, zeitraum: Zeitraum) -> String {
 
 /// Was „Kopieren“ im Detail-Dialog in die Zwischenablage legt: eine Zeile
 /// je Angabe, ohne Geheimes (die Argumente sind schon maskiert).
+/// Einen Grund aus dem Schlüsselspeicher kurz und einzeilig machen.
+///
+/// Die Meldung eines Systems kann lang und mehrzeilig sein (etwa ein
+/// D-Bus-Fehler); im Fenster steht eine Zeile, die den Grund nennt. Reine
+/// Funktion, damit sie prüfbar ist.
+pub fn grund_kurz(grund: &str) -> String {
+    /// So viele Zeichen passen in die Zeile unter „nur als Datei geschützt“.
+    const GRUND_MAX: usize = 160;
+    let einzeilig: String = grund
+        .chars()
+        .map(|zeichen| if zeichen.is_control() { ' ' } else { zeichen })
+        .collect();
+    let gefasst = einzeilig.split_whitespace().collect::<Vec<_>>().join(" ");
+    if gefasst.chars().count() <= GRUND_MAX {
+        return gefasst;
+    }
+    let mut aus: String = gefasst.chars().take(GRUND_MAX).collect();
+    aus.push('…');
+    aus
+}
+
 pub fn aufruf_text(sprache: Sprache, aufruf: &Aufruf) -> String {
     let mut zeilen = vec![
         format!("{}: {}", t(sprache, "protokoll.spalte.zeit"), aufruf.zeit),
@@ -1538,6 +1559,7 @@ mod tests {
             anmeldewege: None,
             protokoll_fuer_agenten: false,
             tresor_fehler: None,
+            schluessel: None,
             profil_hinweis: None,
             update: quiver_client::UpdateLage::Unbekannt,
             vorgaben: quiver_client::Vorgaben::default(),
@@ -3052,6 +3074,21 @@ mod tests {
             matches!(&menu[3], TrayEintrag::Autostart { an: true, .. }),
             "die Vorgabe gewinnt"
         );
+    }
+
+    #[test]
+    fn ein_grund_wird_kurz_und_einzeilig() {
+        assert_eq!(grund_kurz("kein Secret Service"), "kein Secret Service");
+        assert_eq!(
+            grund_kurz("erste Zeile\nzweite\tZeile"),
+            "erste Zeile zweite Zeile",
+            "kein Umbruch, kein Tabulator"
+        );
+        assert_eq!(grund_kurz("  viel   Platz  "), "viel Platz");
+        let lang = "x".repeat(400);
+        let kurz = grund_kurz(&lang);
+        assert_eq!(kurz.chars().count(), 161, "gekürzt und mit Zeichen");
+        assert!(kurz.ends_with('…'));
     }
 
     #[test]

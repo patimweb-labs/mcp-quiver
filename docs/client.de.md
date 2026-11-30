@@ -174,8 +174,14 @@ er den Soll-Zustand mit dem, was im Profil liegt. Fehlt ein Programm oder
 stimmt seine Prüfsumme nicht, lädt er es vom Server, prüft Größe und SHA-256
 und startet es neu. Werkzeuge sind damit immer auf dem Stand des Servers.
 
-Ablage im Profil: `tools/<name>/<sha256>/<programm>` — Ordner 0700, Datei 0700
-(unter Windows: eine DACL nur für den Benutzer, Vererbung aus). Geladen wird in
+Ablage **neben** dem Profil, im Datenordner des Geräts
+(`~/Library/Application Support/mcp-quiver`, unter Linux `~/.local/share/mcp-quiver`,
+unter Windows `%LOCALAPPDATA%\mcp-quiver` — **nicht** das umherziehende Roaming):
+`tools/<name>/<sha256>/<programm>` und `data/<eintrag_id>/` für die Daten der
+Werkzeuge. Ordner 0700, Datei 0700 (unter Windows: eine DACL nur für den
+Benutzer, Vererbung aus). Ein alter `<profil>/tools`-Ordner wird nach dem
+ersten erfolgreichen Laden am neuen Ort aufgeräumt (best effort; hält Windows
+noch eine laufende Datei fest, kommt der nächste Abgleich wieder dran). Geladen wird in
 eine Zwischendatei im Zielordner, Größe und Prüfsumme werden beim Schreiben
 mitgezählt, danach `fsync` und umbenennen; erst dann wird die Datei ausführbar.
 Vor **jedem** Start wird sie erneut geprüft (dieselbe Datei, kein Verweis,
@@ -376,6 +382,51 @@ Hat der Betreiber das Angebot abgeschaltet (Vorgabe `UpdateAngebot`), bleibt der
 Hinweis; eingespielt wird dann durch die Geräteverwaltung (Intune) oder von Hand
 aus dem Release. Einzelheiten: [updates.de.md](updates.de.md).
 
+## Wo der Schlüssel liegt
+
+Die Geheimnisse der Werkzeuge (Refresh-Tokens von m365 und zep,
+SSH-Privatschlüssel) liegen verschlüsselt in **ihrem** Datenordner. Der
+Schlüssel dazu liegt nicht daneben, sondern im **Schlüsselspeicher des
+Systems** — und nur der Client greift darauf zu:
+
+| System | Wo der Hauptschlüssel liegt |
+| --- | --- |
+| macOS | Schlüsselbund (`mcp-quiver`, Konto `hauptschluessel`) |
+| Windows | Anmeldeinformationsverwaltung des Benutzers |
+| Linux | Secret Service über D-Bus (GNOME Keyring, KWallet, KeePassXC) — rein in Rust |
+
+Gibt es keinen Systemspeicher (etwa ein Linux ohne Secret Service), nimmt der
+Client eine Datei `<profil>/tresor/tresor.schluessel` (0600). Im Log steht eine
+Warnung, und die Verbindungsseite sagt „Schlüssel: nur als Datei geschützt“
+samt Grund — der Schutz ist dann schwächer.
+
+Aus dem Hauptschlüssel entstehen per HKDF-SHA256 zwei Arten von Schlüsseln:
+
+- der Schlüssel des Client-Tresors (`quiver-client-vault/v1`),
+- je Werkzeug einer (`quiver-tool/v1/<eintrag_id>`).
+
+Der Client gibt einem **verteilten** Werkzeug ab Fassung 0.4.0 beim Start
+seinen Datenordner (`QUIVER_TOOL_DATA`) und den Hinweis
+`QUIVER_KEY=stdin` mit; die **erste Zeile** auf stdin ist der Schlüssel
+des Eintrags. Danach folgt der MCP-Strom. Fremde Befehle (`npx`, `docker`,
+feste Pfade) und ältere Werkzeuge bekommen nichts davon; der Schlüssel steht nie
+in der Umgebung, in Argumenten oder im Protokoll.
+
+Ein Klick auf „Immer erlauben“ gilt **je Client-Fassung**, nicht je Werkzeug:
+die Abfrage kommt also nach einem Update des Clients einmal, nicht bei jedem
+Tool.
+
+**Was das schützt — und was nicht.** Ein Agent, ein `cat`, ein `grep` oder eine
+Sicherung der Profil- und Datenordner bringt keinen Klartext hervor, und ein
+Werkzeug kommt nicht an den Tresor des Clients. Gegen Schadsoftware, die als
+derselbe Benutzer läuft, hilft es unter Windows und Linux **nicht**: sie kann
+den Systemspeicher genauso abfragen wie der Client. Dagegen hilft nur ein
+Passwort beim Start; das gibt es noch nicht.
+
+War ein Tresor nicht lesbar (etwa ein neuer Hauptschlüssel), legt der Client
+die alte Datei als `tresor.json.unlesbar-<zeit>` beiseite, arbeitet leer weiter
+und sagt im Fenster „Anmeldungen neu nötig“ — die alte Datei wird nie gelöscht.
+
 ## Protokoll und Datenschutz
 
 Die Seite **Protokoll** im Fenster listet jeden Tool-Aufruf eines Agenten (Zeit,
@@ -440,11 +491,11 @@ Alles optional:
 
 | Variable | Bedeutung |
 | --- | --- |
-| `QUIVER_PROFIL` | Profilordner (Standard `~/Library/Application Support/mcp-quiver` und Entsprechungen) |
+| `QUIVER_PROFIL` | Profilordner (Standard `~/Library/Application Support/mcp-quiver` und Entsprechungen); ein eigenes Profil bringt eigene Programme und Werkzeug-Daten mit |
 | `QUIVER_MCP_ADRESSE` | MCP-Endpunkt (Standard `127.0.0.1:8741`; ein zweiter Port lässt zwei Instanzen nebeneinander laufen) |
 | `QUIVER_AUTOSTART_DIR` | Ordner für die Autostart-Datei (macOS und Linux; Tests und andere Sitzungen) |
 | `QUIVER_TRESOR=speicher` | Geheimnisse im Arbeitsspeicher statt in der Tresor-Datei (Läufe ohne Spuren, zum Ausprobieren) |
-| `QUIVER_TOOLS_DIR` | Ordner mit flach liegenden Programmen statt der Ablage im Profil (Entwicklung) |
+| `QUIVER_TOOLS_DIR` | Ordner mit flach liegenden Programmen statt der Ablage im Datenordner (Entwicklung) |
 
 `--headless` startet nur den Kern (bis Strg+C); `--hintergrund` bringt das Tray
 ohne Fenster.

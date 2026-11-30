@@ -444,6 +444,7 @@ impl Pruefung {
         let tresor = Arc::new(SpeicherTresor::neu());
         let kern = Kern::starten(KernKonfig {
             profil: ordner.join("profil"),
+            datenorte: quiver_client::Datenorte::unter(&ordner),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: tresor.clone(),
             browser: browser.clone(),
@@ -773,7 +774,8 @@ async fn abmelden_ohne_server_sagt_es_und_meldet_lokal_ab() {
     let text = std::fs::read_to_string(&zustand).expect("zustand.json");
     std::fs::write(&zustand, text.replace(&p.basis, "http://127.0.0.1:9")).expect("zustand.json");
     let zweiter = Kern::starten(KernKonfig {
-        profil,
+        profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: p.tresor.clone(),
         browser: p.browser.clone(),
@@ -980,7 +982,8 @@ async fn entzug_ohne_ereignis_wirkt_beim_oeffnen_des_stroms() {
     let text = std::fs::read_to_string(&zustand).expect("zustand.json");
     std::fs::write(&zustand, text.replace(&p.basis, &stub)).expect("zustand.json");
     let client = Kern::starten(KernKonfig {
-        profil,
+        profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: p.tresor.clone(),
         browser: p.browser.clone(),

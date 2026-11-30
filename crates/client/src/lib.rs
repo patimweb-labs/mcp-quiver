@@ -41,6 +41,7 @@ mod netz;
 mod profil;
 pub mod protokoll;
 pub mod rechte;
+pub mod schluesselspeicher;
 mod server_anmeldung;
 mod sse;
 mod tools;
@@ -72,12 +73,13 @@ pub use einstellungen::{Vorschau, VorschauArt, VorschauEintrag, Zusammenfassung}
 pub use freigabe::Freigabe;
 use hilfen::Abbruch;
 pub use protokoll::{Aufruf, LogFilter, Zeile};
+pub use schluesselspeicher::{Hauptschluessel, Lage as SchluesselLage, Speicherart};
 pub use server_anmeldung::{Browser, SystemBrowser};
 pub use tools::{Fund, Herkunft, NichtGefunden, Suche, ORDNER_SCHALTER};
 pub use tresor::{DateiTresor, SpeicherTresor, Tresor};
 pub use update::UpdateLage;
 pub use vorgaben::Vorgaben;
-pub use werkzeuge::Ablage;
+pub use werkzeuge::{Ablage, Datenorte};
 
 /// Wie oft der Anmeldezustand der Einträge nachgesehen wird.
 const STATUS_ABSTAND: Duration = Duration::from_secs(10 * 60);
@@ -104,11 +106,16 @@ pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct KernKonfig {
     /// Ordner für `zustand.json` (Standard: `dirs::config_dir()/mcp-quiver`).
     pub profil: PathBuf,
+    /// Wo Programme und Werkzeug-Daten liegen (Standard:
+    /// `dirs::data_local_dir()/mcp-quiver`, unter Windows `%LOCALAPPDATA%`).
+    pub datenorte: werkzeuge::Datenorte,
     /// Adresse des MCP-Endpunkts für die Agenten (Standard: `127.0.0.1:8741`).
     /// Port `0` lässt sich vom Betriebssystem vergeben; die tatsächliche
     /// Adresse steht dann in [`Modell::endpunkt`].
     pub mcp_adresse: SocketAddr,
-    /// Wo Geheimnisse liegen (Standard: Tresor-Datei `<profil>/tresor`, in Tests: im Speicher).
+    /// Wo Geheimnisse liegen (Standard: verschlüsselte Datei `<profil>/tresor`,
+    /// deren Schlüssel im Schlüsselspeicher des Systems liegt – Rückfall: Datei
+    /// im Profil. In Tests: im Speicher).
     pub tresor: Arc<dyn Tresor>,
     /// Wer die Anmeldeseite des Servers öffnet (Aufgabe 22). Standard: das
     /// System; der Ende-zu-Ende-Test setzt eine Attrappe ein.
@@ -133,6 +140,7 @@ impl KernKonfig {
             .unwrap_or_else(|| PathBuf::from("."))
             .join("mcp-quiver");
         Self {
+            datenorte: werkzeuge::Datenorte::dieses(),
             tresor: Arc::new(DateiTresor::fuer_profil(&profil)),
             profil,
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 8741)),
@@ -405,6 +413,11 @@ pub struct Modell {
     /// Fenster bietet „Neu beginnen“ an.
     #[serde(default)]
     pub tresor_fehler: Option<String>,
+    /// Wo der Schlüssel des Clients liegt (Vertrag „Schlüssel vom Client“):
+    /// im Schlüsselbund des Systems oder nur als Datei. `None` heißt: der
+    /// Tresor liegt im Arbeitsspeicher (es gibt keinen Schlüssel).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schluessel: Option<crate::schluesselspeicher::Lage>,
     /// Der gespeicherte Stand war nicht lesbar und liegt als
     /// `.kaputt-<zeit>` daneben (Paket 3). Der Client läuft weiter.
     #[serde(default)]
@@ -599,6 +612,10 @@ struct Stand {
     aufruf_fristen: BTreeMap<EintragId, u64>,
     /// Warum der Tresor nicht lesbar ist (Paket 3); `None` heißt: in Ordnung.
     tresor_fehler: Option<String>,
+    /// Wo der Schlüssel liegt (Vertrag „Schlüssel vom Client“): im
+    /// Schlüsselbund des Systems oder nur als Datei. `None` beim Tresor im
+    /// Arbeitsspeicher (Tests, `QUIVER_TRESOR=speicher`).
+    schluessel: Option<crate::schluesselspeicher::Lage>,
     /// Hinweis zum gespeicherten Stand (Paket 3).
     profil_hinweis: Option<String>,
     /// Einträge, die der User auf diesem Gerät abgeschaltet hat (Aufgabe 19).
@@ -660,6 +677,7 @@ impl Stand {
             anmeldewege: self.anmeldewege.clone(),
             protokoll_fuer_agenten: self.protokoll_fuer_agenten,
             tresor_fehler: self.tresor_fehler.clone(),
+            schluessel: self.schluessel.clone(),
             profil_hinweis: self.profil_hinweis.clone(),
             update: match (&self.update, &self.update_abgelehnt) {
                 (UpdateLage::Verfuegbar { version, .. }, Some(abgelehnt))
@@ -1181,9 +1199,35 @@ impl Innen {
         self.modell_schicken();
     }
 
+    /// Die Zugabe für ein verteiltes Werkzeug ab Fassung
+    /// [`laufzeit::TOOLS_SCHLUESSEL_AB`] (Vertrag „Schlüssel vom Client“):
+    /// Datenordner nur dieses Eintrags und sein Schlüssel.
+    ///
+    /// `None` heißt: dieses Programm bekommt **nichts** davon – fremder
+    /// Befehl (`npx`, `docker`, fester Pfad), ältere Fassung, kein Programm
+    /// vom Server oder kein Hauptschlüssel (Tresor im Arbeitsspeicher).
+    pub(crate) fn zugabe(&self, id: &EintragId, programm: &str) -> Option<laufzeit::Zugabe> {
+        let name = quiver_domain::verteiltes_programm(programm)?;
+        // Die Fassung nennt der Server (Programmliste); ohne Eintrag dort ist
+        // es kein verteiltes Werkzeug dieser Bibliothek.
+        let version = {
+            let stand = self.stand();
+            stand.soll.programm(&name)?.version.clone()
+        };
+        let schluessel = self.konfig.tresor.werkzeug_schluessel(id.als_str());
+        laufzeit::zugabe_fuer(
+            id,
+            &name,
+            &version,
+            schluessel,
+            &self.konfig.datenorte.daten,
+        )
+    }
+
     /// Den Befehl eines Eintrags zu einem startbaren Programm machen
-    /// (Aufgabe 37): verteilte Programme kommen aus der Ablage im Profil und
-    /// werden vor **jedem** Start erneut geprüft – die Datei und ihre Herkunft.
+    /// (Aufgabe 37): verteilte Programme kommen aus der Ablage im Datenordner
+    /// und werden vor **jedem** Start erneut geprüft – die Datei und ihre
+    /// Herkunft.
     ///
     /// Ist die Datei beschädigt oder fehlt sie, wird sie – genau einmal –
     /// nachgeladen; passt sie dann nicht, gibt es einen Fehler. Ein fremder
@@ -1512,7 +1556,7 @@ impl Innen {
         // Konfiguration bleibt – sie hängt an der Kennung des Eintrags. Das
         // Löschen wartet auf das Ende der Prozesse (Windows hält die Datei
         // sonst fest); was dann noch liegt, nimmt der nächste Start mit.
-        self.ablage.alles_loeschen().await;
+        self.ablage.alles_loeschen_mit_daten().await;
         self.stand().ladezustand.clear();
         let geloescht = self.konfig.tresor.loeschen("geraet-token");
         {
@@ -2189,7 +2233,10 @@ async fn status_pruefen(innen: &Arc<Innen>, id: &EintragId) -> Option<AnmeldeZus
                         return None;
                     }
                 };
-                match anmeldung::laufen(id, &befehl, frist, &innen.protokoll).await {
+                let zugabe = innen.zugabe(id, &befehl.programm);
+                let ausgang =
+                    anmeldung::laufen(id, &befehl, frist, &innen.protokoll, zugabe.as_ref()).await;
+                match ausgang {
                     Ok(ausgang) => anmeldung::zustand_aus(&ausgang),
                     Err(fehler) => AnmeldeZustand::Fehler {
                         text: format!("{fehler:#}"),
@@ -2492,6 +2539,12 @@ async fn eintrag_lauf(innen: Arc<Innen>, id: EintragId, generation: u64, abbruch
         });
         innen.modell_schicken();
 
+        // Der Schlüssel des Werkzeugs (Vertrag „Schlüssel vom Client“): er
+        // geht als erste Zeile auf stdin, bevor der MCP-Strom beginnt.
+        let zugabe = match &laufzeit {
+            Laufzeit::Stdio { befehl, .. } => innen.zugabe(&id, befehl),
+            Laufzeit::Remote { .. } => None,
+        };
         // Der Aufbau lauscht auf den Abbruch: wird der Eintrag während des
         // Startens ersetzt oder angehalten, gibt diese Aufgabe sofort auf,
         // statt nach dem Aufbau in den neuen Läufer zu schreiben (Aufgabe 12).
@@ -2499,7 +2552,7 @@ async fn eintrag_lauf(innen: Arc<Innen>, id: EintragId, generation: u64, abbruch
             _ = abbruch.warten() => return,
             ergebnis = tokio::time::timeout(
                 laufzeit::AUFBAU_TIMEOUT,
-                laufzeit::verbinden(&id, &laufzeit, &innen.protokoll),
+                laufzeit::verbinden(&id, &laufzeit, &innen.protokoll, zugabe.as_ref()),
             ) => ergebnis,
         };
         let mut verbindung = match verbunden {
@@ -2766,6 +2819,23 @@ pub(crate) async fn anwenden(innen: &Arc<Innen>, soll: Soll) {
     let geholt = programme_abgleichen(innen, &soll).await;
     let ist = innen.fingerabdruecke();
     let aktionen = quiver_domain::abgleichen(&soll, &ist);
+    // Welche Einträge verschwinden? Ihre Programme gehen oben, ihre Daten
+    // (Anmeldungen im Werkzeug) hier – die Konfiguration bleibt.
+    let entfernt: Vec<EintragId> = {
+        let stand = innen.stand();
+        stand
+            .soll
+            .eintraege
+            .iter()
+            .map(|eintrag| eintrag.eintrag.id.clone())
+            .filter(|id| {
+                !soll
+                    .eintraege
+                    .iter()
+                    .any(|eintrag| &eintrag.eintrag.id == id)
+            })
+            .collect()
+    };
     {
         let mut stand = innen.stand();
         stand.anmeldung.retain(|id, _| {
@@ -2815,6 +2885,27 @@ pub(crate) async fn anwenden(innen: &Arc<Innen>, soll: Soll) {
             quiver_domain::Aktion::Starten(id) => starte_aus_soll(innen, &soll, &id).await,
         }
     }
+    // Entzogene Einträge: Programm und Daten weg. Erst nach dem Stoppen –
+    // unter Windows hält ein laufender Prozess seine Dateien noch fest.
+    for id in &entfernt {
+        if soll
+            .eintraege
+            .iter()
+            .any(|eintrag| &eintrag.eintrag.id == id)
+        {
+            continue;
+        }
+        innen.ablage.daten_entfernen(id);
+    }
+    // Auch, was sonst noch liegt und zu keinem Eintrag mehr gehört (etwa nach
+    // einem Absturz oder einem Wechsel des Servers).
+    innen.ablage.daten_aufraeumen(
+        &soll
+            .eintraege
+            .iter()
+            .map(|eintrag| eintrag.eintrag.id.als_str().to_string())
+            .collect(),
+    );
     // Erst schreiben, dann zeigen: wer im Modell sieht, dass ein Eintrag weg
     // ist, findet ihn auch nicht mehr im Profil.
     innen.speichern();
@@ -3024,6 +3115,10 @@ async fn programme_abgleichen(innen: &Arc<Innen>, soll: &Soll) -> usize {
             innen.fortschritt_setzen(Fortschritt::Laedt { fertig, gesamt });
         }
     }
+    // Nach dem Laden am neuen Ort darf der alte `<profil>/tools`-Ordner weg
+    // (best effort – unter Windows hält ein laufendes Programm seine Datei
+    // noch, dann bleibt er und der nächste Abgleich versucht es erneut).
+    werkzeuge::alten_ordner_aufraeumen(&innen.konfig.profil, &innen.konfig.datenorte);
     geholt
 }
 
@@ -3215,6 +3310,24 @@ impl Kern {
             Ok(token) => (token, None),
             Err(fehler) => (None, Some(format!("{fehler:#}"))),
         };
+        // Wo der Schlüssel liegt (Schlüsselbund oder nur Datei) – und ob ein
+        // unlesbarer Tresor beiseitegelegt wurde. Beides für das Fenster.
+        let schluessel = konfig.tresor.lage();
+        if let Some(hinweis) = konfig.tresor.hinweis() {
+            profil_hinweis = Some(match profil_hinweis {
+                Some(alt) => format!("{alt} {hinweis}"),
+                None => hinweis,
+            });
+        }
+        // Die Rechte der neuen Ordner nachziehen (Programme, Werkzeug-Daten):
+        // dort liegen Schlüssel, also gilt dieselbe Prüfung wie im Profil.
+        konfig.datenorte.pruefen();
+        if let Some(hinweis) = konfig.datenorte.warnung() {
+            profil_hinweis = Some(match profil_hinweis {
+                Some(alt) => format!("{alt} {hinweis}"),
+                None => hinweis,
+            });
+        }
 
         // Erst binden: dann steht die tatsächliche Adresse im Modell.
         let listener = tokio::net::TcpListener::bind(konfig.mcp_adresse).await?;
@@ -3270,6 +3383,7 @@ impl Kern {
                 .map(|(id, sekunden)| (EintragId::neu(id.clone()), *sekunden))
                 .collect(),
             tresor_fehler,
+            schluessel,
             profil_hinweis,
             am_geraet_aus: gespeichert
                 .am_geraet_aus
@@ -3306,8 +3420,10 @@ impl Kern {
             liste_zuletzt: Mutex::new(None),
             liste_geplant: AtomicBool::new(false),
             ablage: match &konfig.freigabe_basis {
-                Some(basis) => werkzeuge::Ablage::mit_basis(&konfig.profil, basis),
-                None => werkzeuge::Ablage::neu(&konfig.profil),
+                Some(basis) => {
+                    werkzeuge::Ablage::mit_basis(&konfig.profil, konfig.datenorte.clone(), basis)
+                }
+                None => werkzeuge::Ablage::neu(&konfig.profil, konfig.datenorte.clone()),
             },
             system: quiver_domain::System::dieses(),
             programm_wache: tokio::sync::Mutex::new(()),
@@ -3847,7 +3963,17 @@ impl Kern {
         let (lokal, geheim) = self.innen.werte(eintrag);
         let befehl = einrichtung::befehl_bauen(soll, &lokal, &geheim)?;
         let befehl = self.innen.befehl_mit_programm(eintrag, befehl).await?;
-        einrichtung::laufen(eintrag, &befehl, Some(abbruch), &self.innen.protokoll).await
+        // Auch die Einrichtung gehört dem Werkzeug: es bekommt seinen
+        // Datenordner und seinen Schlüssel (stdin wird danach geschlossen).
+        let zugabe = self.innen.zugabe(eintrag, &befehl.programm);
+        einrichtung::laufen(
+            eintrag,
+            &befehl,
+            Some(abbruch),
+            &self.innen.protokoll,
+            zugabe.as_ref(),
+        )
+        .await
     }
 
     /// Eine laufende Einrichtung abbrechen (Knopf „Abbrechen“). Der Prozess
@@ -3897,19 +4023,27 @@ impl Kern {
         let (lokal, geheim) = self.innen.werte(eintrag);
         let befehl = anmeldung::befehl_bauen(&soll, art, &lokal, &geheim)?;
         let befehl = self.innen.befehl_mit_programm(eintrag, befehl).await?;
-        let ausgang =
-            match anmeldung::laufen(eintrag, &befehl, art.frist(), &self.innen.protokoll).await {
-                Ok(ausgang) => ausgang,
-                Err(fehler) => {
-                    self.innen.anmeldung_setzen(
-                        eintrag,
-                        AnmeldeZustand::Fehler {
-                            text: format!("{fehler:#}"),
-                        },
-                    );
-                    return Err(fehler);
-                }
-            };
+        let zugabe = self.innen.zugabe(eintrag, &befehl.programm);
+        let ausgang = match anmeldung::laufen(
+            eintrag,
+            &befehl,
+            art.frist(),
+            &self.innen.protokoll,
+            zugabe.as_ref(),
+        )
+        .await
+        {
+            Ok(ausgang) => ausgang,
+            Err(fehler) => {
+                self.innen.anmeldung_setzen(
+                    eintrag,
+                    AnmeldeZustand::Fehler {
+                        text: format!("{fehler:#}"),
+                    },
+                );
+                return Err(fehler);
+            }
+        };
         let text = match ausgang.code {
             Some(0) => return Ok(()),
             Some(code) => format!("Der Befehl „{}“ endet mit Code {code}", art.name()),

@@ -294,6 +294,7 @@ impl Welt {
 
         let kern = Kern::starten(KernKonfig {
             profil: profil.clone(),
+            datenorte: quiver_client::Datenorte::unter(&profil),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: Arc::new(SpeicherTresor::neu()),
             browser: Arc::new(quiver_client::SystemBrowser),
@@ -520,6 +521,7 @@ async fn eine_vorgabe_schaltet_das_angebot_ab() {
     rechte_setzen(&programm);
     let kern = Kern::starten(KernKonfig {
         profil: profil.clone(),
+        datenorte: quiver_client::Datenorte::unter(&profil),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: Arc::new(SpeicherTresor::neu()),
         browser: Arc::new(quiver_client::SystemBrowser),

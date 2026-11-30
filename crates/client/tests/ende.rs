@@ -90,6 +90,7 @@ impl Pruefung {
         let tresor = std::sync::Arc::new(SpeicherTresor::neu());
         let kern = Kern::starten(KernKonfig {
             profil: ordner.join("profil"),
+            datenorte: quiver_client::Datenorte::unter(&ordner),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -881,6 +882,7 @@ async fn ohne_anmeldung_am_server_startet_kein_tool() {
 
     let zweiter = Kern::starten(KernKonfig {
         profil: p.ordner.join("profil"),
+        datenorte: quiver_client::Datenorte::unter(&p.ordner),
         mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
         tresor: p.tresor.clone(),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),

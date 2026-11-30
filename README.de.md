@@ -319,12 +319,19 @@ Protokoll: [docs/client.de.md](docs/client.de.md).
   Benutzer. Er sieht nie ein Tool-Passwort, ein Tool-Token oder einen
   Tool-Aufruf.
 - **Zugangsdaten liegen am Gerät.** Der Client hält sie in einer
-  verschlüsselten Tresor-Datei (`XChaCha20-Poly1305`, Schlüsseldatei daneben,
-  Ordner `0700`, Dateien `0600`). Das schützt vor versehentlichem Lesen —
-  `cat`, `grep`, eine Sicherung nur einer Datei, ein Agent. Es ist **kein**
-  Schutz gegen jemanden, der das Benutzerkonto hat; der kann die
-  Schlüsseldatei ebenfalls lesen. Für einen Schlüsselbund des Systems gilt
-  dasselbe ([ADR 0001](docs/adr/0001-tresor-datei-statt-schluesselbund.md)).
+  verschlüsselten Tresor-Datei (`XChaCha20-Poly1305`, Ordner `0700`, Dateien
+  `0600`); der Schlüssel dazu liegt **nicht daneben**, sondern im
+  Schlüsselspeicher des Systems (macOS Schlüsselbund, Windows
+  Anmeldeinformationsverwaltung, Linux Secret Service) und wird nur für den
+  Client abgefragt
+  ([ADR 0006](docs/adr/0006-hauptschluessel-im-schluesselspeicher.md)).
+  Werkzeuge bekommen beim Start ihren eigenen, daraus abgeleiteten Schlüssel;
+  der Tresor des Clients bleibt für sie unlesbar. Das schützt vor
+  versehentlichem Lesen — `cat`, `grep`, eine Sicherung der Dateien, ein
+  Agent. Es ist **kein** Schutz gegen Schadsoftware, die als derselbe
+  Benutzer läuft: sie kann den Schlüsselspeicher ebenso abfragen. Wo kein
+  Systemspeicher vorhanden ist, nimmt der Client eine Datei im Profil und sagt
+  es im Fenster („nur als Datei geschützt“).
 - **Agenten sehen Tools, keine Zugangsdaten.** Jeder Agent bekommt sein eigenes
   Token für den lokalen Endpunkt. Ein Tool-Passwort oder ein
   Microsoft-Token erreicht ihn nie; der Client fügt beides ein, wenn er das

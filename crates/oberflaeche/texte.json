@@ -183,6 +183,18 @@
     "de": "Anmeldungen laufen über den Server; der Client spricht nie direkt mit Microsoft.",
     "en": "Sign-in goes through the server; the client never talks to Microsoft directly."
   },
+  "schluessel.system": {
+    "de": "Schlüssel: im Schlüsselbund des Systems",
+    "en": "Key: in the system keychain"
+  },
+  "schluessel.datei": {
+    "de": "Schlüssel: nur als Datei geschützt",
+    "en": "Key: protected as a file only"
+  },
+  "schluessel.datei_grund": {
+    "de": "Kein Schlüsselbund des Systems verfügbar: {}",
+    "en": "No system keychain available: {}"
+  },
   "tools.sub": {
     "de": "Was dieses Gerät deinen Agenten bereitstellt.",
     "en": "What this device provides to your agents."

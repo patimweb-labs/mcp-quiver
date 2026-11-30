@@ -100,6 +100,7 @@ impl Pruefung {
         let tresor = Arc::new(SpeicherTresor::neu());
         let kern = Kern::starten(KernKonfig {
             profil: profil.clone(),
+            datenorte: quiver_client::Datenorte::unter(&profil),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
@@ -128,6 +129,7 @@ impl Pruefung {
         self.kern.beenden().await;
         self.kern = Kern::starten(KernKonfig {
             profil: self.profil.clone(),
+            datenorte: quiver_client::Datenorte::unter(&self.profil),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: self.tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),

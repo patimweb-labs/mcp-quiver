@@ -92,6 +92,7 @@ impl Pruefung {
         let tresor = Arc::new(SpeicherTresor::neu());
         let kern = Kern::starten(KernKonfig {
             profil: ordner.join("profil"),
+            datenorte: quiver_client::Datenorte::unter(&ordner),
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),

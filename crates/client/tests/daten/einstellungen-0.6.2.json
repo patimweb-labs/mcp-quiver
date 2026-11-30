@@ -1,0 +1,29 @@
+{
+  "format": "mcp-quiver/einstellungen",
+  "version": 1,
+  "erstellt": "2026-11-30T13:26:03Z",
+  "eintraege": {
+    "devops": {
+      "werte": {
+        "organisation": "beispiel-org"
+      }
+    },
+    "ssh": {
+      "zugaenge": {
+        "web-01": {
+          "benutzer": "deploy",
+          "host": "web-01.example.test"
+        }
+      }
+    }
+  },
+  "geheim": {
+    "kdf": "argon2id",
+    "salz": "QG3XwwkpWELI15pateMniQ==",
+    "nonce": "SX4wo3bI01G2PmI4khXm+/KCjSV0CqWS",
+    "daten": "D+gdPADwiIAE1+VnnouU3/qLbzIZgZf7aOrVXPivpgSz/y99lrSNMeKFQ79fI9bfa4qbsgvoXKuxsGWCSMlNJZrfoc5zmNQbfddekf7THAbQG6hcgxF2EdlSGqXL28S7R1FnWOLlmbLP1qAagpTPNMDY4F/0iSj70P8mLzHebIgjjp+zJhuafI5Q",
+    "speicher_kib": 65536,
+    "runden": 3,
+    "parallel": 1
+  }
+}

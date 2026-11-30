@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Patrick Weppelmann
 
-//! Geheimnisse in einer eigenen, verschlüsselten Datei – ohne Schlüsselbund
-//! des Betriebssystems.
-//!
-//! Warum nicht der Schlüsselbund: macOS fragt nach jedem neuen Build erneut
-//! nach („Immer erlauben“), und unter Linux gibt es ihn je nach Distribution
-//! gar nicht. Die Datei verhält sich überall gleich.
+//! Geheimnisse in einer eigenen, verschlüsselten Datei.
 //!
 //! Aufbau im Ordner (0700):
-//! - `tresor.schluessel` – 32 zufällige Bytes (0600)
 //! - `tresor.json` – `{"version":1,"nonce":…,"daten":…}`, die Daten sind die
 //!   Schlüssel/Wert-Liste als JSON, verschlüsselt mit XChaCha20-Poly1305 (0600)
 //!
-//! Was das schützt – und was nicht: Wer den Benutzer-Account hat, kann beide
-//! Dateien lesen; dagegen hilft nur ein Passwort beim Start. Die
-//! Verschlüsselung verhindert, dass beim versehentlichen Lesen der Datei
-//! (`cat`, `grep`, ein Agent, eine Sicherung nur von `tresor.json`) Klartext
-//! herauskommt.
+//! Woher der Schlüssel kommt, entscheidet [`Herkunft`]:
+//!
+//! - **Betrieb** ([`DateiTresor::fuer_profil`]): der Hauptschlüssel liegt im
+//!   Schlüsselspeicher des Systems ([`crate::schluesselspeicher`]); der
+//!   Tresorschlüssel entsteht daraus per HKDF-SHA256 (Info
+//!   `quiver-client-vault/v1`). Neben den Daten liegt damit **kein**
+//!   Schlüssel. Liegt am alten Ort noch `tresor.schluessel`, wird der Tresor
+//!   einmal umgezogen: mit dem alten Schlüssel lesen, mit dem neuen
+//!   schreiben, zurücklesen und vergleichen – erst dann verschwindet die
+//!   alte Datei.
+//! - **Werkzeuge, Entwicklung, Tests** ([`DateiTresor::im_ordner`]):
+//!   `tresor.schluessel` mit 32 zufälligen Bytes (0600), wie bisher. Daran
+//!   ändert sich nichts.
+//!
+//! Was das schützt – und was nicht: Wer den Benutzer-Account hat, kommt an
+//! den Schlüssel (der Schlüsselbund ist für den angemeldeten Benutzer offen).
+//! Dagegen hilft nur ein Passwort beim Start. Die Verschlüsselung verhindert,
+//! dass beim versehentlichen Lesen der Datei (`cat`, `grep`, ein Agent, eine
+//! Sicherung nur von `tresor.json`) Klartext herauskommt.
 //!
 //! Mehrere Prozesse dürfen gleichzeitig schreiben: jede Änderung liest die
 //! Datei unter einer Dateisperre neu, ändert einen Wert und ersetzt die Datei
@@ -29,7 +37,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD as B64;
@@ -37,6 +45,8 @@ use base64::Engine as _;
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use rand::{Rng, RngCore};
+
+use crate::schluesselspeicher::{Hauptschluessel, Speicherart};
 
 /// So lange wird auf die Sperre des Tresors gewartet, bevor der Aufruf
 /// aufgibt. Ohne Frist hing der Kern an einem Vorgang, der nie endet.
@@ -75,6 +85,17 @@ struct Sperre {
     _prozess: MutexGuard<'static, ()>,
 }
 
+/// Woher der Schlüssel des Tresors kommt.
+#[derive(Debug, Clone)]
+enum Herkunft {
+    /// `tresor.schluessel` im Ordner – Werkzeuge, Entwicklung, Tests.
+    Datei,
+    /// Der Hauptschlüssel des Systems (Rückfall: Datei im Profil), mit HKDF
+    /// abgeleitet. `Some(profil)` holt ihn beim ersten Zugriff; `None` heißt:
+    /// er ist schon eingesetzt (Tests, [`DateiTresor::mit_haupt`]).
+    Haupt(Option<PathBuf>),
+}
+
 /// Ein Tresor in einem Ordner.
 pub struct DateiTresor {
     ordner: PathBuf,
@@ -82,6 +103,14 @@ pub struct DateiTresor {
     /// geschrieben und kein neuer Schlüssel erzeugt, bis der User „Neu
     /// beginnen“ wählt.
     kaputt: Mutex<Option<String>>,
+    /// Ein Hinweis ohne Abbruch: der Tresor war nicht lesbar und liegt als
+    /// `.unlesbar-<zeit>` daneben, der Tresor läuft leer weiter. Das Fenster
+    /// sagt „Anmeldungen neu nötig“.
+    hinweis: Mutex<Option<String>>,
+    /// Woher der Schlüssel kommt.
+    herkunft: Herkunft,
+    /// Der aufgelöste Hauptschlüssel (nur bei [`Herkunft::Haupt`]).
+    haupt: Mutex<Option<Arc<Hauptschluessel>>>,
     /// Wie lange auf die Sperre gewartet wird ([`SPERRE_FRIST`]); für Tests
     /// kürzer.
     frist: Duration,
@@ -92,6 +121,7 @@ impl std::fmt::Debug for DateiTresor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DateiTresor")
             .field("ordner", &self.ordner)
+            .field("herkunft", &self.herkunft)
             .finish_non_exhaustive()
     }
 }
@@ -104,7 +134,8 @@ struct Huelle {
 }
 
 impl DateiTresor {
-    /// Ein Tresor im Ordner `ordner` (wird bei Bedarf angelegt).
+    /// Ein Tresor im Ordner `ordner` (wird bei Bedarf angelegt) mit
+    /// `tresor.schluessel` – so arbeiten die Werkzeuge und die Tests.
     pub fn im_ordner(ordner: impl Into<PathBuf>) -> Self {
         Self::mit_frist(ordner, SPERRE_FRIST)
     }
@@ -115,7 +146,56 @@ impl DateiTresor {
         Self {
             ordner: ordner.into(),
             kaputt: Mutex::new(None),
+            hinweis: Mutex::new(None),
+            herkunft: Herkunft::Datei,
+            haupt: Mutex::new(None),
             frist,
+        }
+    }
+
+    /// Der Tresor des Clients in `<profil>/tresor`: der Schlüssel kommt aus
+    /// dem Hauptschlüssel des Systems (Rückfall: Datei im Profil), nicht aus
+    /// einer Datei neben den Daten.
+    pub fn im_profil(profil: impl Into<PathBuf>) -> Self {
+        let profil = profil.into();
+        Self {
+            ordner: profil.join("tresor"),
+            kaputt: Mutex::new(None),
+            hinweis: Mutex::new(None),
+            herkunft: Herkunft::Haupt(Some(profil)),
+            haupt: Mutex::new(None),
+            frist: SPERRE_FRIST,
+        }
+    }
+
+    /// Der Schlüssel eines verteilten Werkzeugs: HKDF aus dem Hauptschlüssel.
+    ///
+    /// Nur im Betrieb; ein Tresor mit Dateischlüssel gibt keinen heraus (die
+    /// Werkzeuge selbst kennen den Vertrag nicht).
+    pub fn werkzeug_schluessel(&self, eintrag_id: &str) -> Option<[u8; 32]> {
+        if !self.ist_haupt() {
+            return None;
+        }
+        match self.haupt() {
+            Ok(haupt) => Some(haupt.werkzeug(eintrag_id)),
+            Err(fehler) => {
+                tracing::warn!("Kein Hauptschlüssel für {eintrag_id}: {fehler:#}");
+                None
+            }
+        }
+    }
+
+    /// Ein Tresor mit einem **vorgegebenen** Hauptschlüssel (Tests): der
+    /// Schlüssel kommt aus dem übergebenen [`Hauptschluessel`], nicht aus
+    /// einem Schlüsselbund und nicht aus dem Profil.
+    pub fn mit_haupt(ordner: impl Into<PathBuf>, haupt: Arc<Hauptschluessel>) -> Self {
+        Self {
+            ordner: ordner.into(),
+            kaputt: Mutex::new(None),
+            hinweis: Mutex::new(None),
+            herkunft: Herkunft::Haupt(None),
+            haupt: Mutex::new(Some(haupt)),
+            frist: SPERRE_FRIST,
         }
     }
 
@@ -132,6 +212,33 @@ impl DateiTresor {
             .clone()
     }
 
+    /// Ein Hinweis ohne Abbruch (für das Fenster): der Tresor war nicht
+    /// lesbar, liegt beiseite, und es geht leer weiter. Enthält nie einen Wert.
+    pub fn hinweis(&self) -> Option<String> {
+        self.hinweis
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner())
+            .clone()
+    }
+
+    /// Woher der Schlüssel kommt (`None` bei einem Tresor mit Dateischlüssel:
+    /// dort liegt der Schlüssel neben den Daten, wie bei den Werkzeugen).
+    ///
+    /// Holt den Hauptschlüssel, wenn er noch nicht geholt ist – das Fenster
+    /// zeigt die Zeile damit vom ersten Bild an richtig.
+    pub fn lage(&self) -> Option<crate::schluesselspeicher::Lage> {
+        if !self.ist_haupt() {
+            return None;
+        }
+        match self.haupt() {
+            Ok(haupt) => Some(haupt.lage()),
+            Err(fehler) => {
+                tracing::warn!("Hauptschlüssel nicht verfügbar: {fehler:#}");
+                None
+            }
+        }
+    }
+
     /// „Neu beginnen“: erst jetzt werden die alten Dateien beiseitegelegt
     /// (`<name>.kaputt-<zeit>`), nie überschrieben oder gelöscht. Ist der
     /// Tresor lesbar, geschieht nichts.
@@ -144,7 +251,14 @@ impl DateiTresor {
         if kaputt.is_none() {
             return Ok(());
         }
-        for name in ["tresor.json", "tresor.schluessel"] {
+        // `tresor.schluessel` ist nur im Datei-Modus der Schlüssel des
+        // Tresors. Im Betrieb ist er der **Hauptschlüssel** und bleibt stehen.
+        let namen: &[&str] = if self.ist_haupt() {
+            &["tresor.json"]
+        } else {
+            &["tresor.json", "tresor.schluessel"]
+        };
+        for name in namen {
             let pfad = self.ordner.join(name);
             if pfad.exists() {
                 let ziel = kaputt_pfad(&pfad);
@@ -274,8 +388,50 @@ impl DateiTresor {
         anyhow::anyhow!("{text} – Datei zurückspielen und neu starten oder „Neu beginnen“ wählen")
     }
 
+    /// Liegt der Schlüssel im Systemspeicher (Betrieb) statt daneben?
+    fn ist_haupt(&self) -> bool {
+        matches!(self.herkunft, Herkunft::Haupt(_))
+    }
+
+    /// Der Hauptschlüssel, beim ersten Zugriff geholt.
+    ///
+    /// Er wird gemerkt: der Schlüsselbund wird je Lauf genau einmal gefragt,
+    /// nicht je Wert.
+    fn haupt(&self) -> anyhow::Result<Arc<Hauptschluessel>> {
+        if let Some(haupt) = self
+            .haupt
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner())
+            .as_ref()
+        {
+            return Ok(haupt.clone());
+        }
+        let profil = match &self.herkunft {
+            Herkunft::Haupt(Some(profil)) => profil.clone(),
+            // Ohne Profil gibt es nichts zu holen: der Schlüssel wurde
+            // eingesetzt (`mit_haupt`) – dann ist er oben schon da.
+            _ => anyhow::bail!("Der Hauptschlüssel ist nicht gesetzt"),
+        };
+        let haupt = Arc::new(crate::schluesselspeicher::oeffnen(&profil)?);
+        *self
+            .haupt
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner()) = Some(haupt.clone());
+        Ok(haupt)
+    }
+
+    /// Der Schlüssel des Tresors: HKDF aus dem Hauptschlüssel (Betrieb) oder
+    /// `tresor.schluessel` (Werkzeuge, Entwicklung, Tests).
     fn schluessel(&self) -> anyhow::Result<[u8; 32]> {
         self.pruefen()?;
+        if self.ist_haupt() {
+            return Ok(self.haupt()?.client_tresor());
+        }
+        self.dateischluessel()
+    }
+
+    /// Der alte Schlüssel aus der Datei neben den Daten.
+    fn dateischluessel(&self) -> anyhow::Result<[u8; 32]> {
         let pfad = self.ordner.join("tresor.schluessel");
         match fs::read(&pfad) {
             Ok(bytes) => bytes
@@ -307,37 +463,139 @@ impl DateiTresor {
             }
             Err(fehler) => return Err(fehler.into()),
         };
-        let huelle: Huelle = match serde_json::from_str(&text) {
-            Ok(huelle) => huelle,
-            Err(_) => return Err(self.kaputt(format!("{} ist beschädigt", pfad.display()))),
-        };
-        let nonce = B64
-            .decode(&huelle.nonce)
-            .ok()
-            .filter(|nonce| nonce.len() == 24)
-            .ok_or_else(|| self.kaputt(format!("{} ist beschädigt", pfad.display())))?;
-        let daten = B64
-            .decode(&huelle.daten)
-            .map_err(|_| self.kaputt(format!("{} ist beschädigt", pfad.display())))?;
         let schluessel = self.schluessel()?;
-        let klar = XChaCha20Poly1305::new(Key::from_slice(&schluessel))
-            .decrypt(XNonce::from_slice(&nonce), daten.as_ref())
-            .map_err(|_| {
-                self.kaputt(format!(
-                    "{} lässt sich nicht entschlüsseln (passt tresor.schluessel?)",
-                    pfad.display()
-                ))
-            })?;
-        serde_json::from_slice(&klar)
-            .map_err(|_| self.kaputt(format!("{} ist beschädigt", pfad.display())))
+        match oeffnen_mit(&text, &schluessel) {
+            Ok(werte) => Ok(werte),
+            // Im Betrieb heißt „passt nicht“: vielleicht der alte
+            // Dateischlüssel. Dann wird einmal umgezogen; sonst ist die Datei
+            // beiseitezulegen und es geht leer weiter.
+            Err(_) if self.ist_haupt() => {
+                if let Some(alt) = self.alten_schluessel_lesen() {
+                    if let Ok(werte) = oeffnen_mit(&text, &alt) {
+                        match self.umziehen(&werte, &alt, &pfad) {
+                            Ok(()) => {
+                                tracing::info!(
+                                    "Tresor auf den Hauptschlüssel umgezogen ({} Werte)",
+                                    werte.len()
+                                );
+                                return Ok(werte);
+                            }
+                            Err(fehler) => return Err(fehler),
+                        }
+                    }
+                }
+                self.beiseitelegen(&pfad)
+            }
+            Err(Oeffnen::Beschaedigt) => {
+                Err(self.kaputt(format!("{} ist beschädigt", pfad.display())))
+            }
+            Err(Oeffnen::FalscherSchluessel) => Err(self.kaputt(format!(
+                "{} lässt sich nicht entschlüsseln (passt tresor.schluessel?)",
+                pfad.display()
+            ))),
+        }
+    }
+
+    /// Den alten Schlüssel neben den Daten lesen, wenn es ihn gibt.
+    fn alten_schluessel_lesen(&self) -> Option<[u8; 32]> {
+        let bytes = fs::read(self.ordner.join("tresor.schluessel")).ok()?;
+        bytes.try_into().ok()
+    }
+
+    /// Einmaliger Umzug von `tresor.schluessel` auf den Hauptschlüssel.
+    ///
+    /// Mit dem alten Schlüssel lesen (das ist schon geschehen), mit dem neuen
+    /// schreiben, zurücklesen und vergleichen – **erst dann** verschwindet die
+    /// alte Datei. Schlägt etwas fehl, wird der alte Stand mit dem alten
+    /// Schlüssel zurückgeschrieben: es bleibt, wie es war, und der Fehler wird
+    /// gemeldet.
+    fn umziehen(
+        &self,
+        werte: &BTreeMap<String, String>,
+        alt: &[u8; 32],
+        pfad: &Path,
+    ) -> anyhow::Result<()> {
+        let neu = self.schluessel()?;
+        if let Err(fehler) = self.speichern_mit(werte, &neu) {
+            let _ = self.speichern_mit(werte, alt);
+            tracing::warn!("Umzug des Tresors fehlgeschlagen: {fehler:#}");
+            return Err(fehler);
+        }
+        let zurueck = fs::read_to_string(pfad)
+            .ok()
+            .and_then(|text| oeffnen_mit(&text, &neu).ok());
+        if zurueck.as_ref() != Some(werte) {
+            let _ = self.speichern_mit(werte, alt);
+            tracing::warn!("Umzug des Tresors nicht bestätigt – der alte Stand bleibt");
+            anyhow::bail!("Der Umzug des Tresors ließ sich nicht bestätigen");
+        }
+        // Erst jetzt: liegt der Hauptschlüssel im Systemspeicher, braucht es
+        // die Datei daneben nicht mehr. Ist er selbst die Datei (Rückfall),
+        // bleibt sie – sie **ist** dann der Hauptschlüssel.
+        let system = self
+            .haupt
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner())
+            .as_ref()
+            .is_some_and(|haupt| haupt.art() == Speicherart::System);
+        if system {
+            let datei = self.ordner.join("tresor.schluessel");
+            match fs::remove_file(&datei) {
+                Ok(()) => tracing::info!("alter Dateischlüssel des Tresors entfernt"),
+                Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => {}
+                Err(fehler) => {
+                    tracing::warn!("{} ließ sich nicht entfernen: {fehler}", datei.display())
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Die Datei ist nicht lesbar: beiseitelegen (nie löschen), leer
+    /// weiterlaufen und den Hinweis für das Fenster setzen.
+    ///
+    /// Lässt sich die Datei nicht beiseitelegen, wird **nichts** geschrieben
+    /// (sonst ginge der alte Stand verloren) – dann gilt der Tresor als
+    /// kaputt und das Fenster bietet „Neu beginnen“ an.
+    fn beiseitelegen(&self, pfad: &Path) -> anyhow::Result<BTreeMap<String, String>> {
+        let ziel = unlesbar_pfad(pfad);
+        let name = ziel
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        match fs::rename(pfad, &ziel) {
+            Ok(()) => {
+                let text = format!(
+                    "Der Tresor war nicht lesbar und liegt als {name} daneben –                      Anmeldungen sind neu nötig"
+                );
+                tracing::warn!("{text}");
+                *self
+                    .hinweis
+                    .lock()
+                    .unwrap_or_else(|vergiftet| vergiftet.into_inner()) = Some(text);
+                Ok(BTreeMap::new())
+            }
+            Err(fehler) => Err(self.kaputt(format!(
+                "{} ist nicht lesbar und ließ sich nicht beiseitelegen: {fehler}",
+                pfad.display()
+            ))),
+        }
     }
 
     fn speichern(&self, werte: &BTreeMap<String, String>) -> anyhow::Result<()> {
         let schluessel = self.schluessel()?;
+        self.speichern_mit(werte, &schluessel)
+    }
+
+    fn speichern_mit(
+        &self,
+        werte: &BTreeMap<String, String>,
+        schluessel: &[u8; 32],
+    ) -> anyhow::Result<()> {
         let mut nonce = [0u8; 24];
         rand::rng().fill_bytes(&mut nonce);
         let klar = serde_json::to_vec(werte)?;
-        let daten = XChaCha20Poly1305::new(Key::from_slice(&schluessel))
+        let daten = XChaCha20Poly1305::new(Key::from_slice(schluessel))
             .encrypt(XNonce::from_slice(&nonce), klar.as_ref())
             .map_err(|_| anyhow::anyhow!("Verschlüsseln fehlgeschlagen"))?;
         let huelle = Huelle {
@@ -350,6 +608,32 @@ impl DateiTresor {
             serde_json::to_string(&huelle)?.as_bytes(),
         )
     }
+}
+
+/// Warum sich eine Hülle nicht öffnen ließ.
+#[derive(Debug)]
+enum Oeffnen {
+    /// Kein gültiges JSON, falsche Nonce, kein JSON im Klartext.
+    Beschaedigt,
+    /// Die Entschlüsselung ist gescheitert: der Schlüssel passt nicht.
+    FalscherSchluessel,
+}
+
+/// Eine Hülle mit einem Schlüssel öffnen.
+fn oeffnen_mit(text: &str, schluessel: &[u8; 32]) -> Result<BTreeMap<String, String>, Oeffnen> {
+    let huelle: Huelle = serde_json::from_str(text).map_err(|_| Oeffnen::Beschaedigt)?;
+    let nonce = B64
+        .decode(&huelle.nonce)
+        .ok()
+        .filter(|nonce| nonce.len() == 24)
+        .ok_or(Oeffnen::Beschaedigt)?;
+    let daten = B64
+        .decode(&huelle.daten)
+        .map_err(|_| Oeffnen::Beschaedigt)?;
+    let klar = XChaCha20Poly1305::new(Key::from_slice(schluessel))
+        .decrypt(XNonce::from_slice(&nonce), daten.as_ref())
+        .map_err(|_| Oeffnen::FalscherSchluessel)?;
+    serde_json::from_slice(&klar).map_err(|_| Oeffnen::Beschaedigt)
 }
 
 /// Die Sperre für einen Ordner im eigenen Prozess (siehe
@@ -376,6 +660,14 @@ fn prozesssperre(ordner: &Path) -> &'static Mutex<()> {
 fn kaputt_pfad(pfad: &Path) -> PathBuf {
     let mut name = pfad.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".kaputt-{}", stempel()));
+    pfad.with_file_name(name)
+}
+
+/// Der Name, unter dem ein nicht lesbarer Tresor im Betrieb liegen bleibt:
+/// `tresor.json.unlesbar-20260102T030405Z`.
+fn unlesbar_pfad(pfad: &Path) -> PathBuf {
+    let mut name = pfad.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".unlesbar-{}", stempel()));
     pfad.with_file_name(name)
 }
 
@@ -673,6 +965,179 @@ mod tests {
         );
         halter.unlock().unwrap();
         assert_eq!(tresor.lesen("a").unwrap().as_deref(), Some("x"));
+    }
+
+    // ------------------------------------------------- Hauptschlüssel (Betrieb)
+
+    /// Ein Tresor wie im Betrieb: der Schlüssel kommt aus dem Systemspeicher.
+    fn betrieb(profil: &Path, speicher: Arc<crate::schluesselspeicher::Speicher>) -> DateiTresor {
+        let haupt =
+            crate::schluesselspeicher::oeffnen_mit(profil, Some(speicher)).expect("Hauptschlüssel");
+        DateiTresor::mit_haupt(profil.join("tresor"), Arc::new(haupt))
+    }
+
+    /// Der Umzug: die Werte bleiben, der alte Dateischlüssel verschwindet, und
+    /// danach liest und schreibt der Tresor mit dem Hauptschlüssel.
+    #[test]
+    fn der_tresor_zieht_auf_den_hauptschluessel_um() {
+        let ordner = tempfile::tempdir().unwrap();
+        let profil = ordner.path().join("profil");
+        std::fs::create_dir_all(&profil).unwrap();
+
+        // Der alte Stand: Dateischlüssel neben den Daten (so schrieben es die
+        // Werkzeuge und die früheren Client-Fassungen).
+        let alt = DateiTresor::im_ordner(profil.join("tresor"));
+        alt.schreiben("geraet-token", "streng-geheim-4711").unwrap();
+        alt.schreiben("wert/a", "zwei").unwrap();
+        let alter_schluessel = profil.join("tresor/tresor.schluessel");
+        assert!(alter_schluessel.is_file(), "der alte Schlüssel liegt da");
+
+        // Der neue Stand: Hauptschlüssel im Systemspeicher (Attrappe).
+        let speicher = Arc::new(crate::schluesselspeicher::Speicher::neu());
+        let neu = betrieb(&profil, speicher.clone());
+        assert_eq!(neu.lage().map(|lage| lage.art), Some(Speicherart::System));
+        assert_eq!(
+            neu.lesen("geraet-token").unwrap().as_deref(),
+            Some("streng-geheim-4711"),
+            "die Werte bleiben"
+        );
+        assert_eq!(neu.lesen("wert/a").unwrap().as_deref(), Some("zwei"));
+        assert!(
+            !alter_schluessel.exists(),
+            "der alte Dateischlüssel ist weg – der Hauptschlüssel liegt nicht daneben"
+        );
+
+        // Ein zweiter Start liest denselben Stand (kein erneuter Umzug).
+        let nochmal = betrieb(&profil, speicher);
+        assert_eq!(
+            nochmal.lesen("geraet-token").unwrap().as_deref(),
+            Some("streng-geheim-4711")
+        );
+        // Und Schreiben geht weiter.
+        nochmal.schreiben("geraet-token", "neu").unwrap();
+        assert_eq!(
+            nochmal.lesen("geraet-token").unwrap().as_deref(),
+            Some("neu")
+        );
+    }
+
+    /// Ein kaputter Tresor im Betrieb: beiseitelegen (nie löschen), leer
+    /// weiterlaufen, Hinweis für das Fenster. Kein „Neu beginnen“ nötig.
+    #[test]
+    fn ein_kaputter_tresor_wird_beiseitegelegt_und_bleibt_erhalten() {
+        let ordner = tempfile::tempdir().unwrap();
+        let profil = ordner.path().join("profil");
+        std::fs::create_dir_all(profil.join("tresor")).unwrap();
+        std::fs::write(profil.join("tresor/tresor.json"), "kein json").unwrap();
+
+        let tresor = betrieb(
+            &profil,
+            Arc::new(crate::schluesselspeicher::Speicher::neu()),
+        );
+        assert_eq!(tresor.lesen("a").unwrap(), None, "leer weiter");
+        assert_eq!(tresor.fehler(), None, "kein „Neu beginnen“ nötig");
+        let hinweis = tresor.hinweis().expect("Hinweis für das Fenster");
+        assert!(hinweis.contains("Anmeldungen"), "{hinweis}");
+        assert!(hinweis.contains("unlesbar"), "{hinweis}");
+
+        // Die alte Datei liegt vollständig daneben und wurde nicht gelöscht.
+        let beiseite: Vec<String> = fs::read_dir(profil.join("tresor"))
+            .unwrap()
+            .flatten()
+            .map(|eintrag| eintrag.file_name().to_string_lossy().to_string())
+            .filter(|name| name.starts_with("tresor.json.unlesbar-"))
+            .collect();
+        assert_eq!(beiseite.len(), 1, "{beiseite:?}");
+        assert_eq!(
+            fs::read_to_string(profil.join("tresor").join(&beiseite[0])).unwrap(),
+            "kein json"
+        );
+
+        // Danach lässt sich wieder schreiben (neue Anmeldung).
+        tresor.schreiben("a", "neu").unwrap();
+        assert_eq!(tresor.lesen("a").unwrap().as_deref(), Some("neu"));
+    }
+
+    /// Passt der Hauptschlüssel nicht (etwa ein neuer Schlüsselbund), wird die
+    /// Datei beiseitegelegt – nie gelöscht, nie ein Absturz.
+    #[test]
+    fn ein_fremder_hauptschluessel_legt_die_datei_beiseite() {
+        let ordner = tempfile::tempdir().unwrap();
+        let profil = ordner.path().join("profil");
+        std::fs::create_dir_all(&profil).unwrap();
+        std::fs::write(profil.join("tresor").join("tresor.json"), "").ok();
+
+        // Mit Schlüssel A schreiben …
+        let a = betrieb(
+            &profil,
+            Arc::new(crate::schluesselspeicher::Speicher::mit_geheim([1u8; 32])),
+        );
+        fs::create_dir_all(profil.join("tresor")).unwrap();
+        a.schreiben("wert", "geheim-4711").unwrap();
+
+        // … mit Schlüssel B lesen: unlesbar, also beiseite und leer weiter.
+        let b = betrieb(
+            &profil,
+            Arc::new(crate::schluesselspeicher::Speicher::mit_geheim([2u8; 32])),
+        );
+        assert_eq!(b.lesen("wert").unwrap(), None);
+        assert!(b.hinweis().is_some(), "der Hinweis steht für das Fenster");
+        let beiseite = fs::read_dir(profil.join("tresor"))
+            .unwrap()
+            .flatten()
+            .any(|eintrag| {
+                eintrag
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("tresor.json.unlesbar-")
+            });
+        assert!(beiseite, "die alte Datei bleibt liegen");
+    }
+
+    /// Liegt der Hauptschlüssel selbst in der Datei (Rückfall ohne
+    /// Schlüsselbund), bleibt sie stehen – sie **ist** der Hauptschlüssel.
+    #[test]
+    fn im_rueckfall_bleibt_die_datei_der_hauptschluessel() {
+        let ordner = tempfile::tempdir().unwrap();
+        let profil = ordner.path().join("profil");
+        std::fs::create_dir_all(&profil).unwrap();
+        // Alter Stand mit Dateischlüssel.
+        DateiTresor::im_ordner(profil.join("tresor"))
+            .schreiben("geraet-token", "geheim-4711")
+            .unwrap();
+        let schluessel = profil.join("tresor/tresor.schluessel");
+
+        // Kein Systemspeicher: der Hauptschlüssel **ist** die Datei.
+        let haupt = crate::schluesselspeicher::oeffnen_mit(
+            &profil,
+            Some(Arc::new(
+                crate::schluesselspeicher::Speicher::nicht_verfuegbar(),
+            )),
+        )
+        .expect("Rückfall");
+        assert_eq!(haupt.art(), Speicherart::Datei);
+        let tresor = DateiTresor::mit_haupt(profil.join("tresor"), Arc::new(haupt));
+        assert_eq!(
+            tresor.lesen("geraet-token").unwrap().as_deref(),
+            Some("geheim-4711")
+        );
+        assert!(
+            schluessel.is_file(),
+            "im Rückfall bleibt die Datei: sie ist der Hauptschlüssel"
+        );
+        assert_eq!(tresor.lage().map(|lage| lage.art), Some(Speicherart::Datei));
+    }
+
+    /// Ein Tresor mit Dateischlüssel (Werkzeuge, Entwicklung) meldet keine
+    /// Schlüssellage und gibt keinen Werkzeugschlüssel heraus.
+    #[test]
+    fn ein_dateischluessel_tresor_kennt_keinen_hauptschluessel() {
+        let ordner = tempfile::tempdir().unwrap();
+        let tresor = DateiTresor::im_ordner(ordner.path());
+        tresor.schreiben("a", "x").unwrap();
+        assert_eq!(tresor.lage(), None);
+        assert_eq!(tresor.werkzeug_schluessel("postfach"), None);
+        assert_eq!(tresor.hinweis(), None);
     }
 
     /// Die Sperre ist fair: Fäden desselben Prozesses stellen sich an, statt

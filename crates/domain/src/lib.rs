@@ -1033,6 +1033,54 @@ pub fn kennung_fehler(id: &str) -> Option<&'static str> {
     None
 }
 
+/// Ist `version` mindestens `mindestens` (beides `major.minor.patch`)?
+///
+/// Verglichen wird Zahl für Zahl; fehlende Stellen gelten als 0. Eine
+/// Vorabfassung (`0.4.0-beta.1`) ist **kleiner** als ihre Fassung – der
+/// Vertrag „Schlüssel vom Client“ gilt erst für die echte 0.4.0. Was keine
+/// Zahl ist, gilt als zu alt: lieber kein Schlüssel als ein falscher.
+pub fn fassung_mindestens(version: &str, mindestens: &str) -> bool {
+    let (ist, ist_vorab) = fassung_zerlegen(version);
+    let (soll, _) = fassung_zerlegen(mindestens);
+    let (Some(ist), Some(soll)) = (ist, soll) else {
+        return false;
+    };
+    match ist.cmp(&soll) {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => !ist_vorab,
+    }
+}
+
+/// `"1.2.3-beta.1"` → `([1,2,3], true)`; `None`, wenn kein Zahlenteil taugt.
+fn fassung_zerlegen(version: &str) -> (Option<[u64; 3]>, bool) {
+    let version = version.trim();
+    let (basis, zusatz) = match version.find(['-', '+']) {
+        Some(stelle) => (&version[..stelle], &version[stelle..]),
+        None => (version, ""),
+    };
+    let mut teile = [0u64; 3];
+    let mut anzahl = 0;
+    for (stelle, teil) in basis.split('.').enumerate() {
+        if stelle >= 3 || teil.is_empty() {
+            return (None, false);
+        }
+        // Nur Ziffern: `1.2.x` ist keine Fassung.
+        if !teil.bytes().all(|byte| byte.is_ascii_digit()) {
+            return (None, false);
+        }
+        match teil.parse::<u64>() {
+            Ok(zahl) => teile[stelle] = zahl,
+            Err(_) => return (None, false),
+        }
+        anzahl = stelle + 1;
+    }
+    if anzahl == 0 {
+        return (None, false);
+    }
+    (Some(teile), zusatz.starts_with('-'))
+}
+
 /// Ist die Kennung eines Eintrags brauchbar ([`kennung_fehler`])?
 pub fn kennung_gueltig(id: &str) -> bool {
     kennung_fehler(id).is_none()

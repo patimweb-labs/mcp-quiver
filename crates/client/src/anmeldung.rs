@@ -309,13 +309,18 @@ pub struct Ausgang {
 
 /// Einen Anmelde-Befehl ausführen. stdout und stderr gehen ins Protokoll des
 /// Clients (wie bei den MCP-Prozessen), nie in eine Meldung an den Server.
+///
+/// `zugabe` bekommt ein verteiltes Werkzeug ab Fassung 0.4.0 (Vertrag
+/// „Schlüssel vom Client“): Datenordner und Schlüsselzeile auf stdin, danach
+/// wird stdin geschlossen. Ältere und fremde Befehle bekommen `None`.
 pub async fn laufen(
     id: &EintragId,
     befehl: &Befehl,
     frist: Duration,
     protokoll: &Arc<Protokoll>,
+    zugabe: Option<&crate::laufzeit::Zugabe>,
 ) -> anyhow::Result<Ausgang> {
-    befehl_laufen(id, befehl, Some(frist), None, protokoll).await
+    befehl_laufen(id, befehl, Some(frist), None, protokoll, zugabe).await
 }
 
 /// Einen Befehl ausführen und auf sein Ende warten.
@@ -333,6 +338,7 @@ pub async fn befehl_laufen(
     frist: Option<Duration>,
     abbruch: Option<Abbruch>,
     protokoll: &Arc<Protokoll>,
+    zugabe: Option<&crate::laufzeit::Zugabe>,
 ) -> anyhow::Result<Ausgang> {
     tracing::info!(eintrag = %id, "Befehl: {}", maskieren(&befehl.zeile()));
     // Dieselbe Suche wie beim Start des Eintrags (Aufgabe 35).
@@ -340,7 +346,12 @@ pub async fn befehl_laufen(
     let mut kommando = tokio::process::Command::new(&fund.pfad);
     kommando
         .args(&befehl.argumente)
-        .stdin(Stdio::null())
+        // Mit Zugabe wird stdin gebraucht: die Schlüsselzeile steht dort.
+        .stdin(if zugabe.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
@@ -349,10 +360,24 @@ pub async fn befehl_laufen(
     crate::hilfen::ohne_fenster(kommando.as_std_mut());
     // Dieselbe Whitelist wie bei den Werkzeugen (Paket 3).
     crate::laufzeit::umgebung_setzen(&mut kommando, &befehl.umgebung);
+    if let Some(zugabe) = zugabe {
+        crate::laufzeit::zugabe_vorbereiten(&mut kommando, zugabe)?;
+    }
     let mut kind = kommando
         .spawn()
         // Nur der Programmname, nie der Pfad: die Meldung steht im Fenster.
         .with_context(|| format!("{} lässt sich nicht starten", fund.name()))?;
+    // Der Schlüssel ist die **erste** Zeile; danach wird stdin geschlossen –
+    // ein Anmeldebefehl spricht kein MCP.
+    if let Some(zugabe) = zugabe {
+        let mut stdin = kind.stdin.take().context("stdin des Kindprozesses")?;
+        if let Err(fehler) = crate::laufzeit::schluessel_schreiben(&mut stdin, zugabe).await {
+            let _ = kind.kill().await;
+            return Err(fehler)
+                .with_context(|| format!("{} nimmt den Schlüssel nicht an (stdin)", fund.name()));
+        }
+        drop(stdin);
+    }
 
     let aus_aufgabe = kind
         .stdout

@@ -38,6 +38,29 @@ pub trait Tresor: Send + Sync {
         Ok(())
     }
 
+    /// Wo der Schlüssel dieses Tresors liegt – für die Zeile im Fenster
+    /// („im Schlüsselbund des Systems“ bzw. „nur als Datei geschützt“).
+    ///
+    /// `None` heißt: dieser Tresor kennt keinen Hauptschlüssel (Tresor im
+    /// Arbeitsspeicher, Dateischlüssel der Werkzeuge).
+    fn lage(&self) -> Option<crate::schluesselspeicher::Lage> {
+        None
+    }
+
+    /// Ein Hinweis ohne Abbruch (etwa: der Tresor lag unlesbar beiseite,
+    /// Anmeldungen sind neu nötig). Enthält nie einen Wert.
+    fn hinweis(&self) -> Option<String> {
+        None
+    }
+
+    /// Der Schlüssel eines verteilten Werkzeugs (HKDF aus dem Hauptschlüssel).
+    ///
+    /// `None` heißt: dieser Tresor hat keinen Hauptschlüssel – dann bekommt
+    /// kein Werkzeug einen Schlüssel (Tests, Entwicklung, Werkzeuge selbst).
+    fn werkzeug_schluessel(&self, _eintrag_id: &str) -> Option<[u8; 32]> {
+        None
+    }
+
     /// Alle angegebenen Schlüssel auf einmal lesen. Der Standard geht einzeln
     /// vor; [`DateiTresor`] liest die Datei **einmal** und spart so je Wert
     /// eine Sperre und einen Durchlauf.
@@ -55,9 +78,15 @@ pub trait Tresor: Send + Sync {
 pub use crate::dateitresor::DateiTresor;
 
 impl DateiTresor {
-    /// Der Tresor des Clients in `<profil>/tresor`.
+    /// Der Tresor des Clients in `<profil>/tresor` – mit dem **Hauptschlüssel**
+    /// des Systems statt `tresor.schluessel` neben den Daten.
+    ///
+    /// Der Hauptschlüssel wird beim ersten Zugriff geholt (Schlüsselbund,
+    /// sonst Datei im Profil); der Konstruktor selbst fragt nichts. Das ist
+    /// wichtig für Tests und für reine Anzeigeläufe: sie berühren so nie den
+    /// echten Schlüsselbund.
     pub fn fuer_profil(profil: &std::path::Path) -> Self {
-        DateiTresor::im_ordner(profil.join("tresor"))
+        DateiTresor::im_profil(profil.to_path_buf())
     }
 }
 
@@ -79,6 +108,18 @@ impl Tresor for DateiTresor {
     }
     fn werte_laden(&self, schluessel: &[String]) -> anyhow::Result<BTreeMap<String, String>> {
         DateiTresor::werte_laden(self, schluessel)
+    }
+    fn lage(&self) -> Option<crate::schluesselspeicher::Lage> {
+        DateiTresor::lage(self)
+    }
+    fn hinweis(&self) -> Option<String> {
+        DateiTresor::hinweis(self)
+    }
+    /// Der Schlüssel eines Werkzeugs: HKDF(Hauptschlüssel,
+    /// info = `quiver-tool/v1/<eintrag_id>`). Nur im Betrieb – ein Tresor
+    /// mit Dateischlüssel gibt keinen heraus.
+    fn werkzeug_schluessel(&self, eintrag_id: &str) -> Option<[u8; 32]> {
+        DateiTresor::werkzeug_schluessel(self, eintrag_id)
     }
 }
 

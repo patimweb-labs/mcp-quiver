@@ -3,7 +3,11 @@
 
 //! Die Programme, die der Client vom Server geladen hat (Aufgabe 37).
 //!
-//! Ablage im Profil: `tools/<name>/<sha256>/<programm>`. Der Ordner ist `0700`,
+//! Ablage **neben** dem Profil, in [`Datenorte`]
+//! (`dirs::data_local_dir()/mcp-quiver`): Programme unter
+//! `tools/<name>/<sha256>/<programm>`, die Daten der Werkzeuge unter
+//! `data/<eintrag_id>` (Vertrag „Schlüssel vom Client“). Unter Windows ist das
+//! `%LOCALAPPDATA%`, nicht das umherziehende Roaming-Profil. Der Ordner ist `0700`,
 //! die Datei `0700` (Windows: nur der Benutzer, über die Rechte des Profils).
 //! Ein Programm wird **nie** an einen Pfad vom Server geschrieben: es zählt
 //! allein der Name nach [`quiver_domain::ist_verteilt`], und der Ordner darunter
@@ -26,7 +30,7 @@
 //!
 //! `QUIVER_TOOLS_DIR` gilt hier **nicht**: dieser Schalter zeigt auf einen
 //! Entwicklungsordner mit flach liegenden Programmen ([`crate::tools`]). Die
-//! Ablage im Profil bleibt die Ablage im Profil.
+//! Ablage in [`Datenorte`] bleibt die Ablage in [`Datenorte`].
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -237,10 +241,78 @@ pub enum Geladen {
     Zwischen(PathBuf),
 }
 
-/// Die Ablage der verteilten Programme im Profil.
+/// Wo Programme und Werkzeug-Daten liegen – **nicht** im Profil.
+///
+/// Im Profil bleiben allein Konfiguration (`zustand.json`), der eigene Tresor
+/// und das Protokoll. Programme und die Daten der Werkzeuge (Anmeldungen,
+/// Schlüssel) sind groß, gehören diesem Gerät und nicht dem Benutzerprofil im
+/// Netz – deshalb `data_local_dir` (unter Windows `%LOCALAPPDATA%`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Datenorte {
+    /// `…/mcp-quiver/tools`
+    pub tools: PathBuf,
+    /// `…/mcp-quiver/data`
+    pub daten: PathBuf,
+}
+
+impl Datenorte {
+    /// Die Orte dieses Geräts.
+    pub fn dieses() -> Self {
+        let basis = dirs::data_local_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("mcp-quiver");
+        Self::unter(&basis)
+    }
+
+    /// Die Orte unter einer Basis – für Tests und für ein eigenes Profil.
+    pub fn unter(basis: &Path) -> Self {
+        Self {
+            tools: basis.join("tools"),
+            daten: basis.join("data"),
+        }
+    }
+
+    /// Eine Warnung für das Fenster, wenn einer der Ordner auch andere
+    /// schreiben lässt (unter Windows die DACL; sonst sagt es nichts).
+    pub fn warnung(&self) -> Option<String> {
+        for pfad in [&self.tools, &self.daten] {
+            if !pfad.exists() {
+                continue;
+            }
+            if let Some(text) = crate::rechte::rechte_warnung(pfad) {
+                return Some(text);
+            }
+        }
+        None
+    }
+
+    /// Rechte nachziehen: Programme 0700 (ausführbar), alles andere unter
+    /// `daten/` 0600, Ordner 0700.
+    ///
+    /// Dieselbe Prüfung wie im Profil ([`crate::rechte::profil_pruefen`]),
+    /// denn hier liegen die Schlüssel der Werkzeuge. `tools/` ist die
+    /// Ausnahme: dort muss die Datei **ausführbar** bleiben.
+    pub fn pruefen(&self) {
+        if self.tools.exists() {
+            if let Err(fehler) = crate::rechte::ordner_anlegen(&self.tools) {
+                tracing::warn!("{}: {fehler}", self.tools.display());
+            }
+            crate::rechte::programme_pruefen(&self.tools, 0);
+        }
+        if self.daten.exists() {
+            if let Err(fehler) = crate::rechte::daten_pruefen(&self.daten) {
+                tracing::warn!("{}: {fehler}", self.daten.display());
+            }
+        }
+    }
+}
+
+/// Die Ablage der verteilten Programme und der Werkzeug-Daten.
 #[derive(Debug, Clone)]
 pub struct Ablage {
     wurzel: PathBuf,
+    /// Wo die Daten der Einträge liegen.
+    daten: PathBuf,
     freigabe: Freigabe,
     vertrauen: Vertrauen,
 }
@@ -266,10 +338,12 @@ impl FreigabeStand {
 }
 
 impl Ablage {
-    /// Die Ablage eines Profils: `<profil>/tools`.
-    pub fn neu(profil: &Path) -> Self {
+    /// Die Ablage eines Profils: Programme und Daten aus `orte`, die Freigabe
+    /// (Liste, Bestätigungen) im Profil.
+    pub fn neu(profil: &Path, orte: Datenorte) -> Self {
         Self {
-            wurzel: profil.join("tools"),
+            wurzel: orte.tools,
+            daten: orte.daten,
             freigabe: Freigabe::neu(profil),
             vertrauen: Vertrauen::neu(profil),
         }
@@ -277,9 +351,10 @@ impl Ablage {
 
     /// Eine Ablage, die ihre Liste von einer anderen Basis holt – **nur** für
     /// Tests auf Loopback.
-    pub fn mit_basis(profil: &Path, basis: &str) -> Self {
+    pub fn mit_basis(profil: &Path, orte: Datenorte, basis: &str) -> Self {
         Self {
-            wurzel: profil.join("tools"),
+            wurzel: orte.tools,
+            daten: orte.daten,
             freigabe: Freigabe::mit_basis(profil, basis),
             vertrauen: Vertrauen::neu(profil),
         }
@@ -347,9 +422,60 @@ impl Ablage {
         }
     }
 
-    /// Die Wurzel (für Log und Tests).
+    /// Die Wurzel der Programme (für Log und Tests).
     pub fn wurzel(&self) -> &Path {
         &self.wurzel
+    }
+
+    /// Die Daten eines Eintrags löschen (Entzug, Abmelden). Die Konfiguration
+    /// bleibt: sie hängt an der Kennung, nicht an diesen Dateien.
+    ///
+    /// Gibt zurück, ob der Ordner weg ist. Was ein laufender Prozess noch
+    /// hält (Windows), kommt beim nächsten Abgleich und beim nächsten Start
+    /// wieder dran.
+    pub fn daten_entfernen(&self, id: &quiver_domain::EintragId) -> bool {
+        let ordner = self.daten.join(id.als_str());
+        match std::fs::remove_dir_all(&ordner) {
+            Ok(()) => {
+                tracing::info!(eintrag = %id, "Daten des Werkzeugs gelöscht");
+                true
+            }
+            Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => true,
+            Err(fehler) => {
+                tracing::warn!(
+                    "{} ließ sich nicht löschen ({fehler}); der nächste Abgleich versucht es erneut",
+                    ordner.display()
+                );
+                false
+            }
+        }
+    }
+
+    /// Daten löschen, die zu keinem Eintrag mehr gehören.
+    ///
+    /// Angefasst werden nur Ordner, deren Name eine gültige Kennung ist –
+    /// nichts anderes. Gibt zurück, wie viele Ordner liegen blieben.
+    pub fn daten_aufraeumen(&self, behalten: &BTreeSet<String>) -> usize {
+        let Ok(eintraege) = std::fs::read_dir(&self.daten) else {
+            return 0;
+        };
+        let mut offen = 0;
+        for eintrag in eintraege.flatten() {
+            let name = eintrag.file_name().to_string_lossy().to_string();
+            if !quiver_domain::kennung_gueltig(&name) || behalten.contains(&name) {
+                continue;
+            }
+            if !self.daten_entfernen(&quiver_domain::EintragId::neu(name)) {
+                offen += 1;
+            }
+        }
+        offen
+    }
+
+    /// Alles löschen (Abmelden am Gerät): Programme **und** Daten.
+    pub async fn alles_loeschen_mit_daten(&self) {
+        self.alles_loeschen().await;
+        self.daten_aufraeumen(&BTreeSet::new());
     }
 
     /// Der Ordner eines Programms (alle Fassungen): `tools/<name>`.
@@ -634,6 +760,28 @@ impl Ablage {
     }
 }
 
+/// Den alten Ordner `<profil>/tools` aufräumen (best effort).
+///
+/// Bis zum Vertrag „Schlüssel vom Client“ lagen die Programme im Profil; jetzt
+/// liegen sie unter [`Datenorte::tools`]. Erst **nach** dem Laden am neuen Ort
+/// wird der alte Ordner entfernt – schlägt es fehl (Windows hält eine laufende
+/// Datei fest), bleibt er liegen und der nächste Abgleich versucht es erneut.
+pub fn alten_ordner_aufraeumen(profil: &Path, orte: &Datenorte) {
+    let alt = profil.join("tools");
+    // Nicht den neuen Ordner löschen: mit `QUIVER_PROFIL` können beide
+    // zusammenfallen.
+    if alt == orte.tools || !alt.exists() {
+        return;
+    }
+    match std::fs::remove_dir_all(&alt) {
+        Ok(()) => tracing::info!("alter Programmordner {} entfernt", alt.display()),
+        Err(fehler) => tracing::info!(
+            "alter Programmordner {} bleibt liegen ({fehler}); der nächste Abgleich versucht es erneut",
+            alt.display()
+        ),
+    }
+}
+
 /// Den Rumpf in die Zwischendatei schreiben, dabei Größe und Prüfsumme prüfen.
 async fn schreiben(
     datei: &mut tokio::fs::File,
@@ -824,7 +972,7 @@ mod tests {
             Some(programm.clone()),
         )
         .await;
-        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        let ablage = Ablage::mit_basis(&wurzel, Datenorte::unter(&wurzel), &basis);
 
         let pfad = ablage
             .holen(&crate::netz::client(), &basis, "token", &programm)
@@ -863,7 +1011,7 @@ mod tests {
             Some(programm.clone()),
         )
         .await;
-        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        let ablage = Ablage::mit_basis(&wurzel, Datenorte::unter(&wurzel), &basis);
         let fehler = ablage
             .holen(&crate::netz::client(), &basis, "token", &programm)
             .await
@@ -892,7 +1040,7 @@ mod tests {
             Some(offiziell.clone()),
         )
         .await;
-        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        let ablage = Ablage::mit_basis(&wurzel, Datenorte::unter(&wurzel), &basis);
         // Vorher weiß der Client es noch nicht; nach der Liste steht fest,
         // dass dieses Programm nicht dabei ist.
         ablage
@@ -932,7 +1080,7 @@ mod tests {
         let offiziell = programm("quiver-devops", b"offizieller code");
         let programm = programm("quiver-devops", &inhalt);
         let basis = server(inhalt.clone(), axum::http::StatusCode::OK, Some(offiziell)).await;
-        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        let ablage = Ablage::mit_basis(&wurzel, Datenorte::unter(&wurzel), &basis);
         // Erst die Liste holen (sie nennt das Programm nicht), dann bestätigen.
         ablage
             .freigabe_holen(&crate::netz::client(), &programm.version)
@@ -957,7 +1105,7 @@ mod tests {
     async fn ohne_erreichbares_release_wartet_ein_neues_programm() {
         let wurzel = baum("wartet");
         let programm = programm("quiver-devops", b"programm");
-        let ablage = Ablage::mit_basis(&wurzel, "http://127.0.0.1:9");
+        let ablage = Ablage::mit_basis(&wurzel, Datenorte::unter(&wurzel), "http://127.0.0.1:9");
         let fehler = ablage
             .holen(
                 &crate::netz::client(),
@@ -983,7 +1131,7 @@ mod tests {
             Some(programm.clone()),
         )
         .await;
-        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        let ablage = Ablage::mit_basis(&wurzel, Datenorte::unter(&wurzel), &basis);
         let fehler = ablage
             .holen(&crate::netz::client(), &basis, "token", &programm)
             .await
@@ -1001,7 +1149,7 @@ mod tests {
     #[tokio::test]
     async fn eine_ungueltige_angabe_legt_keinen_ordner_an() {
         let profil = baum("ungueltig");
-        let ablage = Ablage::neu(&profil);
+        let ablage = Ablage::neu(&profil, Datenorte::unter(&profil));
         let gut = programm("quiver-devops", b"hallo");
         let aussen = baum("aussen");
         let mut faelle = Vec::new();
@@ -1050,7 +1198,7 @@ mod tests {
     #[test]
     fn eine_manipulierte_datei_faellt_bei_der_pruefung_durch() {
         let wurzel = baum("manipuliert");
-        let ablage = Ablage::neu(&wurzel);
+        let ablage = Ablage::neu(&wurzel, Datenorte::unter(&wurzel));
         let inhalt = b"original".to_vec();
         let programm = programm("quiver-devops", &inhalt);
         let pfad = ablage.pfad(&programm);
@@ -1069,7 +1217,7 @@ mod tests {
     #[test]
     fn ein_verweis_gilt_nicht_als_programm() {
         let wurzel = baum("verweis");
-        let ablage = Ablage::neu(&wurzel);
+        let ablage = Ablage::neu(&wurzel, Datenorte::unter(&wurzel));
         let inhalt = b"original".to_vec();
         let programm = programm("quiver-devops", &inhalt);
         let pfad = ablage.pfad(&programm);
@@ -1084,7 +1232,7 @@ mod tests {
     #[tokio::test]
     async fn alte_fassungen_und_nicht_zugewiesene_programme_werden_geloescht() {
         let wurzel = baum("aufraeumen");
-        let ablage = Ablage::neu(&wurzel);
+        let ablage = Ablage::neu(&wurzel, Datenorte::unter(&wurzel));
         let alt = programm("quiver-devops", b"alt");
         let neu = programm("quiver-m365", b"neu");
         for programm in [&alt, &neu] {
@@ -1120,6 +1268,41 @@ mod tests {
         assert!(fremd.exists(), "fremde Ordner bleiben");
     }
 
+    /// Die Daten eines entzogenen Eintrags verschwinden (`data/<id>`), die
+    /// Konfiguration bleibt. Angefasst wird nur, was wie eine Kennung heißt.
+    #[tokio::test]
+    async fn die_daten_eines_entzogenen_eintrags_verschwinden() {
+        let wurzel = baum("daten");
+        let ablage = Ablage::neu(&wurzel, Datenorte::unter(&wurzel));
+        let anlegen = |name: &str| {
+            let ordner = wurzel.join("data").join(name);
+            std::fs::create_dir_all(&ordner).expect("Ordner");
+            std::fs::write(ordner.join("anmeldung.json"), b"{}").expect("Datei");
+            ordner
+        };
+        let postfach = anlegen("postfach");
+        let wiki = anlegen("wiki");
+        // Kein gültiger Name einer Kennung: das ist nicht unsere Ablage.
+        let fremd = anlegen("Meine-Notizen");
+
+        // Nur „postfach“ ist noch zugewiesen.
+        ablage.daten_aufraeumen(&BTreeSet::from(["postfach".to_string()]));
+        assert!(postfach.is_dir(), "noch zugewiesen, also bleibt es");
+        assert!(!wiki.exists(), "kein Eintrag mehr, also weg");
+        assert!(fremd.is_dir(), "fremde Ordner bleiben");
+
+        // Entzug: die Daten gehen, ein zweiter Versuch ist kein Fehler.
+        assert!(ablage.daten_entfernen(&quiver_domain::EintragId::neu("postfach")));
+        assert!(!postfach.exists());
+        assert!(ablage.daten_entfernen(&quiver_domain::EintragId::neu("postfach")));
+
+        // Abmelden am Gerät räumt auch die Daten ab.
+        let wieder = anlegen("postfach");
+        ablage.alles_loeschen_mit_daten().await;
+        assert!(!wieder.exists());
+        assert!(fremd.is_dir(), "fremde Ordner bleiben auch hier");
+    }
+
     /// Nach dem Stoppen ist der Prozess nicht sofort tot: unter Windows hält er
     /// seine Datei fest. Das Löschen wartet deshalb und versucht es erneut –
     /// statt still zu scheitern und die alte Fassung liegen zu lassen.
@@ -1132,7 +1315,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let wurzel = baum("loeschen-warten");
-        let ablage = Ablage::neu(&wurzel);
+        let ablage = Ablage::neu(&wurzel, Datenorte::unter(&wurzel));
         let programm = programm("quiver-devops", b"hallo");
         let pfad = ablage.pfad(&programm);
         let ordner = pfad.parent().expect("Ordner").to_path_buf();
