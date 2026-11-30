@@ -8,6 +8,24 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.7.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.6.2...v0.7.0) (2026-11-30)
+
+
+### Neu
+
+* Schlüssel im Schlüsselspeicher des Systems ([f2dcb3c](https://github.com/patimweb-labs/mcp-quiver/commit/f2dcb3c3efd8bfff510ed8eb0b9bc4a3dbd70c34))
+* Schlüssel im Schlüsselspeicher des Systems, Tools bekommen ihren Schlüssel vom Client ([c967750](https://github.com/patimweb-labs/mcp-quiver/commit/c967750ebc899f5146b524ee318eacaf3f0fa025))
+
+
+### Behoben
+
+* Ordnerrechte unter Windows vererben ([35489d0](https://github.com/patimweb-labs/mcp-quiver/commit/35489d0830078dfafd40e69478c87dd4d967bcd2))
+
+
+### Bau und Pakete
+
+* Server-Abbild mit Tools 0.4.0 ([fe7280d](https://github.com/patimweb-labs/mcp-quiver/commit/fe7280d8b61487cf0beac688b6fc4d117d5c0ea9))
+
 ## [0.6.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.6.1...v0.6.2) (2026-11-30)
 
 
