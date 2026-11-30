@@ -33,8 +33,14 @@ import type {
   Gruppe,
   GruppeId,
   Gruppenmitglied,
+  GruppenRolleAendern,
   Ich,
+  MeinGeraet,
+  MeinGeraetAendern,
+  MeinProfil,
+  MeinTool,
   PruefspurEintrag,
+  Rolle,
   Satz,
   SatzId,
   Ueberblick,
@@ -538,6 +544,57 @@ export class Client {
       `${API_BASIS}/admin/entra-gruppen/${pfad(id)}`,
       { methode: "PUT", rumpf: { anzeigename } },
     );
+  }
+
+  // -------------------------------------------- Die eigene Sicht (Aufgabe 24)
+
+  /** `GET /mir/profil`: eigenes Profil, eigene Gruppen, Zähler. */
+  meinProfil(): Promise<MeinProfil> {
+    return anfrage<MeinProfil>(`${API_BASIS}/mir/profil`);
+  }
+
+  /** `GET /mir/tools`: die eigenen Tools – nur Titel und Beschreibung. */
+  meineTools(): Promise<MeinTool[]> {
+    return anfrage<MeinTool[]>(`${API_BASIS}/mir/tools`);
+  }
+
+  /** `GET /mir/geraete`: die eigenen Geräte. */
+  meineGeraete(): Promise<MeinGeraet[]> {
+    return anfrage<MeinGeraet[]>(`${API_BASIS}/mir/geraete`);
+  }
+
+  /** `PUT /mir/geraete/{id}`: das eigene Gerät umbenennen. */
+  meinGeraetSetzen(id: string, name: string): Promise<MeinGeraet> {
+    const rumpf: MeinGeraetAendern = { name };
+    return anfrage<MeinGeraet>(`${API_BASIS}/mir/geraete/${pfad(id)}`, {
+      methode: "PUT",
+      rumpf,
+    });
+  }
+
+  /** `DELETE /mir/geraete/{id}`: das eigene Gerät abmelden. */
+  meinGeraetAbmelden(id: string): Promise<void> {
+    return anfrage<void>(`${API_BASIS}/mir/geraete/${pfad(id)}`, {
+      methode: "DELETE",
+    });
+  }
+
+  /**
+   * `PUT /admin/gruppen/{id}/rolle` (Aufgabe 24): die Rolle für alle
+   * Mitglieder. Ohne `selbstBestaetigt` antwortet der Server mit 409 und der
+   * Zahl der Betroffenen in der Meldung.
+   */
+  gruppeRolleSetzen(
+    gruppe: GruppeId,
+    rolle: Rolle | null,
+    selbstBestaetigt = false,
+  ): Promise<Gruppe> {
+    const rumpf: GruppenRolleAendern = { rolle };
+    if (selbstBestaetigt) rumpf.selbst_bestaetigt = true;
+    return anfrage<Gruppe>(`${API_BASIS}/admin/gruppen/${pfad(gruppe)}/rolle`, {
+      methode: "PUT",
+      rumpf,
+    });
   }
 
   // -------------------------------------------------------------- Prüfspur

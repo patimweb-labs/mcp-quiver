@@ -199,18 +199,40 @@ export function aktionen(benutzer: BenutzerSicht, entra: boolean): Aktionen {
 }
 
 /**
+ * Kommt die Rolle über eine Gruppe (Aufgabe 24)? Dann ändert der Knopf am
+ * Benutzer nichts Sichtbares: die Gruppenrolle gilt weiter und ist die
+ * höchste. Die Rolle gehört dann an die Gruppe.
+ */
+export function rolle_aus_gruppe(benutzer: BenutzerSicht): boolean {
+  return (benutzer.rolle_herkunft ?? "") !== "";
+}
+
+/**
  * Die Rolle, die der Knopf setzt – aus der Rollentabelle. Root hat keine;
  * eine neue Rolle aus Aufgabe 24 bekommt ihren Wechsel dort (`wechsel`).
+ * Kommt die Rolle über eine Gruppe, gibt es keinen Knopf: er würde lügen.
  */
 export function zielrolle(benutzer: BenutzerSicht): Rolle | null {
+  if (rolle_aus_gruppe(benutzer)) return null;
   return rolle_eintrag(benutzer.rolle).wechsel ?? null;
 }
 
 /** Beschriftung des Rollenknopfs. */
 export function rollenknopf(benutzer: BenutzerSicht): string {
+  if (rolle_aus_gruppe(benutzer)) return "Rolle aus Gruppe";
   const ziel = zielrolle(benutzer);
   if (ziel === null) return "Rolle fest";
   return `Zum ${rollen_text(ziel)}`;
+}
+
+/**
+ * Warum es keinen Rollenknopf gibt – für den Hinweis am Namen (Aufgabe 24).
+ * `""` heißt: es gibt einen Knopf.
+ */
+export function rollen_hinweis(benutzer: BenutzerSicht): string {
+  const herkunft = benutzer.rolle_herkunft;
+  if (!herkunft) return "";
+  return `Die Rolle kommt über die Gruppe „${herkunft}“; sie ändert sich dort.`;
 }
 
 export function rollen_aendern(

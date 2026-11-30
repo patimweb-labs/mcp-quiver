@@ -40,6 +40,36 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       rotiert.
 - [ ] `admin-setzen --oid` setzt voraus, dass der Benutzer schon einmal gesehen
       wurde; die Liste der Benutzer hat keine Suche und keine Seiten.
+- [ ] Rollen (Aufgabe 24): Die wirkende Rolle wird bei **jeder** Anfrage aus
+      der Datenbank gerechnet (Gruppen, Zugehörigkeiten von Hand, Geräte). Das
+      ist die ehrliche Lesart von „kein Recht in der Sitzung“, kostet aber je
+      Anfrage einen Durchlauf durch `gruppen` und `benutzer_gruppen` (beides
+      JSON in SQLite, ohne Index). Bei einigen hundert Gruppen und vielen
+      Anfragen wäre ein Zwischenspeicher mit Version nötig.
+- [ ] Rollen: Ein Administrator kann einen anderen Administrator herabstufen –
+      ohne Rückfrage und ohne Zahl der Betroffenen. Geschützt ist nur die
+      eigene Rolle und der Root. Ein „letzter Admin“ wird nicht erkannt; gibt
+      es keinen Root mehr (etwa nach einem Passwortverlust), hilft nur
+      `quiver-server admin-setzen`.
+- [ ] Rollen: Eine Rollenänderung an einer Gruppe schreibt **einen** Eintrag in
+      die Prüfspur, nicht je betroffenem Benutzer. Wer die Wirkung je Person
+      braucht, muss sie aus den Zugehörigkeiten ableiten (Stand zu diesem
+      Zeitpunkt gibt es dafür keinen Verlauf).
+- [ ] Rollen: Migration 7 entfernt eine `root`-Rolle nur an Gruppen, die sich
+      lesen lassen. Eine kaputte Gruppe (kein gültiges JSON) bleibt liegen –
+      sie wird beim Lesen übersprungen, nicht repariert.
+- [ ] Mitarbeiter-Sicht: Die Zahl der laufenden Tools je Gerät kommt aus der
+      letzten Meldung des Clients; ein Gerät, das sich lange nicht gemeldet
+      hat, zeigt dort den alten Stand. Ein Zeitstempel „Meldung von …“ steht
+      nur als `zuletzt_gesehen` daneben.
+- [ ] Verwaltung: Das Menü folgt der Rolle aus `/auth/ich`. Ändert sich die
+      Rolle während einer offenen Seite, merkt die Ansicht das erst beim
+      nächsten Aufruf einer Route (dann 403) oder beim Neuladen – es gibt
+      keinen Ereignisstrom für die Verwaltung.
+- [ ] Verwaltung: Für Mitarbeiter ist die Seite hinter `#/ueberblick` die
+      eigene Sicht; die Adresse bleibt dieselbe wie die Verwaltungs-Übersicht.
+      Ein Lesezeichen auf `#/ueberblick` landet damit je nach Rolle auf einer
+      anderen Seite.
 - [ ] Der Log-Test deckt den Ablauf Anmeldung/Prüfen/Fehlversuch und die
       Ersteinrichtung ab; ein Geheimnis in einer ganz anderen Meldung wäre
       nicht erfasst.

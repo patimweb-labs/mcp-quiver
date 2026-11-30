@@ -58,8 +58,9 @@ src/
                       Dialog, und wird nie höher als der freie Platz
   ansichten/Muster.vue Musterseite für den Vergleich (nur im Dev-Bau)
   ansichten/          Anmeldebereich (Anmelden, Ersteinrichtung, geschlossen),
-                      Überblick, Bibliothek, Sätze, Gruppen, Benutzer, Geräte,
-                      Prüfspur
+                      Übersicht (Verwaltung) bzw. MeineUebersicht und
+                      MeineGeraete (Mitarbeiter, Aufgabe 24), Bibliothek,
+                      Sätze, Gruppen, Benutzer, Geräte, Prüfspur, KeinZugriff
   styles/tokens.css   erzeugt aus tokens/ – nicht von Hand ändern
   styles/schriften.css IBM Plex Sans/Mono aus crates/oberflaeche/schriften
 ```

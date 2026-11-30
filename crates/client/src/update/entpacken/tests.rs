@@ -12,14 +12,11 @@ use flate2::write::{DeflateEncoder, GzEncoder};
 use super::*;
 
 fn ziel() -> PathBuf {
-    let pfad = std::env::temp_dir().join(format!(
-        "quiver-entpacken-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|dauer| dauer.as_nanos())
-            .unwrap_or(0)
-    ));
+    let pfad = std::env::temp_dir().join(format!("quiver-entpacken-{}-{}", std::process::id(), {
+        // Zähler statt Uhr: unter macOS zählt sie nur in Mikrosekunden.
+        static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    }));
     std::fs::create_dir_all(&pfad).expect("Ordner");
     pfad
 }

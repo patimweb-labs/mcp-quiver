@@ -507,10 +507,16 @@ async fn verwaltungs_sitzung(
             "This account is blocked.",
         )));
     }
-    if !benutzer.rolle.darf_verwalten() {
+    // Aufgabe 24: die Verwaltung ist auch für Mitarbeiter offen – sie sehen
+    // dort nur ihr eigenes Profil, ihre Tools und ihre Geräte. Wer **gar keine**
+    // Gruppe hat, kommt nicht hinein („sonst kein Zugang“).
+    let zugang = db(zustand, move |conn| speicher::hat_gruppe(conn, &benutzer))
+        .await
+        .map_err(|fehler| SeitenFehler::intern(Paar::technisch(fehler.text)))?;
+    if !zugang {
         return Err(SeitenFehler::verboten(Paar::neu(
-            "Dieses Konto hat keine Verwaltungsrolle (admin oder root).",
-            "This account has no administration role (admin or root).",
+            "Diesem Konto ist keine Gruppe zugeordnet. Bitte die Verwaltung um Aufnahme in eine Gruppe bitten.",
+            "No group is assigned to this account. Please ask an administrator to add you to a group.",
         )));
     }
     let kennung = identitaet.oid.clone();

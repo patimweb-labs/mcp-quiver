@@ -13,7 +13,8 @@ import type { MenuItem } from "@weppelmann/components";
 
 import type { Ich, Thema } from "../api/typen";
 import { breite } from "../logik/breite";
-import { anzeige_name, rollen_text } from "../logik/anmeldung";
+import { anzeige_name } from "../logik/anmeldung";
+import { rolle_herkunft_text, rollen_text } from "../logik/rollen";
 import { THEMEN, THEMA_TEXT } from "../logik/thema";
 import Marke from "./Marke.vue";
 import Segmentauswahl from "./Segmentauswahl.vue";
@@ -25,6 +26,9 @@ const emit = defineEmits<{ thema: [string]; abmelden: [] }>();
 
 const name = computed(() => (props.ich ? anzeige_name(props.ich.benutzer) : ""));
 const rolle = computed(() => (props.ich ? rollen_text(props.ich.benutzer.rolle) : ""));
+// Aufgabe 24: kommt die Rolle über eine Gruppe, steht das dabei
+// („Admin über Gruppe Betrieb“) – sonst bliebe unklar, warum jemand Admin ist.
+const herkunft = computed(() => (props.ich ? rolle_herkunft_text(props.ich.benutzer) : ""));
 
 const farbschemen = THEMEN.map((wert) => ({
   wert,
@@ -64,9 +68,15 @@ function waehleThema(wert: string): void {
       >
         <WpIconButton :icon="Settings" label="Farbschema" size="sm" />
       </WpMenu>
-      <span v-if="ich" class="kopf__ich" :title="`${name} · ${rolle}`">
+      <span
+        v-if="ich"
+        class="kopf__ich"
+        :title="herkunft !== '' ? `${name} · ${herkunft}` : `${name} · ${rolle}`"
+      >
         <span class="kopf__name">{{ name }}</span>
-        <span v-if="rolle !== name" class="kopf__rolle">{{ rolle }}</span>
+        <span v-if="rolle !== name" class="kopf__rolle">
+          {{ herkunft !== "" ? herkunft : rolle }}
+        </span>
       </span>
       <WpButton
         label="Abmelden"

@@ -300,6 +300,7 @@ async fn anmelden_im_fenster_startet_den_eintrag_neu() {
             titel: "Team".into(),
             saetze: vec![SatzId::neu("basis")],
             entra: Vec::new(),
+            rolle: None,
         },
     )
     .await;
@@ -426,6 +427,7 @@ async fn ohne_anmeldung_im_eintrag_gibt_es_keine_anmeldung() {
             titel: "Team".into(),
             saetze: vec![SatzId::neu("basis")],
             entra: Vec::new(),
+            rolle: None,
         },
     )
     .await;
@@ -496,6 +498,7 @@ async fn erneut_pruefen_fragt_nur_den_status() {
             titel: "Team".into(),
             saetze: vec![SatzId::neu("basis")],
             entra: Vec::new(),
+            rolle: None,
         },
     )
     .await;

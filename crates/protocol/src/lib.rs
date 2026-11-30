@@ -20,6 +20,11 @@
 //! | POST | `/admin/eintraege/import` | Admin | server.json → [`quiver_domain::Eintrag`] |
 //! | GET/PUT/DELETE | `/admin/saetze[/{id}]` | Admin | [`quiver_domain::Satz`] |
 //! | GET/PUT/DELETE | `/admin/gruppen[/{id}]` | Admin | [`quiver_domain::Gruppe`] |
+//! | PUT | `/admin/gruppen/{id}/rolle` | Admin | [`GruppenRolleAendern`] → [`quiver_domain::Gruppe`] |
+//! | GET | `/mir/profil` | Mitarbeiter | → [`MeinProfil`] |
+//! | GET | `/mir/tools` | Mitarbeiter | → `Vec<`[`MeinTool`]`>` |
+//! | GET | `/mir/geraete` | Mitarbeiter | → `Vec<`[`MeinGeraet`]`>` |
+//! | PUT/DELETE | `/mir/geraete/{id}` | Mitarbeiter | [`MeinGeraetAendern`] → [`MeinGeraet`] |
 //! | GET | `/admin/geraete` | Admin | → `Vec<`[`GeraetStand`]`>` |
 //! | PUT/DELETE | `/admin/geraete/{id}` | Admin | [`GeraetAendern`] → [`GeraetStand`] |
 //! | POST | `/admin/codes` | Admin | [`CodeAnlegen`] → [`Code`] |
@@ -31,11 +36,20 @@
 //! Ohne `/api/v1` liegen die offenen Wege der Anmeldung: `/auth/stand` →
 //! [`AuthStand`] und `/auth/einrichten` → [`Ich`] (Aufgabe 25).
 //!
+//! Seit Aufgabe 24 hat jeder Angemeldete eine **Mitarbeiter-Sicht** auf sich
+//! selbst (`/api/v1/mir/…`) mit eigenen Antworttypen ([`MeinProfil`],
+//! [`MeinTool`], [`MeinGeraet`]). Sie enthalten nie Befehle, Umgebung, Werte
+//! oder Vorgaben der Einträge.
+//!
 //! PUT legt an oder ersetzt (die Kennung steht im Pfad und im Rumpf, beide
 //! müssen gleich sein). Fehler kommen als [`Fehler`] mit passendem Status.
 
 use quiver_domain::{EintragId, Geraet, GeraetId, GruppeId};
 use serde::{Deserialize, Serialize};
+
+/// Rolle eines Benutzers (`quiver_domain::Rolle`); hier weitergereicht, damit
+/// der Vertrag eine Adresse hat. Die Rechte stehen in `quiver_domain::Recht`.
+pub use quiver_domain::Rolle;
 
 pub const PRAEFIX: &str = "/api/v1";
 /// Name des SSE-Ereignisses, wenn sich der Soll-Zustand eines Geräts ändert.
@@ -179,38 +193,6 @@ pub enum AnmeldeGrund {
     KeinZugriff,
 }
 
-/// Rolle eines Benutzers. `Root` ist der Notzugang ohne Entra, genau einer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Rolle {
-    Root,
-    Admin,
-    Benutzer,
-}
-
-impl Rolle {
-    pub fn als_str(self) -> &'static str {
-        match self {
-            Rolle::Root => "root",
-            Rolle::Admin => "admin",
-            Rolle::Benutzer => "benutzer",
-        }
-    }
-
-    pub fn aus_str(wert: &str) -> Self {
-        match wert {
-            "root" => Rolle::Root,
-            "admin" => Rolle::Admin,
-            _ => Rolle::Benutzer,
-        }
-    }
-
-    /// Darf diese Rolle die Verwaltung benutzen?
-    pub fn darf_verwalten(self) -> bool {
-        matches!(self, Rolle::Root | Rolle::Admin)
-    }
-}
-
 /// Woher die Sitzung kommt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -245,6 +227,11 @@ pub struct BenutzerSicht {
     /// Alle wirksamen Gruppen mit Herkunft (Aufgabe 33).
     #[serde(default)]
     pub gruppen: Vec<BenutzerGruppe>,
+    /// Woher die **wirkende** Rolle kommt, wenn nicht direkt am Benutzer
+    /// vergeben (Aufgabe 24): der Titel der Gruppe, z. B. `„Admin über Gruppe
+    /// Betrieb“`. `None` heißt: die Rolle steht am Benutzer selbst.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rolle_herkunft: Option<String>,
 }
 
 /// Eine wirksame Gruppenzugehörigkeit eines Benutzers (Aufgabe 33).
@@ -306,7 +293,12 @@ pub struct ZuordnungAendern {
 }
 
 /// `PUT /admin/benutzer/{oid}`; fehlende Felder bleiben, wie sie sind.
+///
+/// **Fremde Felder sind ein Fehler** (`deny_unknown_fields`): sonst sähe eine
+/// Massenzuweisung (etwa ein mitgeschicktes `oid` oder eine zweite Rolle) so
+/// aus, als wäre sie angenommen worden. Es gibt genau diese drei Felder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct BenutzerAendern {
     #[serde(default)]
     pub rolle: Option<Rolle>,
@@ -315,6 +307,92 @@ pub struct BenutzerAendern {
     /// Nötig, wenn ein Admin sich selbst die Rolle entzieht.
     #[serde(default)]
     pub selbst_bestaetigt: bool,
+}
+
+/// `PUT /admin/gruppen/{id}/rolle` (Aufgabe 24): die Rolle, die Mitglieder
+/// dieser Gruppe bekommen.
+///
+/// Die Rolle steht **nicht** im normalen Gruppen-PUT: eine Rolle gilt für alle
+/// Mitglieder, deshalb verlangt sie eine eigene Anfrage mit Rückfrage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GruppenRolleAendern {
+    /// `None` heißt: diese Gruppe vergibt keine Rolle mehr.
+    #[serde(default)]
+    pub rolle: Option<Rolle>,
+    /// Nötig: die Rückfrage nennt die Zahl der betroffenen Benutzer.
+    #[serde(default)]
+    pub selbst_bestaetigt: bool,
+}
+
+// ------------------------------------------------- Mitarbeiter-Sicht (24)
+
+/// `GET /api/v1/mir/profil`: das eigene Profil, eigene Gruppen, Zahl der
+/// eigenen Geräte.
+///
+/// Ein eigener Typ und **nicht** [`BenutzerSicht`]: was hier nicht steht, kann
+/// auch nicht versehentlich mitgehen (kein `token_stand`, keine fremden
+/// Gruppen, keine Objekt-Ids aus Entra).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeinProfil {
+    pub oid: String,
+    pub email: Option<String>,
+    pub name: Option<String>,
+    /// Die **wirkende** Rolle (höchste aus Benutzer und Gruppen).
+    pub rolle: Rolle,
+    /// Woher die Rolle kommt, wenn über eine Gruppe („Admin über Gruppe X“).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rolle_herkunft: Option<String>,
+    /// Die eigenen wirksamen Gruppen – nur Kennung und Titel.
+    pub gruppen: Vec<MeineGruppe>,
+    /// Zahl der eigenen Geräte.
+    pub geraete: u32,
+    /// Zahl der eigenen zugewiesenen Tools.
+    pub tools: u32,
+}
+
+/// Eine eigene Gruppe in der Mitarbeiter-Sicht (Aufgabe 24).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeineGruppe {
+    pub gruppe: String,
+    pub titel: String,
+}
+
+/// Ein eigenes zugewiesenes Tool in der Mitarbeiter-Sicht (Aufgabe 24).
+///
+/// **Nur** Titel und Beschreibung – nie Befehl, Argumente, Umgebung, Werte,
+/// Vorgaben oder Felder. Was ein Mitarbeiter nicht ändern kann, muss er auch
+/// nicht wissen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeinTool {
+    pub id: EintragId,
+    pub titel: String,
+    pub beschreibung: String,
+}
+
+/// Ein eigenes Gerät in der Mitarbeiter-Sicht (Aufgabe 24).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeinGeraet {
+    pub id: GeraetId,
+    pub name: String,
+    pub gesperrt: bool,
+    /// Hält das Gerät gerade eine Ereignis-Verbindung?
+    pub verbunden: bool,
+    /// RFC 3339; `None`, wenn es sich noch nie gemeldet hat.
+    #[serde(default)]
+    pub zuletzt_gesehen: Option<String>,
+    /// Wie viele Tools auf dem Gerät laufen (aus der letzten Meldung).
+    pub tools: u32,
+}
+
+/// `PUT /api/v1/mir/geraete/{id}` (Aufgabe 24): das eigene Gerät umbenennen.
+///
+/// Ein Mitarbeiter kann **nur** den Namen ändern – Gruppen, Sperre und Besitzer
+/// stehen hier nicht, und ein mitgeschicktes Feld ist ein Fehler.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeinGeraetAendern {
+    pub name: String,
 }
 
 /// Root-Anmeldung mit E-Mail und Passwort.

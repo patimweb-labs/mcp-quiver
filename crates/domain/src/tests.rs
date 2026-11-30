@@ -58,6 +58,7 @@ fn welt(saetze: Vec<Satz>) -> (Geraet, Vec<Gruppe>, Vec<Satz>, Vec<Eintrag>) {
         titel: "Team".into(),
         saetze: saetze.iter().map(|s| s.id.clone()).collect(),
         entra: Vec::new(),
+        rolle: None,
     };
     let geraet = Geraet {
         id: GeraetId::neu("g1"),
@@ -448,6 +449,7 @@ fn programme_aendern_die_revision() {
         titel: "Team".into(),
         saetze: vec![SatzId::neu("basis")],
         entra: Vec::new(),
+        rolle: None,
     }];
     let saetze = vec![Satz {
         id: SatzId::neu("basis"),

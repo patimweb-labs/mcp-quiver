@@ -295,6 +295,46 @@ Sicherung nicht mehr heran; ohne Passwort ist die Datei offen lesbar.
     „Entra: <Name>“, wenn beide abweichen; die Id steht nur im Hinweis und in
     den Einzelheiten.
 
+13. **Rollen und Rechte (Aufgabe 24):** `Recht` ist ein Summentyp in
+    `quiver-domain` (`eigenes-sehen`, `eigene-geraete`, `verwalten`,
+    `benutzer-verwalten`, `rollen-vergeben`, `pruefspur-sehen`), eine `Rolle`
+    ist eine **Menge** davon: Root und Admin dürfen alles, Mitarbeiter nur
+    `eigenes-sehen` und `eigene-geraete`. Die Prüfung steht an **einer** Stelle
+    je Route (`crates/server/src/zugriff.rs`): die Tabelle nennt zu Methode und
+    Pfadmuster das Recht, die Wache schlägt nach und entscheidet. Eine Route
+    **ohne** Eintrag ist gesperrt, nicht offen – ein Test ruft jede Zeile mit
+    Root, Admin, Mitarbeiter, gesperrt und abgemeldet auf. Die Rolle wirkt je
+    Benutzer **und** je Gruppe (`Gruppe.rolle`); es gilt die höchste,
+    **frisch aus der Datenbank bei jeder Anfrage** – ein Entzug wirkt in der
+    laufenden Sitzung. Vorgabe: Mitarbeiter, wenn mindestens eine Gruppe da ist,
+    sonst kein Zugang (403 mit verständlichem Text, dieselbe Regel im
+    Browser-Anmeldeweg). Was eine Rolle nicht darf, steht auch nicht im Menü;
+    eine direkte Adresse zeigt „kein Zugriff“.
+    *Preis:* Jede Anfrage liest Gruppen, Zugehörigkeiten und Geräte für die
+    wirkende Rolle; bei sehr vielen Gruppen kostet das einen Durchlauf durch
+    `gruppen` und `benutzer_gruppen` (JSON in SQLite, ohne Index). Geschützt:
+    Root ist nicht löschbar, nicht herabstufbar, nicht sperrbar; eine Rolle an
+    einer Gruppe ist nie `root` (`Rolle::als_gruppenrolle`), sie braucht eine
+    Rückfrage mit der Zahl der Betroffenen (`PUT /admin/gruppen/{id}/rolle`,
+    nicht Teil des normalen Gruppen-PUT) und das Recht `rollen-vergeben`. Der
+    Server legt eine Gruppe aus Entra **nie** mit einer Rolle an. Eine
+    Migration (Schema 7) entfernt eine `root`-Rolle, die von Hand in die Ablage
+    gekommen wäre.
+
+### Mitarbeiter-Sicht (Aufgabe 24)
+
+Wer nur `eigenes-sehen` und `eigene-geraete` hat, bekommt **eigene**
+Antworttypen statt der Verwaltungs-Typen mit weggelassenen Feldern:
+`MeinProfil` (Profil, eigene Gruppen als Kennung und Titel, Zähler),
+`MeinTool` (nur Kennung, Titel, Beschreibung), `MeinGeraet` (Name, Sperre,
+Verbindung, zuletzt gesehen, Zahl der laufenden Tools). Es gibt **keine**
+Route, die einem Mitarbeiter Befehl, Argumente, Umgebung, Werte, Vorgaben,
+Felder oder fremde Benutzer, Geräte und Gruppen zeigt; ein Suchtest prüft
+jede Mitarbeiter-Antwort auf eine Marke, die in all dem steht. Fremde
+Kennungen antworten wie unbekannte: **404**, ohne Wirkung – auch beim
+Umbenennen und Abmelden. *Preis:* ein zweiter Satz Typen im Vertrag, der
+mitgepflegt werden muss; dafür kann kein Feld versehentlich mitgehen.
+
 **Festlegung:** Zugangsdaten werden nie als Umgebungsvariable oder Datei
 abgelegt, die ein Agent lesen könnte. Fehler an ein Gerät tragen einen
 maschinenlesbaren `grund` (`gesperrt`, `neu-anmelden`, `kein-zugriff`);

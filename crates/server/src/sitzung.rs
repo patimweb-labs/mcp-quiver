@@ -10,11 +10,8 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-use axum::extract::State;
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{header, HeaderMap, Method};
-use axum::middleware::Next;
-use axum::response::Response;
 use quiver_protocol::{Anmeldeart, Rolle};
 use time::OffsetDateTime;
 use url::Url;
@@ -45,6 +42,12 @@ pub const LEERLAUF_MINUTEN: i64 = 60;
 pub(crate) struct SitzungKontext {
     pub benutzer: Benutzer,
     pub art: Anmeldeart,
+    /// Der Titel der Gruppe, über die die Rolle kommt (Aufgabe 24); `None`,
+    /// wenn die Rolle am Benutzer selbst steht.
+    pub herkunft: Option<String>,
+    /// Hat der Benutzer überhaupt Zugang? Ohne Rolle und ohne Gruppe nicht
+    /// (Aufgabe 24).
+    pub zugang: bool,
 }
 
 fn cookie_name(https: bool) -> &'static str {
@@ -190,6 +193,27 @@ pub async fn sitzung_aus_cookie(
         }
     }
 
+    // Aufgabe 24: die Rolle **je Anfrage** frisch aus der Datenbank – die
+    // höchste aus Benutzer und wirksamen Gruppen – und ob es überhaupt einen
+    // Zugang gibt. Nichts davon liegt in der Sitzung.
+    let kennung = benutzer.oid.clone();
+    let stand = db(zustand, move |conn| {
+        let Some(frisch) = speicher::benutzer_holen(conn, &kennung)? else {
+            return Ok(None);
+        };
+        let (rolle, herkunft) = speicher::wirksame_rolle(conn, &frisch)?;
+        let zugang = speicher::hat_gruppe(conn, &frisch)?;
+        let mut frisch = frisch;
+        frisch.rolle = rolle;
+        Ok(Some((frisch, herkunft, zugang)))
+    })
+    .await?;
+    let Some((frisch, herkunft, zugang)) = stand else {
+        sitzungen_beenden(zustand, &benutzer.oid).await?;
+        return Ok(None);
+    };
+    benutzer = frisch;
+
     Ok(Some(SitzungKontext {
         art: if benutzer.rolle == Rolle::Root {
             Anmeldeart::Root
@@ -197,6 +221,8 @@ pub async fn sitzung_aus_cookie(
             Anmeldeart::Entra
         },
         benutzer,
+        herkunft,
+        zugang,
     }))
 }
 
@@ -343,61 +369,6 @@ pub fn ip_unterscheidbar(req: &Request, zustand: &Zustand) -> bool {
         return req.headers().get("x-forwarded-for").is_some();
     }
     true
-}
-
-/// Middleware für die Verwaltung: Sitzung, Rolle frisch, Origin bei Änderungen.
-pub(crate) async fn verwaltung_wache(
-    State(zustand): State<Arc<Zustand>>,
-    mut req: Request,
-    next: Next,
-) -> Ergebnis<Response> {
-    // Vor der Ersteinrichtung ist die Verwaltung ganz gesperrt (Aufgabe 25);
-    // Geräte laufen weiter.
-    if !db(&zustand, |conn| speicher::root_ist_gesetzt(conn)).await? {
-        return Err(FehlerAntwort::verboten(
-            "dieser Server ist noch nicht eingerichtet; bitte die Ersteinrichtung im Browser ausfüllen",
-        ));
-    }
-    let token = sitzungstoken(&req, zustand.konfig.ist_https())
-        .ok_or_else(|| FehlerAntwort::nicht_angemeldet("Sitzung fehlt"))?;
-    let Some(kontext) = sitzung_aus_cookie(&zustand, &token).await? else {
-        return Err(FehlerAntwort::nicht_angemeldet(
-            "Sitzung abgelaufen oder beendet",
-        ));
-    };
-    if !kontext.benutzer.rolle.darf_verwalten() {
-        return Err(FehlerAntwort::verboten(
-            "diese Rolle darf die Verwaltung nicht benutzen",
-        ));
-    }
-    if kontext.benutzer.gesperrt {
-        return Err(FehlerAntwort::verboten("Benutzer ist gesperrt"));
-    }
-    if ist_aendernd(req.method()) {
-        aenderung_pruefen(req.headers(), &zustand.konfig.oeffentlich)?;
-    }
-    req.extensions_mut().insert(kontext);
-    Ok(next.run(req).await)
-}
-
-/// Middleware für angemeldete Benutzer ohne Verwaltungsrecht (`/auth/ich`).
-pub(crate) async fn angemeldet_wache(
-    State(zustand): State<Arc<Zustand>>,
-    mut req: Request,
-    next: Next,
-) -> Ergebnis<Response> {
-    let token = sitzungstoken(&req, zustand.konfig.ist_https())
-        .ok_or_else(|| FehlerAntwort::nicht_angemeldet("Sitzung fehlt"))?;
-    let Some(kontext) = sitzung_aus_cookie(&zustand, &token).await? else {
-        return Err(FehlerAntwort::nicht_angemeldet(
-            "Sitzung abgelaufen oder beendet",
-        ));
-    };
-    if kontext.benutzer.gesperrt {
-        return Err(FehlerAntwort::verboten("Benutzer ist gesperrt"));
-    }
-    req.extensions_mut().insert(kontext);
-    Ok(next.run(req).await)
 }
 
 #[cfg(test)]

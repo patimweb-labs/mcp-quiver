@@ -111,14 +111,11 @@ fn ein_unbekanntes_system_tauscht_nichts() {
 #[test]
 fn die_aufstellung_erkennt_fehlendes_schreibrecht() {
     // Ein Testordner ohne Programm: der Ordner ist schreibbar, also ja.
-    let ordner = std::env::temp_dir().join(format!(
-        "quiver-art-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|dauer| dauer.as_nanos())
-            .unwrap_or(0)
-    ));
+    let ordner = std::env::temp_dir().join(format!("quiver-art-{}-{}", std::process::id(), {
+        // Zähler statt Uhr: unter macOS zählt sie nur in Mikrosekunden.
+        static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    }));
     std::fs::create_dir_all(&ordner).expect("Ordner");
     let programm = ordner.join("quiver");
     std::fs::write(&programm, b"probe").expect("Programm");

@@ -2,14 +2,13 @@
 // Copyright (C) 2026 Patrick Weppelmann
 
 //! Wer darf was: Geräte-Pfade mit dem Geräte-Token (in der Datenbank steht nur
-//! sein Hash). Die Verwaltung wird über Sitzungen geprüft (`sitzung.rs`).
+//! sein Hash). Die Verwaltung wird über Sitzungen geprüft (`sitzung.rs`);
+//! **welche** Route welches Recht verlangt, steht in `zugriff.rs`.
 
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::header;
-use axum::middleware::Next;
-use axum::response::Response;
 use quiver_protocol::AnmeldeGrund;
 use time::OffsetDateTime;
 
@@ -56,26 +55,26 @@ pub(crate) fn token_abgelaufen(zeile: &GeraetZeile, jetzt: OffsetDateTime) -> bo
 }
 
 /// Geräte-Pfade: sha256(Token) muss zu einem Gerät passen.
-pub(crate) async fn geraete_wache(
-    State(zustand): State<Arc<Zustand>>,
-    mut req: Request,
-    next: Next,
-) -> Ergebnis<Response> {
-    let token = bearer(&req).ok_or_else(fehlt)?;
+///
+/// Seit Aufgabe 24 wird die Prüfung von der einen Wache
+/// ([`crate::zugriff::wache`]) aufgerufen und nicht mehr als eigene Middleware
+/// an ein Router-Objekt gehängt: das Recht steht an der Route.
+pub(crate) async fn geraet_aus_token(zustand: &Arc<Zustand>, req: &mut Request) -> Ergebnis<()> {
+    let token = bearer(req).ok_or_else(fehlt)?;
     let hash = hilfen::hash(&token);
-    let zeile = db(&zustand, move |conn| speicher::geraet_per_hash(conn, &hash))
+    let zeile = db(zustand, move |conn| speicher::geraet_per_hash(conn, &hash))
         .await?
         .ok_or_else(|| FehlerAntwort::nicht_angemeldet("Token gehört zu keinem Gerät"))?;
-    geraet_pruefen(&zustand, &zeile).await?;
+    geraet_pruefen(zustand, &zeile).await?;
     // Die letzte Nutzung nachziehen (höchstens stündlich geschrieben).
     let kennung = zeile.geraet.id.clone();
     let jetzt = zustand.uhr.jetzt();
-    db(&zustand, move |conn| {
+    db(zustand, move |conn| {
         speicher::geraet_token_nutzen(conn, kennung.als_str(), jetzt)
     })
     .await?;
     req.extensions_mut().insert(zeile.geraet.id);
-    Ok(next.run(req).await)
+    Ok(())
 }
 
 /// Darf dieses Gerät noch? Die Antwort trägt bei Verweigerung einen

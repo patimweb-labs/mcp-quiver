@@ -32,11 +32,22 @@ import {
   weiter_nach_anmeldung,
 } from "./logik/anmeldung";
 import { zertifikat_warnung } from "./logik/ausweis";
-import { hash_aus_seite, seite_aus_hash, seite_titel } from "./logik/navigation";
+import {
+  darf_seite,
+  hash_aus_seite,
+  seiten_fuer,
+  seite_aus_hash,
+  seite_titel,
+  startseite,
+} from "./logik/navigation";
+import { darf_verwalten } from "./logik/rollen";
 import { thema_aus_wert, THEMA_SPEICHER } from "./logik/thema";
 
 import Anmeldebereich from "./ansichten/Anmeldebereich.vue";
 import Benutzer from "./ansichten/Benutzer.vue";
+import KeinZugriff from "./ansichten/KeinZugriff.vue";
+import MeineGeraete from "./ansichten/MeineGeraete.vue";
+import MeineUebersicht from "./ansichten/MeineUebersicht.vue";
 import Bibliothek from "./ansichten/Bibliothek.vue";
 import Geraete from "./ansichten/Geraete.vue";
 import Gruppen from "./ansichten/Gruppen.vue";
@@ -62,6 +73,7 @@ const ausweis = ref<EntraAusweis | null>(null);
 /** Warntext zum Zertifikat, sonst `null` (die Rechnung steht in `logik`). */
 const warnung = computed(() => zertifikat_warnung(ausweis.value));
 
+/** Die Verwaltungsseiten: nur für Root und Admin. */
 const ANSICHTEN = {
   ueberblick: Ueberblick,
   bibliothek: Bibliothek,
@@ -69,10 +81,40 @@ const ANSICHTEN = {
   gruppen: Gruppen,
   benutzer: Benutzer,
   geraete: Geraete,
+  "meine-geraete": Geraete,
   pruefspur: Pruefspur,
 } as const;
 
-const ansicht = computed(() => ANSICHTEN[seite.value]);
+/** Die Rolle der angemeldeten Person; vor der Anmeldung Mitarbeiter (die schwächste). */
+const rolle = computed(() =>
+  lage.value.art === "bereit" ? lage.value.ich.benutzer.rolle : "benutzer",
+);
+
+/** Das Menü dieser Rolle – eine Quelle für Leiste, Adresse und Anzeige. */
+const menue = computed(() => seiten_fuer(rolle.value));
+
+/**
+ * Was auf der Adresse steht (Aufgabe 24):
+ * - ein Recht fehlt → „Kein Zugriff“ (auch bei direkter Adresse),
+ * - Mitarbeiter auf der Übersicht → die eigene Sicht,
+ * - sonst die Verwaltungsseite.
+ */
+const ansicht = computed(() => {
+  if (!darf_seite(rolle.value, seite.value)) return KeinZugriff;
+  if (seite.value === "ueberblick" && !darf_verwalten(rolle.value)) {
+    return MeineUebersicht;
+  }
+  if (seite.value === "meine-geraete") return MeineGeraete;
+  return ANSICHTEN[seite.value];
+});
+
+/** Was die „Kein Zugriff“-Seite als Titel nennt. */
+const gesperrteSeite = computed(() => seite_titel(seite.value));
+
+/** Zurück auf die erste Seite, die diese Rolle darf. */
+function zurueck(): void {
+  seite.value = startseite(rolle.value);
+}
 
 function setzeThema(wert: string): void {
   thema.value = thema_aus_wert(wert);
@@ -117,6 +159,9 @@ function beimHash(): void {
 }
 
 function waehleSeite(wert: Seite): void {
+  // Das Menü zeigt nur erlaubte Seiten; ein Klick kann trotzdem auf eine
+  // Adresse zeigen, die inzwischen nicht mehr erlaubt ist. Dann bleibt es bei
+  // „Kein Zugriff“ statt bei einer leeren Seite.
   seite.value = wert;
 }
 
@@ -218,9 +263,18 @@ onBeforeUnmount(() => {
         <p class="warnung__text">{{ warnung }}</p>
       </div>
       <div class="app__koerper">
-        <Seitenleiste :seite="seite" @waehle="waehleSeite" />
+        <Seitenleiste
+          :seite="seite"
+          :ids="menue.map((eintrag) => eintrag.id)"
+          @waehle="waehleSeite"
+        />
         <main class="app__inhalt">
-          <component :is="ansicht" :client="client" />
+          <KeinZugriff
+            v-if="ansicht === KeinZugriff"
+            :seite="gesperrteSeite"
+            @zurueck="zurueck"
+          />
+          <component :is="ansicht" v-else :client="client" />
         </main>
       </div>
     </template>

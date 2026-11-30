@@ -55,14 +55,14 @@ struct Geruest {
 
 impl Geruest {
     fn neu() -> Self {
-        let stempel = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("Systemzeit nach 1970")
-            .as_nanos();
+        // Zähler statt Uhr: unter macOS zählt sie nur in Mikrosekunden.
+        static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let ordner = std::env::temp_dir().join(format!(
-            "quiver-client-doppelstart-{}-{stempel}",
+            "quiver-client-doppelstart-{}-{nummer}",
             std::process::id()
         ));
+        std::fs::remove_dir_all(&ordner).ok();
         std::fs::create_dir_all(&ordner).expect("Ordner");
 
         let protokoll = ordner.join("protokoll.log");

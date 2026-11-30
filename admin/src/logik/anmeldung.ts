@@ -6,15 +6,8 @@
 // einer Lage, Formulare werden geprüft, der Rücksprung nach der Anmeldung wird
 // auf eigene Pfade begrenzt. Die Ansichten entscheiden nichts (AGENTS.md §2.4).
 
-import type {
-  Anmeldearten,
-  AuthStand,
-  BenutzerSicht,
-  Ich,
-  Seite,
-} from "../api/typen";
+import type { Anmeldearten, AuthStand, Ich, Seite } from "../api/typen";
 import { STANDARD_SEITE, ist_seite, seite_aus_hash } from "./navigation";
-import { darf_verwalten } from "./rollen";
 
 // Die Rollentabelle steht in `rollen.ts` (Aufgabe 24); hier bleibt der alte
 // Name als Weg für die Ansichten, die ihn schon benutzen.
@@ -85,9 +78,18 @@ export function lage_nach_401(entra: boolean): Lage {
 
 /** Nach der Anmeldung: darf es weitergehen, oder fehlt die Rolle? */
 export function lage_aus_ich(ich: Ich): Lage {
-  return darf_verwalten(ich.benutzer.rolle)
-    ? { art: "bereit", ich }
-    : { art: "kein_zugang", ich };
+  // Aufgabe 24: Mitarbeiter kommen in die Verwaltung – sie sehen dort nur ihre
+  // eigenen Seiten. „Kein Zugang“ gilt nur noch, wenn gar keine Gruppe wirkt
+  // (dieselbe Regel wie `speicher::hat_gruppe` am Server).
+  return ohne_zugang(ich.benutzer) ? { art: "kein_zugang", ich } : { art: "bereit", ich };
+}
+
+/** Hat dieser Benutzer überhaupt Zugang? Ohne Rolle und ohne Gruppe nicht. */
+export function ohne_zugang(benutzer: {
+  rolle: string;
+  gruppen: unknown[];
+}): boolean {
+  return benutzer.rolle === "benutzer" && benutzer.gruppen.length === 0;
 }
 
 /**
@@ -205,7 +207,14 @@ export function anmeldung_fehler(
  * Der Name im Kopf: Name, sonst E-Mail, sonst die Objekt-Id. Nie leer – ein
  * leerer Platz wäre eine Behauptung, die nicht stimmt.
  */
-export function anzeige_name(benutzer: BenutzerSicht): string {
+/** Wer angezeigt wird: Name, sonst E-Mail, sonst die Objekt-Id. */
+export interface Namenstraeger {
+  oid: string;
+  email?: string | null;
+  name?: string | null;
+}
+
+export function anzeige_name(benutzer: Namenstraeger): string {
   const name = benutzer.name?.trim();
   if (name) return name;
   const email = benutzer.email?.trim();
@@ -228,7 +237,7 @@ export function lagetitel(lage: Lage): string {
     case "bereit":
       return "Verwaltung";
     case "kein_zugang":
-      return "Keine Rolle für die Verwaltung";
+      return "Kein Zugang";
     case "fehler":
       return "Der Server antwortet nicht";
     case "laedt":

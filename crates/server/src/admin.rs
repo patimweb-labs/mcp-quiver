@@ -12,8 +12,10 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use quiver_domain::{Eintrag, Geraet, Gruppe, Programm, Satz};
-use quiver_protocol::{Code, CodeAnlegen, GeraetAendern, GeraetStand, Ueberblick};
+use quiver_domain::{Eintrag, Geraet, Gruppe, Programm, Rolle, Satz};
+use quiver_protocol::{
+    Code, CodeAnlegen, GeraetAendern, GeraetStand, GruppenRolleAendern, Ueberblick,
+};
 
 use crate::fehler::{Ergebnis, FehlerAntwort, Koerper};
 use crate::speicher;
@@ -334,13 +336,27 @@ pub(crate) async fn gruppe_setzen(
         }
         *id = id.to_ascii_lowercase();
     }
+    if gruppe.rolle == Some(Rolle::Root) {
+        return Err(FehlerAntwort::unverarbeitbar(
+            "eine Gruppe trägt nie Root: der Notzugang wird nicht über eine \
+             Mitgliedschaft vergeben",
+        ));
+    }
     crate::grenzen::gruppe_pruefen(&gruppe).map_err(FehlerAntwort::unverarbeitbar)?;
     let zu_speichern = gruppe.clone();
     let kennung = id.clone();
-    let (unbekannt, konflikt) = db(&zustand, move |conn| {
+    let (unbekannt, konflikt, rolle_geaendert) = db(&zustand, move |conn| {
         let alt: Option<Gruppe> = speicher::hole(conn, speicher::GRUPPEN, &kennung)?;
         if stand_pruefen(&headers, alt.as_ref(), &format!("Gruppe {kennung}")).is_err() {
-            return Ok((Vec::new(), true));
+            return Ok((Vec::new(), true, false));
+        }
+        // Eine Rolle gilt für alle Mitglieder: sie ändert sich nur über
+        // `PUT /admin/gruppen/{id}/rolle` mit Rückfrage (Aufgabe 24). Ein
+        // stilles Übernehmen aus dem normalen Speichern wäre eine Rolle ohne
+        // Rückfrage.
+        let alte_rolle = alt.as_ref().and_then(|gruppe| gruppe.rolle);
+        if alt.is_some() && alte_rolle != zu_speichern.rolle {
+            return Ok((Vec::new(), false, true));
         }
         // Unbekannte Sätze werden benannt und abgelehnt (422) – eine Gruppe,
         // die auf nichts zeigt, wäre still wirkungslos.
@@ -348,11 +364,17 @@ pub(crate) async fn gruppe_setzen(
         if unbekannt.is_empty() {
             speicher::setze(conn, speicher::GRUPPEN, &kennung, &zu_speichern)?;
         }
-        Ok((unbekannt, false))
+        Ok((unbekannt, false, false))
     })
     .await?;
     if konflikt {
         return Err(FehlerAntwort::inzwischen_geaendert(&format!("Gruppe {id}")));
+    }
+    if rolle_geaendert {
+        return Err(FehlerAntwort::konflikt(format!(
+            "die Rolle einer Gruppe ändert nur PUT /admin/gruppen/{id}/rolle \
+             (mit Rückfrage und Zahl der Betroffenen)"
+        )));
     }
     if !unbekannt.is_empty() {
         return Err(FehlerAntwort::unverarbeitbar(format!(
@@ -396,6 +418,81 @@ pub(crate) async fn gruppe_loeschen(
     }
     zustand.melde_aenderung();
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /admin/gruppen/{id}/rolle` (Aufgabe 24): die Rolle, die Mitglieder
+/// dieser Gruppe bekommen.
+///
+/// Eine Rolle gilt für **alle** Mitglieder; deshalb verlangt sie eine
+/// Rückfrage, und die nennt die Zahl der betroffenen Benutzer. Wer die Zahl
+/// gesehen hat, bestätigt mit `selbst_bestaetigt`.
+pub(crate) async fn gruppe_rolle_setzen(
+    State(zustand): State<Arc<Zustand>>,
+    axum::Extension(akteur): axum::Extension<crate::sitzung::SitzungKontext>,
+    Path(id): Path<String>,
+    Koerper(aenderung): Koerper<GruppenRolleAendern>,
+) -> Ergebnis<Response> {
+    if aenderung.rolle == Some(Rolle::Root) {
+        return Err(FehlerAntwort::unverarbeitbar(
+            "eine Gruppe trägt nie Root: der Notzugang wird nicht über eine \
+             Mitgliedschaft vergeben",
+        ));
+    }
+    let jetzt = zustand.uhr.jetzt();
+    let wer = akteur
+        .benutzer
+        .email
+        .clone()
+        .or_else(|| akteur.benutzer.name.clone())
+        .unwrap_or_else(|| akteur.benutzer.oid.clone());
+    let kennung = id.clone();
+    let (gruppe, _betroffene) = db(&zustand, {
+        let wer = wer.clone();
+        move |conn| {
+            let Some(mut gruppe): Option<Gruppe> =
+                speicher::hole(conn, speicher::GRUPPEN, &kennung)?
+            else {
+                return Ok(Err(FehlerAntwort::nicht_gefunden(format!(
+                    "Gruppe {kennung} gibt es nicht"
+                ))));
+            };
+            let betroffene = crate::zuordnung::mitglieder_sicht(conn, &gruppe)?.len();
+            let alte = gruppe.rolle;
+            if alte == aenderung.rolle {
+                // Nichts zu ändern – keine Rückfrage, kein Spureintrag.
+                return Ok(Ok((gruppe, betroffene)));
+            }
+            if !aenderung.selbst_bestaetigt {
+                return Ok(Err(FehlerAntwort::konflikt(format!(
+                    "die Rolle {} gilt für {betroffene} Benutzer der Gruppe {}; \
+                     bitte mit selbst_bestaetigt bestätigen",
+                    aenderung
+                        .rolle
+                        .map(|rolle| rolle.als_str())
+                        .unwrap_or("keine"),
+                    gruppe.titel
+                ))));
+            }
+            gruppe.rolle = aenderung.rolle;
+            speicher::setze(conn, speicher::GRUPPEN, &kennung, &gruppe)?;
+            speicher::pruefspur_schreiben(
+                conn,
+                jetzt,
+                "rolle",
+                &wer,
+                &format!(
+                    "Gruppe {}: Rolle {} → {} (gilt für {betroffene} Benutzer)",
+                    gruppe.id,
+                    alte.map(|rolle| rolle.als_str()).unwrap_or("keine"),
+                    gruppe.rolle.map(|rolle| rolle.als_str()).unwrap_or("keine")
+                ),
+            )?;
+            Ok(Ok((gruppe, betroffene)))
+        }
+    })
+    .await??;
+    zustand.melde_aenderung();
+    mit_etag(gruppe)
 }
 
 // ----------------------------------------------------------------- Geräte

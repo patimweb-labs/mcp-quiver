@@ -41,6 +41,7 @@ mod hilfen;
 mod host;
 mod kopfzeilen;
 mod krypto;
+mod mir;
 mod oidc;
 mod programme;
 pub mod rechte;
@@ -51,6 +52,7 @@ mod speicher;
 pub mod spur;
 pub mod unterbefehl;
 mod updates;
+pub mod zugriff;
 mod zuordnung;
 mod zustand;
 
@@ -257,20 +259,23 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
         // Aufgabe 34: was der Server über die Veröffentlichung weiß.
         .route("/updates", get(updates::angebot))
         .route("/updates/paket/{name}", get(updates::paket))
-        .method_not_allowed_fallback(methode_falsch)
-        .route_layer(middleware::from_fn_with_state(
-            zustand.clone(),
-            auth::geraete_wache,
-        ));
+        .method_not_allowed_fallback(methode_falsch);
 
     let angemeldet = Router::new()
         .route("/v1/auth/ich", get(benutzer::ich))
         .route("/v1/auth/abmelden", post(benutzer::abmelden))
-        .method_not_allowed_fallback(methode_falsch)
-        .route_layer(middleware::from_fn_with_state(
-            zustand.clone(),
-            sitzung::angemeldet_wache,
-        ));
+        .method_not_allowed_fallback(methode_falsch);
+
+    // Aufgabe 24: die Mitarbeiter-Sicht auf sich selbst.
+    let mir = Router::new()
+        .route("/profil", get(mir::profil))
+        .route("/tools", get(mir::tools))
+        .route("/geraete", get(mir::geraete))
+        .route(
+            "/geraete/{id}",
+            put(mir::geraet_setzen).delete(mir::geraet_abmelden),
+        )
+        .method_not_allowed_fallback(methode_falsch);
 
     let verwaltung = Router::new()
         .route("/eintraege", get(admin::eintraege_liste))
@@ -320,6 +325,9 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
             "/benutzer/{oid}/gruppen/{gruppe}",
             put(zuordnung::benutzer_gruppe_setzen),
         )
+        // Aufgabe 24: die Rolle gilt für alle Mitglieder – eigene Route mit
+        // Rückfrage, nicht Teil des Gruppen-PUT.
+        .route("/gruppen/{id}/rolle", put(admin::gruppe_rolle_setzen))
         .route(
             "/gruppen/{id}/mitglieder",
             get(zuordnung::gruppe_mitglieder),
@@ -333,15 +341,11 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
         .route("/entra-gruppen/{id}", put(benutzer::entra_gruppe_setzen))
         .route("/pruefspur", get(benutzer::pruefspur))
         .method_not_allowed_fallback(methode_falsch)
-        // Erst die Spur, dann die Sitzung: die Sitzung ist außen und legt den
-        // Benutzer in die Anfrage, den die Spur braucht.
+        // Die Spur liest den Benutzer, den die eine Wache (unten, über der
+        // ganzen API) in die Anfrage gelegt hat.
         .route_layer(middleware::from_fn_with_state(
             zustand.clone(),
             spur::spur_wache,
-        ))
-        .route_layer(middleware::from_fn_with_state(
-            zustand.clone(),
-            sitzung::verwaltung_wache,
         ));
 
     let offen = Router::new()
@@ -353,10 +357,17 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
     let api = Router::new()
         .merge(offen)
         .merge(angemeldet)
+        .nest("/v1/mir", mir)
         .nest("/v1/geraet", geraete)
         .nest("/v1/admin", verwaltung)
         .fallback(api_unbekannt)
         .method_not_allowed_fallback(methode_falsch)
+        // Aufgabe 24: **eine** Prüfstelle für die ganze API. Jede Route steht
+        // mit ihrem Recht in `zugriff::ROUTEN`; ohne Eintrag ist sie gesperrt.
+        .layer(middleware::from_fn_with_state(
+            zustand.clone(),
+            zugriff::wache,
+        ))
         // Nur die API wird protokolliert: der Browser-Weg trägt Einmal-Codes
         // und `state` in der Abfrage, die gehören nicht ins Log.
         .layer(TraceLayer::new_for_http());
