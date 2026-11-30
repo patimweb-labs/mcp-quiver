@@ -405,7 +405,7 @@ mod windows_dacl {
         GetNamedSecurityInfoW, SetNamedSecurityInfoW, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        AclSizeInformation, AddAccessAllowedAce, GetAce, GetAclInformation, GetLengthSid,
+        AclSizeInformation, AddAccessAllowedAceEx, GetAce, GetAclInformation, GetLengthSid,
         GetTokenInformation, InitializeAcl, TokenUser, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION,
         ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID,
         TOKEN_QUERY, TOKEN_USER,
@@ -480,7 +480,17 @@ mod windows_dacl {
         if unsafe { InitializeAcl(acl, acl_laenge as u32, ACL_REVISION) } == 0 {
             return Err(fehler());
         }
-        if unsafe { AddAccessAllowedAce(acl, ACL_REVISION, FILE_ALL_ACCESS, sid) } == 0 {
+        // Ein Ordner gibt den Eintrag an alles darin weiter (Dateien und
+        // Unterordner). Ohne Vererbung verlören Dateien, die schon im Ordner
+        // liegen, ihre geerbten Rechte – und wären danach unlesbar.
+        let vererbung = if pfad.is_dir() {
+            windows_sys::Win32::Security::OBJECT_INHERIT_ACE
+                | windows_sys::Win32::Security::CONTAINER_INHERIT_ACE
+        } else {
+            0
+        };
+        if unsafe { AddAccessAllowedAceEx(acl, ACL_REVISION, vererbung, FILE_ALL_ACCESS, sid) } == 0
+        {
             return Err(fehler());
         }
         let name = breit(pfad);
@@ -566,6 +576,30 @@ mod windows_dacl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows: Dateien, die schon im Ordner liegen, bleiben lesbar, wenn der
+    /// Ordner nachträglich „nur der Benutzer“ bekommt (vererbbarer Eintrag).
+    #[cfg(windows)]
+    #[test]
+    fn eine_vorhandene_datei_bleibt_nach_den_ordnerrechten_lesbar() {
+        let wurzel = tempfile::tempdir().expect("Ordner");
+        let ordner = wurzel.path().join("vorhanden");
+        std::fs::create_dir_all(ordner.join("unter")).expect("Ordner");
+        std::fs::write(ordner.join("tresor.json"), b"inhalt").expect("Datei");
+        std::fs::write(ordner.join("unter").join("datei"), b"tief").expect("Datei");
+        ordner_anlegen(&ordner).expect("Rechte");
+        assert_eq!(
+            std::fs::read(ordner.join("tresor.json")).expect("lesbar"),
+            b"inhalt"
+        );
+        assert_eq!(
+            std::fs::read(ordner.join("unter").join("datei")).expect("lesbar"),
+            b"tief"
+        );
+        std::fs::write(ordner.join("tresor.json"), b"neu").expect("schreibbar");
+        std::fs::rename(ordner.join("tresor.json"), ordner.join("tresor.json.alt"))
+            .expect("umbenennbar");
+    }
 
     fn ordner() -> PathBuf {
         static ZAEHLER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
