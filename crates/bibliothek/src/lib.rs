@@ -35,7 +35,9 @@ use quiver_domain::{Eintrag, EintragId, Feld, Herkunft, Laufzeit, Quelle, Werte}
 use serde_json::{json, Map, Value};
 
 /// Namensraum, unter dem quiver den vollständigen Eintrag in `server.json` ablegt.
-pub const META_SCHLUESSEL: &str = "io.github.patimweb-labs.quiver/eintrag";
+pub const META_SCHLUESSEL: &str = "io.github.patimweb-labs.quiver/entry";
+/// Der alte deutsche Namensraum; er wird weiter gelesen.
+pub const META_SCHLUESSEL_ALT: &str = "io.github.patimweb-labs.quiver/eintrag";
 
 /// Namensraum, unter dem quiver seine eigenen Einträge in der Registry anmeldet.
 const NAMENSRAUM: &str = "io.github.patimweb-labs.quiver";
@@ -71,7 +73,10 @@ pub fn importieren(server_json: &Value) -> Result<Eintrag, ImportFehler> {
     if let Some(meta) = obj
         .get("_meta")
         .and_then(Value::as_object)
-        .and_then(|m| m.get(META_SCHLUESSEL))
+        .and_then(|m| {
+            m.get(META_SCHLUESSEL)
+                .or_else(|| m.get(META_SCHLUESSEL_ALT))
+        })
         .filter(|m| !m.is_null())
     {
         return serde_json::from_value(meta.clone()).map_err(ImportFehler::MetaUngueltig);

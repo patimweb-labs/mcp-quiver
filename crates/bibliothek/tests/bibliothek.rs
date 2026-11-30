@@ -149,16 +149,28 @@ fn nur_remote_mit_header() {
     );
 }
 
+/// Der englische Namensraum (`…/entry`) gewinnt gegen `packages`.
 #[test]
 fn meta_eintrag_gewinnt_gegen_packages() {
-    let eintrag = importieren(&beispiel("meta-gewinnt.json")).unwrap();
+    let eintrag = importieren(&beispiel("meta-englisch.json")).unwrap();
+    pruefe_meta_eintrag(&eintrag);
+}
 
+/// Der alte deutsche Namensraum (`…/eintrag`) wird weiter gelesen – eine
+/// `server.json` von 0.7 verliert nichts.
+#[test]
+fn meta_eintrag_alt_gewinnt_gegen_packages() {
+    let eintrag = importieren(&beispiel("meta-gewinnt.json")).unwrap();
+    pruefe_meta_eintrag(&eintrag);
+}
+
+fn pruefe_meta_eintrag(eintrag: &Eintrag) {
     assert_eq!(eintrag.id, EintragId::neu("quiver-eigen"));
     assert_eq!(eintrag.version, "9.9.9");
     assert_eq!(eintrag.titel, "Eigener Eintrag");
     assert_eq!(eintrag.beschreibung, "Gewinnt gegen packages");
     assert_eq!(eintrag.herkunft, Herkunft::Eigen);
-    let (url, kopfzeilen) = remote(&eintrag);
+    let (url, kopfzeilen) = remote(eintrag);
     assert_eq!(url, "https://quiver.example/mcp");
     assert_eq!(kopfzeilen, &werte(&[("Authorization", "${Authorization}")]));
 }

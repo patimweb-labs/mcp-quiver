@@ -51,6 +51,7 @@ mod seiten;
 mod sitzung;
 mod speicher;
 pub mod spur;
+mod uebersetzung;
 pub mod unterbefehl;
 mod updates;
 pub mod zugriff;
@@ -405,14 +406,17 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
         .route(host::GESUND, get(host::gesund))
         .with_state(zustand);
 
-    match dist {
+    let app = match dist {
         // Alles, was nicht zur API gehört, ist die Admin-Oberfläche (SPA):
         // unbekannte Pfade liefern `index.html` mit 200, die App routet selbst.
         Some(pfad) => app.fallback_service(
             ServeDir::new(pfad.clone()).fallback(ServeFile::new(pfad.join("index.html"))),
         ),
         None => app.fallback(api_unbekannt),
-    }
+    };
+    // Die Übersetzungsschicht liegt **außen**: sie sieht jede Antwort unter
+    // `/api/v1`, auch die der Wachen und die 404 der API.
+    app.layer(middleware::from_fn(uebersetzung::v1_schicht))
 }
 
 async fn api_unbekannt() -> FehlerAntwort {

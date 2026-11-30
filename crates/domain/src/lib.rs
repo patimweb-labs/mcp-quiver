@@ -62,29 +62,110 @@ kennung!(GeraetId, "Kennung eines Geräts (vom Server vergeben).");
 #[serde(rename_all = "kebab-case")]
 pub enum Herkunft {
     /// Von uns gebaut.
+    #[serde(rename = "own", alias = "eigen")]
     Eigen,
     /// Übernommen (Registry, npm, PyPI, Remote). Muss freigegeben sein.
+    #[serde(rename = "external", alias = "fremd")]
     Fremd,
 }
 
 /// Wie ein Eintrag läuft. Werte dürfen Platzhalter `${feld}` enthalten.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "art", rename_all = "kebab-case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Laufzeit {
     /// Ein Prozess, MCP über stdin/stdout (eigene Binaries, `npx`, `uvx`, …).
     Stdio {
+        #[serde(rename = "command", alias = "befehl")]
         befehl: String,
-        #[serde(default)]
+        #[serde(rename = "arguments", alias = "argumente", default)]
         argumente: Vec<String>,
-        #[serde(default)]
+        #[serde(rename = "environment", alias = "umgebung", default)]
         umgebung: Werte,
     },
     /// Ein entfernter MCP-Server über Streamable HTTP.
     Remote {
         url: String,
-        #[serde(default)]
+        #[serde(rename = "headers", alias = "kopfzeilen", default)]
         kopfzeilen: Werte,
     },
+}
+
+/// Serde kann den Namen eines Tag-Schlüssels nicht mit `alias` lesen. Alte
+/// Daten und alte Clients schreiben aber `art`; deshalb wird der Schlüssel vor
+/// dem Lesen umgeschrieben. Die Schattenform hält die Varianten und Felder
+/// fest; der Test `laufzeit_und_zustand_lesen_beide_schreibweisen` prüft beide
+/// Wege für jede Variante.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+enum LaufzeitDe {
+    Stdio {
+        #[serde(rename = "command", alias = "befehl")]
+        befehl: String,
+        #[serde(rename = "arguments", alias = "argumente", default)]
+        argumente: Vec<String>,
+        #[serde(rename = "environment", alias = "umgebung", default)]
+        umgebung: Werte,
+    },
+    Remote {
+        url: String,
+        #[serde(rename = "headers", alias = "kopfzeilen", default)]
+        kopfzeilen: Werte,
+    },
+}
+
+impl From<LaufzeitDe> for Laufzeit {
+    fn from(wert: LaufzeitDe) -> Self {
+        match wert {
+            LaufzeitDe::Stdio {
+                befehl,
+                argumente,
+                umgebung,
+            } => Laufzeit::Stdio {
+                befehl,
+                argumente,
+                umgebung,
+            },
+            LaufzeitDe::Remote { url, kopfzeilen } => Laufzeit::Remote { url, kopfzeilen },
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Laufzeit {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let wert = tag_schluessel_umbenennen(deserializer, "kind", &["art"])?;
+        use serde::de::Error as _;
+        LaufzeitDe::deserialize(wert)
+            .map(Into::into)
+            .map_err(D::Error::custom)
+    }
+}
+
+/// Liest einen JSON-Wert und benennt den Tag-Schlüssel um, bevor der
+/// Summentyp gelesen wird. Das ist die Verträglichkeit für Daten und Clients,
+/// die noch den deutschen Namen schreiben.
+fn tag_schluessel_umbenennen<'de, D>(
+    deserializer: D,
+    neu: &str,
+    alt: &[&str],
+) -> Result<serde_json::Value, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let mut wert = serde_json::Value::deserialize(deserializer)?;
+    if let Some(karte) = wert.as_object_mut() {
+        if !karte.contains_key(neu) {
+            for name in alt {
+                if let Some(inhalt) = karte.remove(*name) {
+                    karte.insert(neu.to_string(), inhalt);
+                    break;
+                }
+            }
+        }
+    }
+    Ok(wert)
 }
 
 /// Wer ein Feld füllt (SPEC.md §6).
@@ -96,40 +177,51 @@ pub enum Quelle {
     /// User am Gerät, steht in der Client-Konfiguration.
     Client,
     /// User am Gerät, liegt in der Tresor-Datei und verlässt das Gerät nie.
+    #[serde(rename = "secret", alias = "geheim")]
     Geheim,
 }
 
 /// Wie ein Feld im Dialog dargestellt wird (Aufgabe 16).
 ///
-/// Die JSON-Form ist extern getaggt: `"text"`, `"zahl"` … und für die
-/// Auswahl `{"auswahl":{"optionen":[{"wert":"a","anzeige":"A"}]}}`.
-/// Alte Daten ohne `art` gelten als [`FeldArt::Text`].
+/// Die JSON-Form ist extern getaggt: `"text"`, `"number"` … und für die
+/// Auswahl `{"choice":{"options":[{"value":"a","label":"A"}]}}`.
+/// Alte Daten ohne `kind` gelten als [`FeldArt::Text`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
 pub enum FeldArt {
     /// Freie Texteingabe (Standard).
     #[default]
+    #[serde(rename = "text")]
     Text,
     /// Wie Text, aber als Passwortfeld eingegeben.
+    #[serde(rename = "password", alias = "passwort")]
     Passwort,
     /// Nur Ziffern; die Prüfung geschieht beim Speichern.
+    #[serde(rename = "number", alias = "zahl")]
     Zahl,
-    /// Ein Häkchen: Wert `an` oder `aus`.
+    /// Ein Häkchen: Wert `true` oder `false`.
+    #[serde(rename = "switch", alias = "schalter")]
     Schalter,
     /// Eine Adresse, geprüft auf `http(s)://`.
     Url,
     /// Ein Ordner auf dem Gerät, gewählt über den Datei-Dialog.
+    #[serde(rename = "folder", alias = "ordner")]
     Ordner,
     /// Eine Auswahlliste aus festen Optionen.
-    Auswahl { optionen: Vec<FeldOption> },
+    #[serde(rename = "choice", alias = "auswahl")]
+    Auswahl {
+        #[serde(rename = "options", alias = "optionen")]
+        optionen: Vec<FeldOption>,
+    },
 }
 
 /// Eine Option einer [`FeldArt::Auswahl`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeldOption {
     /// Der gespeicherte Wert.
+    #[serde(rename = "value", alias = "wert")]
     pub wert: String,
     /// Was der User in der Liste sieht.
+    #[serde(rename = "label", alias = "anzeige")]
     pub anzeige: String,
 }
 
@@ -137,21 +229,27 @@ pub struct FeldOption {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Feld {
     pub name: String,
-    #[serde(default)]
+    #[serde(rename = "description", alias = "beschreibung", default)]
     pub beschreibung: String,
+    #[serde(rename = "source", alias = "quelle")]
     pub quelle: Quelle,
-    #[serde(default = "wahr")]
+    #[serde(rename = "required", alias = "pflicht", default = "wahr")]
     pub pflicht: bool,
-    #[serde(default)]
+    #[serde(rename = "default", alias = "standard", default)]
     pub standard: Option<String>,
     /// Optionaler Hilfe-Link neben dem Feld, z. B. „Token in Outline erstellen“.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<FeldLink>,
     /// Wie das Feld dargestellt wird; fehlt der Wert in alten Daten, gilt Text.
-    #[serde(default)]
+    #[serde(rename = "kind", alias = "art", default)]
     pub art: FeldArt,
     /// Anzeige statt des Feldnamens, z. B. „SAP-Benutzer“.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "title",
+        alias = "titel",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub titel: Option<String>,
 }
 
@@ -204,28 +302,46 @@ fn wahr() -> bool {
 pub struct Eintrag {
     pub id: EintragId,
     pub version: String,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
-    #[serde(default)]
+    #[serde(rename = "description", alias = "beschreibung", default)]
     pub beschreibung: String,
+    #[serde(rename = "origin", alias = "herkunft")]
     pub herkunft: Herkunft,
+    #[serde(rename = "runtime", alias = "laufzeit")]
     pub laufzeit: Laufzeit,
-    #[serde(default)]
+    #[serde(rename = "fields", alias = "felder", default)]
     pub felder: Vec<Feld>,
     /// Abgeschaltet: bleibt in Bibliothek und Sätzen, wird aber auf keinem Gerät
     /// ausgeführt. Fehlt das Feld (ältere Daten), gilt der Eintrag als aktiv.
-    #[serde(default = "wahr")]
+    #[serde(rename = "active", alias = "aktiv", default = "wahr")]
     pub aktiv: bool,
     /// Braucht das Tool eine Anmeldung des Users (z. B. Microsoft im Browser)?
     /// Dann bietet das Client-Fenster „Anmelden“ an; ein Agent löst sie nie aus.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "signIn",
+        alias = "anmeldung",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub anmeldung: Option<Anmeldung>,
     /// Hat das Tool eine eigene Einrichtungsseite (Profile, Zugänge)? Dann bietet
     /// das Client-Fenster „Einrichten“ an. Zugangsdaten gehen so nie durch einen Agenten.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "setup",
+        alias = "einrichtung",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub einrichtung: Option<Einrichtung>,
     /// Mehrere gleichartige Zugänge (z. B. SSH-Verbindungen), die der User im
     /// Client-Fenster nach und nach anlegt. Siehe [`Mehrfach`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "multiple",
+        alias = "mehrfach",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub mehrfach: Option<Mehrfach>,
 }
 
@@ -240,9 +356,12 @@ pub struct Eintrag {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mehrfach {
     /// Überschrift der Liste, z. B. „Verbindungen“.
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
     /// Bezeichnung eines Elements, z. B. „Verbindung“.
+    #[serde(rename = "singular", alias = "einzahl")]
     pub einzahl: String,
+    #[serde(rename = "fields", alias = "felder")]
     pub felder: Vec<Feld>,
 }
 
@@ -253,6 +372,7 @@ pub const MEHRFACH_UMGEBUNG: &str = "QUIVER_ZUGAENGE";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Zugang {
     pub name: String,
+    #[serde(rename = "values", alias = "werte")]
     pub werte: Werte,
 }
 
@@ -279,6 +399,7 @@ pub fn zugangsname_gleich(a: &str, b: &str) -> bool {
 /// Beispiel quiver-outline: `["einrichten"]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Einrichtung {
+    #[serde(rename = "run", alias = "einrichten")]
     pub einrichten: Vec<String>,
 }
 
@@ -290,11 +411,13 @@ pub struct Einrichtung {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Anmeldung {
     /// Öffnet den Browser, wartet auf die Anmeldung, Exit 0 = angemeldet.
+    #[serde(rename = "login", alias = "anmelden")]
     pub anmelden: Vec<String>,
     /// Exit 0 = angemeldet, Exit 1 = nicht angemeldet, sonst Fehler.
     /// Die erste Zeile von stdout ist der Anzeigename des Kontos (optional).
     pub status: Vec<String>,
     /// Exit 0 = abgemeldet.
+    #[serde(rename = "logout", alias = "abmelden")]
     pub abmelden: Vec<String>,
 }
 
@@ -303,23 +426,31 @@ pub struct Anmeldung {
 #[serde(rename_all = "kebab-case")]
 pub enum Vorgabe {
     /// Vorbelegt, der User darf sie am Gerät ändern.
+    #[serde(rename = "suggestion", alias = "vorschlag")]
     Vorschlag,
     /// Sichtbar, aber nicht änderbar: „von deiner Firma vorgegeben“.
+    #[serde(rename = "fixed", alias = "fest")]
     Fest,
 }
 
 /// Ein Eintrag in einem Satz, mit den Werten, die der Admin vorbelegt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SatzEintrag {
+    #[serde(rename = "entry", alias = "eintrag")]
     pub eintrag: EintragId,
     /// Vorbelegte Werte. Geheime Felder gehören nicht hierher (der Server
     /// lehnt sie ab, [`vorgaben_pruefen`]).
-    #[serde(default)]
+    #[serde(rename = "values", alias = "werte", default)]
     pub werte: Werte,
     /// Felder aus `werte`, die **fest** gelten (Aufgabe 36). Alle übrigen
     /// Werte sind Vorschläge. Fehlt die Liste (ältere Daten), ist alles ein
     /// Vorschlag.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(
+        rename = "fixed",
+        alias = "fest",
+        default,
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
     pub fest: BTreeSet<String>,
 }
 
@@ -338,11 +469,12 @@ impl SatzEintrag {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Satz {
     pub id: SatzId,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
     /// Bei widersprüchlichen Werten gewinnt die höhere Priorität (SPEC.md §5).
-    #[serde(default)]
+    #[serde(rename = "priority", alias = "prioritaet", default)]
     pub prioritaet: i32,
-    #[serde(default)]
+    #[serde(rename = "entries", alias = "eintraege", default)]
     pub eintraege: Vec<SatzEintrag>,
 }
 
@@ -350,8 +482,9 @@ pub struct Satz {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gruppe {
     pub id: GruppeId,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
-    #[serde(default)]
+    #[serde(rename = "sets", alias = "saetze", default)]
     pub saetze: Vec<SatzId>,
     /// Entra-Objekt-Ids, die auf diese Gruppe abgebildet werden (Aufgabe 20).
     /// Namen sind änderbar und deshalb keine Grundlage für Rechte.
@@ -360,7 +493,12 @@ pub struct Gruppe {
     /// Rolle, die Mitglieder dieser Gruppe bekommen (Aufgabe 24). Höchste
     /// gilt. `None` heißt: diese Gruppe vergibt keine Rolle. Der Server legt
     /// eine Gruppe aus Entra **nie** mit einer Rolle an.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "role",
+        alias = "rolle",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rolle: Option<Rolle>,
 }
 
@@ -369,9 +507,9 @@ pub struct Gruppe {
 pub struct Geraet {
     pub id: GeraetId,
     pub name: String,
-    #[serde(default)]
+    #[serde(rename = "groups", alias = "gruppen", default)]
     pub gruppen: Vec<GruppeId>,
-    #[serde(default)]
+    #[serde(rename = "locked", alias = "gesperrt", default)]
     pub gesperrt: bool,
 }
 
@@ -440,6 +578,7 @@ pub struct Programm {
     /// Betreiber selbst abgelegt hat.
     pub version: String,
     /// Größe in Bytes.
+    #[serde(rename = "size", alias = "groesse")]
     pub groesse: u64,
     /// SHA-256 über die Datei, klein und hexadezimal.
     pub sha256: String,
@@ -504,13 +643,20 @@ pub fn verteiltes_programm(befehl: &str) -> Option<String> {
 /// Was auf einem Gerät laufen soll: Eintrag + vom Server gefüllte Werte.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SollEintrag {
+    #[serde(rename = "entry", alias = "eintrag")]
     pub eintrag: Eintrag,
     /// Felder mit `Quelle::Server` und die Vorschläge bzw. festen Vorgaben
     /// für Felder mit Quelle „Gerät“ (Aufgabe 36). Geheimes steht hier nie.
+    #[serde(rename = "values", alias = "werte")]
     pub werte: Werte,
     /// Felder aus `werte`, die fest gelten. Fehlt die Liste (ältere Server),
     /// ist alles ein Vorschlag.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(
+        rename = "fixed",
+        alias = "fest",
+        default,
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
     pub fest: BTreeSet<String>,
 }
 
@@ -571,10 +717,20 @@ impl SollEintrag {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vorgaben {
     /// Fest: sichtbar, nicht änderbar („von deiner Firma vorgegeben“).
-    #[serde(default, skip_serializing_if = "Werte::is_empty")]
+    #[serde(
+        rename = "fixed",
+        alias = "fest",
+        default,
+        skip_serializing_if = "Werte::is_empty"
+    )]
     pub fest: Werte,
     /// Vorschlag: vorbelegt, der User darf ihn ändern.
-    #[serde(default, skip_serializing_if = "Werte::is_empty")]
+    #[serde(
+        rename = "suggestion",
+        alias = "vorschlag",
+        default,
+        skip_serializing_if = "Werte::is_empty"
+    )]
     pub vorschlag: Werte,
 }
 
@@ -595,12 +751,13 @@ impl Vorgaben {
 pub struct Soll {
     /// Fingerabdruck über alle Einträge und Programme; gleich = nichts zu tun.
     pub revision: String,
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: Vec<SollEintrag>,
     /// Die Programme, die der Server für dieses Gerät und **sein** System
     /// bereithält (Aufgabe 37). Welches Programm zu welchem Eintrag gehört,
     /// sagt der Programmname im Befehl des Eintrags. Ein Eintrag, dessen
     /// Programm hier fehlt, gibt es für dieses System nicht.
-    #[serde(default)]
+    #[serde(rename = "programs", alias = "programme", default)]
     pub programme: Vec<Programm>,
 }
 
@@ -859,7 +1016,9 @@ pub fn vorgaben_pruefen(eintrag: &Eintrag, satz_eintrag: &SatzEintrag) -> Result
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FehlendesFeld {
     pub name: String,
+    #[serde(rename = "description", alias = "beschreibung")]
     pub beschreibung: String,
+    #[serde(rename = "source", alias = "quelle")]
     pub quelle: Quelle,
 }
 
@@ -965,10 +1124,13 @@ pub fn ersetzen(text: &str, werte: &Werte) -> String {
 
 /// Was der Client tun muss.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "art", content = "eintrag", rename_all = "kebab-case")]
+#[serde(tag = "kind", content = "entry", rename_all = "kebab-case")]
 pub enum Aktion {
+    #[serde(rename = "start", alias = "starten")]
     Starten(EintragId),
+    #[serde(rename = "restart", alias = "neustarten")]
     Neustarten(EintragId),
+    #[serde(rename = "stop", alias = "stoppen")]
     Stoppen(EintragId),
 }
 

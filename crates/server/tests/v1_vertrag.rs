@@ -221,6 +221,16 @@ impl Pruefung {
                         *inhalt = Value::String("<zeit>".to_string());
                         continue;
                     }
+                    // Revisionen sind Fingerabdrücke über die serialisierte
+                    // Form. Sie ändern sich mit den Feldnamen – das ist ihr
+                    // Zweck – und sind für den Client undurchsichtig; nur
+                    // ihre Gleichheit zählt.
+                    if matches!(inhalt, Value::String(text) if ist_hash(text))
+                        && (ist_revisionsfeld(schluessel) || schluessel == "data")
+                    {
+                        *inhalt = Value::String("<revision>".to_string());
+                        continue;
+                    }
                     self.normalisieren(inhalt);
                 }
             }
@@ -424,7 +434,8 @@ impl Pruefung {
                 "status": status,
                 "headers": Value::Object(koepfe),
                 "event": ereignis,
-                "data": daten,
+                // Die Nutzlast ist die Revision (undurchsichtig).
+                "data": if daten.len() == 64 { "<revision>" } else { &daten },
             }),
         );
     }
@@ -450,7 +461,11 @@ impl Pruefung {
                     pfad.display()
                 )
             });
-            let gespeichert: Value = serde_json::from_str(&gespeichert).expect("Abzug ist JSON");
+            let mut gespeichert: Value =
+                serde_json::from_str(&gespeichert).expect("Abzug ist JSON");
+            // Dieselbe Normalisierung auf beiden Seiten: gespeicherte
+            // Zeitstempel und Revisionen bleiben so vergleichbar.
+            self.normalisieren(&mut gespeichert);
             if &gespeichert != wert {
                 println!(
                     "Abzug {name} weicht ab.\n  gespeichert: {}\n  jetzt:       {}",
@@ -497,6 +512,20 @@ fn ist_zeit(text: &str) -> bool {
         && text.as_bytes().get(7) == Some(&b'-')
         && text.contains('T')
         && (text.ends_with('Z') || text.contains("+00:00"))
+}
+
+/// Sieht der Text wie ein SHA-256 aus (klein, hexadezimal)?
+fn ist_hash(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .chars()
+            .all(|zeichen| zeichen.is_ascii_hexdigit() && !zeichen.is_ascii_uppercase())
+}
+
+/// Felder, die einen Fingerabdruck tragen (undurchsichtig, ändert sich mit
+/// den Feldnamen).
+fn ist_revisionsfeld(name: &str) -> bool {
+    matches!(name, "revision" | "soll_revision" | "desiredRevision")
 }
 
 /// Felder, die immer einen Zeitstempel tragen.

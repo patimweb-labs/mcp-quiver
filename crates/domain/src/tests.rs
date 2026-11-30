@@ -305,7 +305,7 @@ fn zugaenge_json_form() {
     }];
     assert_eq!(
         serde_json::to_string(&z).unwrap(),
-        r#"[{"name":"web-01","werte":{"host":"10.0.0.1"}}]"#
+        r#"[{"name":"web-01","values":{"host":"10.0.0.1"}}]"#
     );
 }
 
@@ -328,13 +328,13 @@ fn feldart_und_titel_gehen_durch_json() {
         ..Default::default()
     };
     let json = serde_json::to_string(&auswahl).unwrap();
-    assert!(json.contains(r#""auswahl""#), "{json}");
+    assert!(json.contains(r#""choice""#), "{json}");
     assert_eq!(serde_json::from_str::<Feld>(&json).unwrap(), auswahl);
 }
 
 #[test]
 fn altes_feld_ohne_art_und_titel_ist_text() {
-    let json = r#"{"name":"pfad","beschreibung":"Ordner","quelle":"client","pflicht":true}"#;
+    let json = r#"{"name":"pfad","description":"Ordner","source":"client","required":true}"#;
     let feld: Feld = serde_json::from_str(json).unwrap();
     assert_eq!(feld.art, FeldArt::Text);
     assert_eq!(feld.titel, None);
