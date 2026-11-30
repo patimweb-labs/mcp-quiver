@@ -1,0 +1,8 @@
+/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/x86_64-pc-windows-gnu/debug/build/getrandom/c7f6df408284a63a/out/getrandom-c7f6df408284a63a.d: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/error.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/util.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/windows.rs
+
+/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/x86_64-pc-windows-gnu/debug/build/getrandom/c7f6df408284a63a/out/libgetrandom-c7f6df408284a63a.rmeta: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/error.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/util.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/windows.rs
+
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/lib.rs:
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/error.rs:
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/util.rs:
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/getrandom-0.2.17/src/windows.rs:
