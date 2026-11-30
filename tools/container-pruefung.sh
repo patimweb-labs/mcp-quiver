@@ -19,11 +19,11 @@
 #      (UID und GID bleiben 10001:999, die Datenbank bleibt liegen).
 set -eu
 
-BILD="${QUIVER_PRUEFUNG_BILD:-mcp-quiver-pruefung:lokal}"
+BILD="${QUIVER_CHECK_IMAGE:-mcp-quiver-pruefung:lokal}"
 NAME="quiver-pruefung-$$"
-VOLUME="quiver-pruefung-daten-$$"
+VOLUME="quiver-pruefung-data-$$"
 # Ein freier Port außerhalb der belegten Bereiche (8740–8742 bleiben tabu).
-PORT="${QUIVER_PRUEFUNG_PORT:-18740}"
+PORT="${QUIVER_CHECK_PORT:-18740}"
 
 aufraeumen() {
     docker rm -f "$NAME" >/dev/null 2>&1 || true
@@ -68,7 +68,7 @@ starten() {
         --pids-limit 256 \
         --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
         -p "127.0.0.1:$PORT:8740" \
-        -v "$VOLUME:/daten" \
+        -v "$VOLUME:/data" \
         "$BILD" >/dev/null
 }
 
@@ -108,7 +108,7 @@ echo "   vorhandenes Volume funktioniert ohne Handarbeit"
 
 echo "== Volume"
 pruefe "Volume am Datenordner" "$VOLUME" \
-    "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/daten"}}{{.Name}}{{end}}{{end}}' "$NAME")"
+    "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$NAME")"
 
 echo "== SIGTERM (docker stop) endet mit 0"
 # Der Server ist im Container PID 1 und muss SIGTERM selbst behandeln; sonst

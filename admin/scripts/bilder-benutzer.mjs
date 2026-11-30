@@ -13,7 +13,7 @@
 //
 // Nur einzelne Seiten (die anderen Bilder bleiben dann unangetastet):
 //
-//   QUIVER_BILD_SEITEN=bibliothek,gruppen npm run bilder:benutzer
+//   QUIVER_IMAGE_PAGES=bibliothek,gruppen npm run bilder:benutzer
 
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -55,8 +55,8 @@ const SEITEN = [
   { id: "pruefspur", datei: "pruefspur", titel: "Prüfspur" },
   { id: "geraete", datei: "geraete", titel: "Geräte" },
 ];
-/** Nur diese Seiten schreiben; leer heißt alle (`QUIVER_BILD_SEITEN`). */
-const AUSWAHL = (process.env.QUIVER_BILD_SEITEN ?? "")
+/** Nur diese Seiten schreiben; leer heißt alle (`QUIVER_IMAGE_PAGES`). */
+const AUSWAHL = (process.env.QUIVER_IMAGE_PAGES ?? "")
   .split(",")
   .map((wert) => wert.trim())
   .filter(Boolean);

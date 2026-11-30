@@ -3,7 +3,7 @@ Deutsch: [betrieb.de.md](betrieb.de.md)
 # Running quiver-server
 
 The server is a library and a control plane; it runs no tools. It ships as one
-container image with one port (8740) and one volume (`/daten`).
+container image with one port (8740) and one volume (`/data`).
 
 **Inhalt** · [Container](#container) · [First setup](#first-setup) ·
 [Address and Host](#address-and-host) · [Entra ID](#entra-id) ·
@@ -17,12 +17,12 @@ container image with one port (8740) and one volume (`/daten`).
 ```bash
 docker build -t mcp-quiver-server .
 docker run -d --name quiver -p 127.0.0.1:8740:8740 \
-  -e QUIVER_OEFFENTLICH=http://localhost:8740 \
+  -e QUIVER_PUBLIC_URL=http://localhost:8740 \
   --read-only --tmpfs /tmp:size=32m,mode=1777 \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
   --memory 512m --pids-limit 256 \
   --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
-  -v quiver-daten:/daten mcp-quiver-server
+  -v quiver-daten:/data mcp-quiver-server
 ```
 
 `compose.yaml` is the same call in a file:
@@ -62,7 +62,7 @@ after `docker stop` (0, not 137), and removes it again.
 Existing volumes keep working: the data directory belongs to `10001:999` (UID
 *and* GID), so a volume created by an earlier version opens without a manual
 `chown`. Inside the volume the data directory is `0700` and `quiver.db`,
-`-wal`, `-shm`, the backups (`.vor-*`), `entra-*` and `schluessel` are `0600`;
+`-wal`, `-shm`, the backups (`.before-*`), `entra-*` and `schluessel` are `0600`;
 only the last three backups are kept. The process sets its umask at start-up,
 so these permissions apply from the first second, and a restart corrects files
 that were changed by hand (symlinks are not followed).
@@ -101,13 +101,13 @@ password onto the terminal the binary stops with a message pointing at
 `--stdin`. The shell reads the password itself (`read -rsp`), keeps it out of
 the command line and out of the shell history, and `unset P` clears it
 afterwards. There is no admin token any more; `QUIVER_ADMIN_TOKEN` is ignored
-and `daten/admin-token` is removed as soon as a root user exists.
+and `data/admin-token` is removed as soon as a root user exists.
 
 The container always listens on all addresses; the publish above keeps it on
 `127.0.0.1` only. That is why the base URL may be plain `http`: with anything
 but an https base URL the server refuses to start unless the host is
 loopback. The one-time code is still required, because the listen address
-decides, not the base URL. Only an explicit `QUIVER_EINRICHTUNG=ohne-code`
+decides, not the base URL. Only an explicit `QUIVER_SETUP=ohne-code`
 together with a loopback base URL lifts it, and that is logged loudly at
 start-up. Whoever can reach the port during the first 15 minutes could
 otherwise create the root. Publish on `127.0.0.1` or use an `https` base URL.
@@ -122,7 +122,7 @@ The code changes with every start.
 
 ## Address and Host
 
-`QUIVER_OEFFENTLICH` is the only address the server accepts. Every request must
+`QUIVER_PUBLIC_URL` is the only address the server accepts. Every request must
 carry a `Host` header that matches it — on all routes, including the start page
 and the device API. A mismatch is answered with **421 without a body**. The one
 exception is `GET /gesund`, and only over loopback (for the health check).
@@ -153,18 +153,18 @@ Entra, devices sign in through the browser and groups come from the token.
      `<data>/entra-schluessel.crt.pem`). The private key
      (`<data>/entra-schluessel.pem`, mode 0600) never leaves the server. No
      client secret, which many tenants forbid by policy.
-   * **Secret:** in `<data>/entra-secret` (or `QUIVER_ENTRA_SECRET_DATEI`).
-4. Start the server with `QUIVER_OEFFENTLICH=https://quiver.example.test`,
+   * **Secret:** in `<data>/entra-secret` (or `QUIVER_ENTRA_SECRET_FILE`).
+4. Start the server with `QUIVER_PUBLIC_URL=https://quiver.example.test`,
    `QUIVER_ENTRA_TENANT=<tenant GUID>`, `QUIVER_ENTRA_CLIENT_ID=<app id>` and
    the key (default `<data>/entra-schluessel.pem`, or
-   `QUIVER_ENTRA_SCHLUESSEL_DATEI`) **or** the secret. If both are present the
+   `QUIVER_ENTRA_KEY_FILE`) **or** the secret. If both are present the
    server refuses to start; if one of the three pieces is missing, it does not
    start either. Permissions more open than 0600 are reported in the log.
 5. No mapping step: every group id seen in a token creates a group
    "Entra-Gruppe <first 8 characters>" **once**, without tool sets – so it
    grants nothing until an admin assigns a set in the admin UI. After that the
    title and sets belong to the admin; Entra only replaces the members. Users
-   without a group get no tools. With `QUIVER_ENTRA_GRUPPENNAMEN=an` the server
+   without a group get no tools. With `QUIVER_ENTRA_GROUP_NAMES=an` the server
    also fetches the group's display name via Graph (read scope
    `GroupMember.Read.All`; the app needs the tenant's consent). The name
    replaces the automatic title as long as the admin has not set one of their
@@ -200,7 +200,7 @@ Two sources, and both are named explicitly:
 | Folder | Content |
 | --- | --- |
 | `/opt/quiver/tools/<system>/<arch>/` | what the image brings (release of quiver-tools), `root:root`, read-only |
-| `QUIVER_PROGRAMME=<folder>` | the operator's own programs; `<folder>/<system>/` covers every architecture, `<folder>/<system>/<arch>/` one |
+| `QUIVER_PROGRAMS=<folder>` | the operator's own programs; `<folder>/<system>/` covers every architecture, `<folder>/<system>/<arch>/` one |
 
 `<system>` is `windows`, `macos` or `linux`, `<arch>` is `x64` or `arm64`. The
 more specific location wins, and what the operator puts there wins over the
@@ -241,23 +241,34 @@ With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and say
 
 | Variable | Meaning |
 | --- | --- |
-| `QUIVER_OEFFENTLICH` | Base URL (`https`, or `http` only on loopback; default `http://localhost:<port of QUIVER_ADRESSE>`) |
-| `QUIVER_ADRESSE` | Listen address (default `0.0.0.0:8740`) |
-| `QUIVER_DATEN` | Data folder (default `./daten`) |
+| `QUIVER_PUBLIC_URL` | Base URL (`https`, or `http` only on loopback; default `http://localhost:<port of QUIVER_ADDRESS>`) |
+| `QUIVER_ADDRESS` | Listen address (default `0.0.0.0:8740`) |
+| `QUIVER_DATA` | Data folder (default `./data`) |
 | `QUIVER_ADMIN_DIST` | Built admin UI (default `./admin/dist`) |
 | `QUIVER_ENTRA_TENANT` | Tenant GUID (never `common`/`organizations`) |
 | `QUIVER_ENTRA_CLIENT_ID` | Application (client) id |
-| `QUIVER_ENTRA_SECRET_DATEI` | Client secret file (default `<data>/entra-secret`); exactly one of secret and key |
-| `QUIVER_ENTRA_SCHLUESSEL_DATEI` | Private key for `private_key_jwt` (default `<data>/entra-schluessel.pem`) |
-| `QUIVER_EINRICHTUNG` | `mit-code` (default) or `ohne-code` (only with a loopback base URL) |
+| `QUIVER_ENTRA_SECRET_FILE` | Client secret file (default `<data>/entra-secret`); exactly one of secret and key |
+| `QUIVER_ENTRA_KEY_FILE` | Private key for `private_key_jwt` (default `<data>/entra-schluessel.pem`) |
+| `QUIVER_SETUP` | `mit-code` (default) or `ohne-code` (only with a loopback base URL) |
 | `QUIVER_ENTRA_AUTHORITY` | Alternative authority, loopback only (tests) |
-| `QUIVER_ENTRA_GRUPPENNAMEN` | `an` fetches group names via Graph; default `aus`, any other value prevents startup |
+| `QUIVER_ENTRA_GROUP_NAMES` | `an` fetches group names via Graph; default `aus`, any other value prevents startup |
 | `QUIVER_ENTRA_GRAPH` | Base URL for Graph, loopback only (tests); fixed to `https://graph.microsoft.com` in production |
 | `QUIVER_PROXIES` | CIDR list trusted for `X-Forwarded-For` |
-| `QUIVER_PROGRAMME` | Folders with the programs to distribute, `:`-separated (default `/opt/quiver/tools`); folders the service can write to are not served |
-| `QUIVER_ALTGERAETE` | `gesperrt` (default once Entra is configured, otherwise `erlaubt`) for devices without a user |
+| `QUIVER_PROGRAMS` | Folders with the programs to distribute, `:`-separated (default `/opt/quiver/tools`); folders the service can write to are not served |
+| `QUIVER_LEGACY_DEVICES` | `gesperrt` (default once Entra is configured, otherwise `erlaubt`) for devices without a user |
 | `QUIVER_UPDATES` | `an` (default) or `aus`: may the server ask the GitHub releases for a new version — and deliver its packages to the devices? At most every six hours, no identifier, no payload. See [updates.md](updates.md) |
-| `QUIVER_UPDATE_QUELLE` | loopback only (tests): base of the release query; fixed to the project repository in production |
+| `QUIVER_UPDATE_SOURCE` | loopback only (tests): base of the release query; fixed to the project repository in production |
+
+> **Migration 0.7 → 0.8.** The old variable names (`QUIVER_ADRESSE`,
+> `QUIVER_DATEN`, `QUIVER_OEFFENTLICH`, `QUIVER_PROGRAMME`,
+> `QUIVER_ENTRA_GRUPPENNAMEN`, `QUIVER_ENTRA_SECRET_DATEI`,
+> `QUIVER_ENTRA_SCHLUESSEL_DATEI`, `QUIVER_ALTGERAETE`, `QUIVER_EINRICHTUNG`,
+> `QUIVER_UPDATE_QUELLE`) are still read. **If the old name is set, it wins** –
+> an unchanged compose file therefore keeps overriding the new image's
+> defaults and nothing moves. Every old name logs a warning. The image now uses
+> `/data` instead of `/daten`; a data folder that was set explicitly keeps its
+> path. The volume name deliberately stays `quiver-daten`: it identifies
+> existing data.
 
 `.env.example` is the template.
 
@@ -270,7 +281,7 @@ network in `QUIVER_PROXIES` (CIDR, comma separated) so the server trusts
 
 ## Backup
 
-All state lives in `/daten` (the volume):
+All state lives in `/data` (the volume):
 
 * `quiver.db` with `-wal` and `-shm` — library, sets, groups, users, devices,
   audit trail, sessions;
@@ -278,7 +289,7 @@ All state lives in `/daten` (the volume):
   separately from the database:** without it the tokens are useless, with it
   together the backup is a credential;
 * `entra-schluessel.pem` and `entra-schluessel.crt.pem` if Entra uses a certificate;
-* `.vor-*` — automatic backups before a migration (the last three are kept).
+* `.before-*` — automatic backups before a migration (the last three are kept).
 
 Stop the container or use SQLite's backup API; copying a live `quiver.db`
 without the WAL can lose the newest transactions. A restore is: stop, replace
@@ -310,7 +321,7 @@ log of that window as a secret.
 
 | Message / symptom | Cause and remedy |
 | --- | --- |
-| `421` on every page | `Host` does not match `QUIVER_OEFFENTLICH`. Open exactly that address; `localhost` and `127.0.0.1` are different. Behind a proxy: pass `Host` through. |
+| `421` on every page | `Host` does not match `QUIVER_PUBLIC_URL`. Open exactly that address; `localhost` and `127.0.0.1` are different. Behind a proxy: pass `Host` through. |
 | Server refuses to start: base URL not https | Use `https`, or publish on loopback and use `http://localhost:…`. |
 | Setup page says the window is closed | The first 15 minutes are over. `docker restart quiver`, reload. |
 | Setup asks for a code that is not known | It is in the log of **this** start: `docker logs quiver \| grep Einrichtung`. |
@@ -319,7 +330,7 @@ log of that window as a secret.
 | Card says “This tool does not exist for this system.” | The program is not in the server store for that system/arch — see *Programs for the devices*. |
 | Card stays on “Downloading from the server …” | The server store has no program for the device's system, or the file changed during transfer (503 in the log). Check `GET /admin/programme`. |
 | Entra sign-in fails (`AADSTS…`) | See the table in [entra.md](entra.md#when-it-gets-stuck). |
-| Group names stay "Entra-Gruppe …" | `QUIVER_ENTRA_GRUPPENNAMEN=an` and consent for `GroupMember.Read.All` are both required. |
+| Group names stay "Entra-Gruppe …" | `QUIVER_ENTRA_GROUP_NAMES=an` and consent for `GroupMember.Read.All` are both required. |
 | Certificate warning from 30 days before expiry | Renew with `entra-schluessel --erneuern`, upload, then `--umschalten`; see [entra.md](entra.md#renew-the-certificate-annually-without-downtime). |
 | `docker stop` ends with 137 | SIGTERM did not reach the process; the image ends with 0. Check that the container was not killed by the runtime. |
 | Health check fails | `quiver-server gesund` must answer over loopback; check the port and that the process is up. |

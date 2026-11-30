@@ -53,12 +53,11 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let daten =
-        PathBuf::from(std::env::var("QUIVER_DATEN").unwrap_or_else(|_| String::from("./daten")));
-    let adresse: SocketAddr = std::env::var("QUIVER_ADRESSE")
-        .unwrap_or_else(|_| String::from("0.0.0.0:8740"))
+    let daten = quiver_server::datenordner();
+    let adresse: SocketAddr = quiver_domain::env::with_legacy("QUIVER_ADDRESS", "QUIVER_ADRESSE")
+        .unwrap_or_else(|| String::from("0.0.0.0:8740"))
         .parse()
-        .context("QUIVER_ADRESSE ist keine Adresse (Beispiel: 0.0.0.0:8740)")?;
+        .context("QUIVER_ADDRESS ist keine Adresse (Beispiel: 0.0.0.0:8740)")?;
     let admin_dist = std::env::var("QUIVER_ADMIN_DIST")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("./admin/dist"));

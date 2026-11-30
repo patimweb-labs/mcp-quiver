@@ -150,11 +150,11 @@ pub enum Aktion {
     EintragSchalten { eintrag: EintragId, an: bool },
     /// Das Protokoll leeren — Speicher und Dateien (Aufgabe 17).
     ProtokollLeeren,
-    /// Dürfen Agenten Inhalte im Protokoll sehen? Wird in `zustand.json`
+    /// Dürfen Agenten Inhalte im Protokoll sehen? Wird in `state.json`
     /// gespeichert (Aufgabe 17).
     ProtokollFuerAgenten { an: bool },
     /// Der Tresor ist nicht lesbar: mit einem leeren beginnen (Paket 3). Die
-    /// alten Dateien bleiben als `.kaputt-<zeit>` liegen.
+    /// alten Dateien bleiben als `.broken-<time>` liegen.
     TresorNeuBeginnen,
     /// Eine laufende Einrichtung abbrechen (Paket 3): der Prozess endet, der
     /// Zustand geht zurück auf „Bereit“.
@@ -201,7 +201,7 @@ pub fn render(ui: &mut egui::Ui, sicht: &mut Sicht) -> Vec<Aktion> {
 pub struct Fenster<K: KernZugang> {
     kern: K,
     pub sicht: Sicht,
-    /// Ordner für `oberflaeche.json`; `None` schreibt nichts (Tests).
+    /// Ordner für `ui.json`; `None` schreibt nichts (Tests).
     profil: Option<PathBuf>,
     /// Zuletzt angewandtes Theme (egui nur setzen, wenn es sich ändert).
     angewandt: Option<Thema>,

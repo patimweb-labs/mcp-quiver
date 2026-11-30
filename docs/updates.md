@@ -44,7 +44,7 @@ order of the answers: `0.3.0` is newer than `0.2.9`, `1.0.0-rc.1` is older than
 downgrade hint.
 
 The source is fixed to the project's repository in production; tests and
-development may point `QUIVER_UPDATE_QUELLE` at a loopback address.
+development may point `QUIVER_UPDATE_SOURCE` at a loopback address.
 
 ## Where packages are fetched from
 
@@ -105,13 +105,13 @@ browser.
    the new binary as `quiver --selbsttest`: exit 0, no window, no profile. If it
    fails, nothing changes.
 4. **Swap** according to the installation type (see the table in
-   [ADR 0005](adr/0005-client-update.md)): rename the old file to `<name>.alt`,
+   [ADR 0005](adr/0005-client-update.md)): rename the old file to `<name>.old`,
    put the new one next to it, write a marker into the profile.
 5. **Restart.** The window says "Version X is installed", closes, and only
    after the profile has been released does the new version start. On the second
-   start without proof the old version comes back (`<name>.alt`). The marker and
+   start without proof the old version comes back (`<name>.old`). The marker and
    the restart request live in the profile (0600); both paths must match this
-   installation (`ziel` = own program or bundle, `sicherung` = `<ziel>.alt`).
+   installation (`ziel` = own program or bundle, `sicherung` = `<ziel>.old`).
    Anything else is dropped and reported, never touched.
 
 The **profile is never touched**: settings, vault, device token, entries,
@@ -137,14 +137,45 @@ The server never updates itself; if it is older, it is rebuilt and redeployed
 | unreadable version | rejected, logged, nothing shown |
 | checksum wrong | server does not deliver, client does not swap; message in the window |
 | self-test fails | nothing is swapped; the message names the reason |
-| new version does not start | second start restores `<name>.alt` |
+| new version does not start | second start restores `<name>.old` |
 
 ## Policies
 
-The four operator settings (`ServerUrl`, `Autostart`, `UpdateHinweis`,
-`UpdateAngebot`) are read only from the managed area of the platform, never
+The four operator settings (`ServerUrl`, `Autostart`, `UpdateNotice`,
+`UpdateOffer`; until 0.7 `UpdateHinweis`, `UpdateAngebot`, still read) are read only from the managed area of the platform, never
 written by quiver: `HKLM\Software\Policies\mcp-quiver` on Windows, the managed
-preferences for `de.weppelmann.mcp-quiver` on macOS, `/etc/mcp-quiver/vorgaben.json`
+preferences for `de.weppelmann.mcp-quiver` on macOS, `/etc/mcp-quiver/policy.json`
 on Linux (root-owned, not world-writable). `UpdateAngebot=false` switches the
 offer off; the default is on. Templates with a placeholder address are in
 `verteilung/vorgaben/`; how to roll them out is in [intune.md](intune.md).
+
+## Migration from 0.7 to 0.8
+
+Everything visible outside the program is named in English since 0.8. An
+existing installation keeps working **without any action**: the client moves its
+profile once on first start, and old names are still read.
+
+| 0.7 | 0.8 |
+| --- | --- |
+| `<profile>/zustand.json` | `<profile>/state.json` (English keys; old ones are read) |
+| `<profile>/oberflaeche.json` | `<profile>/ui.json` |
+| `<profile>/tresor/` | `<profile>/vault/` (`tresor.json` → `vault.json`, `tresor.schluessel` → `vault.key`, `tresor.sperre` → `vault.lock`) |
+| `<profile>/protokoll/` | `<profile>/logs/` (`aufrufe-*` → `calls-*`, `prozesse-*` → `processes-*`) |
+| `<profile>/freigabe/` | `<profile>/releases/` (cache only) |
+| `<profile>/vertrauen.json` | `<profile>/trust.json` |
+| `<profile>/instanz.sperre` / `instanz.port` | `<profile>/instance.lock` / `instance.port` |
+| `<profile>/kern.sperre` | `<profile>/core.lock` |
+| `<profile>/update-offen.json` / `update-neustart.json` | `update-pending.json` / `update-restart.json` |
+| `quiver-einstellungen-<date>.json`, format `mcp-quiver/einstellungen` (1) | `quiver-settings-<date>.json`, format `mcp-quiver/settings` (2); format 1 is still imported |
+| `QUIVER_PROFIL`, `QUIVER_TRESOR`, `QUIVER_MCP_ADRESSE` | `QUIVER_PROFILE`, `QUIVER_VAULT` (value `memory`; `speicher` still works), `QUIVER_MCP_ADDRESS` |
+
+If both the old and the new name exist, the new one wins; the old one is moved
+aside as `<name>.old-<time>` and never deleted. A second start changes nothing.
+A running **old** instance is still detected (the new client also checks
+`instanz.sperre`), so two instances never run after an update. The vault is
+moved only after it has been read successfully at the new location; the keyring
+(`mcp-quiver`/`master-key`) and the HKDF infos stay unchanged.
+
+The server keeps reading the old variable names; if the old name is set, it wins
+(see [betrieb.md](betrieb.md)). The image uses `/data` instead of `/daten`; a
+data folder that was set explicitly keeps its path.

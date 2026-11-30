@@ -421,19 +421,19 @@ async fn der_client_bietet_das_update_an_und_tauscht_sich_selbst() {
     // Die neue Fassung liegt am Platz, die alte als Sicherung daneben.
     assert_eq!(std::fs::read(&programm).expect("neu"), NEU.as_bytes());
     assert_eq!(
-        std::fs::read(welt.ziel.join("quiver.alt")).expect("Sicherung"),
+        std::fs::read(welt.ziel.join("quiver.old")).expect("Sicherung"),
         ALT.as_bytes()
     );
     // Der Neustart ist vorgemerkt (das Fenster führt ihn nach dem Beenden aus).
     assert!(
-        welt.profil.join("update-neustart.json").is_file(),
+        welt.profil.join("update-restart.json").is_file(),
         "der Neustart ist nicht vorgemerkt"
     );
     // Das Profil ist unverändert: gleiche Dateien, gleicher Inhalt.
     let nachher: Vec<(String, Vec<u8>)> = welt
         .profil_inhalt()
         .into_iter()
-        .filter(|(name, _)| name != "update-neustart.json" && name != "update-offen.json")
+        .filter(|(name, _)| name != "update-restart.json" && name != "update-pending.json")
         .collect();
     assert_eq!(vorher, nachher, "das Profil wurde angefasst");
 
@@ -443,7 +443,7 @@ async fn der_client_bietet_das_update_an_und_tauscht_sich_selbst() {
     // Aufräumen: Marke und Neustart gehören dem nächsten Start.
     quiver_client::update::tausch::bestaetigen(&welt.profil, &welt.ziel.join("quiver"));
     assert!(
-        !welt.ziel.join("quiver.alt").exists(),
+        !welt.ziel.join("quiver.old").exists(),
         "Sicherung bleibt sonst liegen"
     );
     welt.kern.beenden().await;
@@ -474,11 +474,11 @@ async fn eine_falsche_pruefsumme_verhindert_das_update() {
     let programm = welt.ziel.join("quiver");
     assert_eq!(std::fs::read(&programm).expect("alt"), ALT.as_bytes());
     assert!(
-        !welt.ziel.join("quiver.alt").exists(),
+        !welt.ziel.join("quiver.old").exists(),
         "nichts wurde getauscht"
     );
     assert!(
-        !welt.profil.join("update-neustart.json").exists(),
+        !welt.profil.join("update-restart.json").exists(),
         "kein Neustart vorgemerkt"
     );
     welt.kern.beenden().await;

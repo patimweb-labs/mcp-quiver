@@ -3,7 +3,7 @@ English: [betrieb.md](betrieb.md)
 # quiver-server betreiben
 
 Der Server ist Bibliothek und Steuerung; er führt keine Tools aus. Er läuft als
-ein Container-Abbild mit einem Port (8740) und einem Volume (`/daten`).
+ein Container-Abbild mit einem Port (8740) und einem Volume (`/data`).
 
 **Inhalt** · [Container](#container) · [Ersteinrichtung](#ersteinrichtung) ·
 [Adresse und Host](#adresse-und-host) · [Entra ID](#entra-id) ·
@@ -17,12 +17,12 @@ ein Container-Abbild mit einem Port (8740) und einem Volume (`/daten`).
 ```bash
 docker build -t mcp-quiver-server .
 docker run -d --name quiver -p 127.0.0.1:8740:8740 \
-  -e QUIVER_OEFFENTLICH=http://localhost:8740 \
+  -e QUIVER_PUBLIC_URL=http://localhost:8740 \
   --read-only --tmpfs /tmp:size=32m,mode=1777 \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
   --memory 512m --pids-limit 256 \
   --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
-  -v quiver-daten:/daten mcp-quiver-server
+  -v quiver-daten:/data mcp-quiver-server
 ```
 
 `compose.yaml` ist derselbe Aufruf in einer Datei:
@@ -63,7 +63,7 @@ den Exit-Code nach `docker stop` (0, nicht 137), und räumt ihn wieder ab.
 Vorhandene Volumes funktionieren weiter: Der Datenordner gehört `10001:999`
 (UID *und* GID), ein Volume aus einer früheren Version öffnet also ohne
 `chown` von Hand. Im Volume ist der Datenordner `0700`, und `quiver.db`, `-wal`,
-`-shm`, die Sicherungen (`.vor-*`), `entra-*` und `schluessel` sind `0600`; nur
+`-shm`, die Sicherungen (`.before-*`), `entra-*` und `schluessel` sind `0600`; nur
 die letzten drei Sicherungen bleiben. Der Prozess setzt seine umask beim Start,
 damit gelten diese Rechte ab der ersten Sekunde, und ein Neustart zieht von Hand
 verstellte Rechte nach (Symlinks werden nicht verfolgt).
@@ -102,7 +102,7 @@ Passwort auf das Terminal zu schreiben, bricht die Binärdatei mit einem
 Hinweis auf `--stdin` ab. Die Shell selbst liest das Passwort (`read -rsp`),
 so steht es weder in der Kommandozeile noch in der Shell-Historie, und
 `unset P` räumt es danach weg. Einen Admin-Token gibt es nicht mehr;
-`QUIVER_ADMIN_TOKEN` wird ignoriert und `daten/admin-token` entfernt, sobald
+`QUIVER_ADMIN_TOKEN` wird ignoriert und `data/admin-token` entfernt, sobald
 ein Root-Benutzer existiert.
 
 Der Container lauscht immer auf allen Adressen; die Veröffentlichung oben hält
@@ -110,7 +110,7 @@ ihn allein auf `127.0.0.1`. Deshalb darf die Basis-URL blankes `http` sein: Mit
 allem außer einer https-Basis-URL startet der Server nur, wenn der Host Loopback
 ist. Der Einmal-Code bleibt trotzdem Pflicht, denn die Lauschadresse
 entscheidet, nicht die Basis-URL. Nur ein ausdrückliches
-`QUIVER_EINRICHTUNG=ohne-code` zusammen mit einer Loopback-Basis-URL hebt ihn
+`QUIVER_SETUP=ohne-code` zusammen mit einer Loopback-Basis-URL hebt ihn
 auf, und das steht beim Start laut im Log. Wer den Port in den ersten 15
 Minuten erreicht, könnte sonst den Root anlegen. Auf `127.0.0.1`
 veröffentlichen oder eine `https`-Basis-URL verwenden.
@@ -125,7 +125,7 @@ neu laden. Der Code ändert sich mit jedem Start.
 
 ## Adresse und Host
 
-`QUIVER_OEFFENTLICH` ist die einzige Adresse, die der Server annimmt. Jede
+`QUIVER_PUBLIC_URL` ist die einzige Adresse, die der Server annimmt. Jede
 Anfrage muss einen `Host`-Kopf tragen, der dazu passt — auf allen Wegen, auch
 Startseite und Geräte-API. Passt er nicht, antwortet der Server mit **421 ohne
 Inhalt**. Einzige Ausnahme ist `GET /gesund`, und nur über Loopback (für den
@@ -156,22 +156,22 @@ Token.
      signiertes Zertifikat, ein Jahr gültig. Es gibt **nur** das öffentliche
      Zertifikat, den Fingerabdruck und das Ablaufdatum aus; dieses Zertifikat
      in Entra bei der Anwendung hochladen (es steht auch unter
-     `<Daten>/entra-schluessel.crt.pem`). Der private Schlüssel
-     (`<Daten>/entra-schluessel.pem`, Rechte 0600) verlässt den Server nie.
+     `<data>/entra-schluessel.crt.pem`). Der private Schlüssel
+     (`<data>/entra-schluessel.pem`, Rechte 0600) verlässt den Server nie.
      Kein Client-Geheimnis, das viele Mandanten per Richtlinie verbieten.
-   * **Geheimnis:** in `<Daten>/entra-secret` (oder
-     `QUIVER_ENTRA_SECRET_DATEI`).
-4. Den Server starten mit `QUIVER_OEFFENTLICH=https://quiver.example.test`,
+   * **Geheimnis:** in `<data>/entra-secret` (oder
+     `QUIVER_ENTRA_SECRET_FILE`).
+4. Den Server starten mit `QUIVER_PUBLIC_URL=https://quiver.example.test`,
    `QUIVER_ENTRA_TENANT=<Mandanten-GUID>`, `QUIVER_ENTRA_CLIENT_ID=<App-Id>`
-   und dem Schlüssel (Vorgabe `<Daten>/entra-schluessel.pem`, oder
-   `QUIVER_ENTRA_SCHLUESSEL_DATEI`) **oder** dem Geheimnis. Sind beide da,
+   und dem Schlüssel (Vorgabe `<data>/entra-schluessel.pem`, oder
+   `QUIVER_ENTRA_KEY_FILE`) **oder** dem Geheimnis. Sind beide da,
    startet der Server nicht; fehlt eines der drei Stücke, auch nicht. Rechte
    offener als 0600 stehen als Warnung im Log.
 5. Kein Zuordnungsschritt: Jede im Token gesehene Gruppen-Id legt **einmal**
    eine Gruppe „Entra-Gruppe <erste 8 Zeichen>" an, ohne Sätze – sie gewährt
    also nichts, bis ein Admin in der Verwaltung einen Satz zuweist. Danach
    gehören Titel und Sätze dem Admin; Entra ersetzt nur die Mitglieder. Wer in
-   keiner Gruppe ist, bekommt keine Tools. Mit `QUIVER_ENTRA_GRUPPENNAMEN=an`
+   keiner Gruppe ist, bekommt keine Tools. Mit `QUIVER_ENTRA_GROUP_NAMES=an`
    holt der Server zusätzlich den Anzeigenamen der Gruppe über Graph
    (Lese-Berechtigung `GroupMember.Read.All`; die App braucht die Zustimmung des
    Mandanten). Der Name ersetzt den automatischen Titel, solange der Admin
@@ -208,7 +208,7 @@ Zwei Quellen, und beide werden ausdrücklich genannt:
 | Ordner | Inhalt |
 | --- | --- |
 | `/opt/quiver/tools/<system>/<arch>/` | was das Abbild mitbringt (Release von quiver-tools), `root:root`, nur lesbar |
-| `QUIVER_PROGRAMME=<Ordner>` | eigene Programme des Betreibers; `<Ordner>/<system>/` gilt für jede Architektur, `<Ordner>/<system>/<arch>/` für eine |
+| `QUIVER_PROGRAMS=<Ordner>` | eigene Programme des Betreibers; `<Ordner>/<system>/` gilt für jede Architektur, `<Ordner>/<system>/<arch>/` für eine |
 
 `<system>` ist `windows`, `macos` oder `linux`, `<arch>` ist `x64` oder
 `arm64`. Die genauere Angabe geht vor, und was der Betreiber ablegt, geht vor
@@ -251,23 +251,34 @@ Mit leerer Angabe (`QUIVER_TOOLS_VERSION=`) baut es ohne Programme und sagt es.
 
 | Variable | Bedeutung |
 | --- | --- |
-| `QUIVER_OEFFENTLICH` | Basis-URL (`https`, oder `http` nur auf Loopback; Vorgabe `http://localhost:<Port aus QUIVER_ADRESSE>`) |
-| `QUIVER_ADRESSE` | Lauschadresse (Vorgabe `0.0.0.0:8740`) |
-| `QUIVER_DATEN` | Datenordner (Vorgabe `./daten`) |
+| `QUIVER_PUBLIC_URL` | Basis-URL (`https`, oder `http` nur auf Loopback; Vorgabe `http://localhost:<Port aus QUIVER_ADDRESS>`) |
+| `QUIVER_ADDRESS` | Lauschadresse (Vorgabe `0.0.0.0:8740`) |
+| `QUIVER_DATA` | Datenordner (Vorgabe `./data`) |
 | `QUIVER_ADMIN_DIST` | Gebaute Verwaltung (Vorgabe `./admin/dist`) |
 | `QUIVER_ENTRA_TENANT` | Mandanten-GUID (nie `common`/`organizations`) |
 | `QUIVER_ENTRA_CLIENT_ID` | Anwendungs-Id (Client-Id) |
-| `QUIVER_ENTRA_SECRET_DATEI` | Datei mit dem Client-Geheimnis (Vorgabe `<Daten>/entra-secret`); genau eines von Geheimnis und Schlüssel |
-| `QUIVER_ENTRA_SCHLUESSEL_DATEI` | Privater Schlüssel für `private_key_jwt` (Vorgabe `<Daten>/entra-schluessel.pem`) |
-| `QUIVER_EINRICHTUNG` | `mit-code` (Vorgabe) oder `ohne-code` (nur mit Loopback-Basis-URL) |
+| `QUIVER_ENTRA_SECRET_FILE` | Datei mit dem Client-Geheimnis (Vorgabe `<data>/entra-secret`); genau eines von Geheimnis und Schlüssel |
+| `QUIVER_ENTRA_KEY_FILE` | Privater Schlüssel für `private_key_jwt` (Vorgabe `<data>/entra-schluessel.pem`) |
+| `QUIVER_SETUP` | `mit-code` (Vorgabe) oder `ohne-code` (nur mit Loopback-Basis-URL) |
 | `QUIVER_ENTRA_AUTHORITY` | Andere Authority, nur Loopback (Tests) |
-| `QUIVER_ENTRA_GRUPPENNAMEN` | `an` holt Gruppennamen über Graph; Vorgabe `aus`, jeder andere Wert verhindert den Start |
+| `QUIVER_ENTRA_GROUP_NAMES` | `an` holt Gruppennamen über Graph; Vorgabe `aus`, jeder andere Wert verhindert den Start |
 | `QUIVER_ENTRA_GRAPH` | Basis-URL für Graph, nur Loopback (Tests); im Betrieb fest `https://graph.microsoft.com` |
 | `QUIVER_PROXIES` | CIDR-Liste, denen `X-Forwarded-For` geglaubt wird |
-| `QUIVER_PROGRAMME` | Ordner mit den zu verteilenden Programmen, durch `:` getrennt (Vorgabe `/opt/quiver/tools`); Ordner, die der Dienst beschreiben kann, werden nicht ausgeliefert |
-| `QUIVER_ALTGERAETE` | `gesperrt` (Vorgabe, sobald Entra eingerichtet ist, sonst `erlaubt`) für Geräte ohne Benutzer |
+| `QUIVER_PROGRAMS` | Ordner mit den zu verteilenden Programmen, durch `:` getrennt (Vorgabe `/opt/quiver/tools`); Ordner, die der Dienst beschreiben kann, werden nicht ausgeliefert |
+| `QUIVER_LEGACY_DEVICES` | `gesperrt` (Vorgabe, sobald Entra eingerichtet ist, sonst `erlaubt`) für Geräte ohne Benutzer |
 | `QUIVER_UPDATES` | `an` (Vorgabe) oder `aus`: darf der Server die GitHub-Veröffentlichungen nach einer neuen Version fragen — und deren Pakete an die Geräte ausliefern? Höchstens alle sechs Stunden, ohne Kennung, ohne Nutzdaten. Siehe [updates.de.md](updates.de.md) |
-| `QUIVER_UPDATE_QUELLE` | nur Loopback (Tests): Basis der Abfrage der Veröffentlichung; im Betrieb fest das Repository des Projekts |
+| `QUIVER_UPDATE_SOURCE` | nur Loopback (Tests): Basis der Abfrage der Veröffentlichung; im Betrieb fest das Repository des Projekts |
+
+> **Migration 0.7 → 0.8.** Die alten Variablennamen (`QUIVER_ADRESSE`,
+> `QUIVER_DATEN`, `QUIVER_OEFFENTLICH`, `QUIVER_PROGRAMME`,
+> `QUIVER_ENTRA_GRUPPENNAMEN`, `QUIVER_ENTRA_SECRET_DATEI`,
+> `QUIVER_ENTRA_SCHLUESSEL_DATEI`, `QUIVER_ALTGERAETE`, `QUIVER_EINRICHTUNG`,
+> `QUIVER_UPDATE_QUELLE`) werden weiter gelesen. **Ist der alte Name gesetzt,
+> gewinnt er** – eine unveränderte Compose-Datei überstimmt damit auch die
+> Vorgaben des neuen Abbilds, und es verschiebt sich nichts. Jeder alte Name
+> erzeugt eine Warnung im Log. Das Abbild nutzt jetzt `/data` statt `/daten`;
+> ein ausdrücklich angegebener Datenordner behält seinen Pfad. Der Name des
+> Volumes bleibt bewusst `quiver-daten`: er ist die Kennung vorhandener Daten.
 
 `.env.example` ist die Vorlage.
 
@@ -280,7 +291,7 @@ auf `127.0.0.1`; der Proxy ist der einzige Weg hinein.
 
 ## Sicherung
 
-Der ganze Zustand liegt in `/daten` (dem Volume):
+Der ganze Zustand liegt in `/data` (dem Volume):
 
 * `quiver.db` mit `-wal` und `-shm` — Bibliothek, Sätze, Gruppen, Benutzer,
   Geräte, Prüfspur, Sitzungen;
@@ -288,7 +299,7 @@ Der ganze Zustand liegt in `/daten` (dem Volume):
   getrennt von der Datenbank:** ohne ihn sind die Token wertlos, mit ihm
   zusammen ist die Sicherung ein Zugangsdatum;
 * `entra-schluessel.pem` und `entra-schluessel.crt.pem`, wenn Entra ein Zertifikat nutzt;
-* `.vor-*` — automatische Sicherungen vor einer Migration (die letzten drei
+* `.before-*` — automatische Sicherungen vor einer Migration (die letzten drei
   bleiben).
 
 Container anhalten oder die Sicherungsschnittstelle von SQLite nutzen; eine
@@ -322,14 +333,14 @@ Behandle das Log dieses Fensters wie ein Geheimnis.
 
 | Meldung / Symptom | Ursache und Abhilfe |
 | --- | --- |
-| `421` auf jeder Seite | Der `Host` passt nicht zu `QUIVER_OEFFENTLICH`. Genau diese Adresse öffnen; `localhost` und `127.0.0.1` sind verschieden. Hinter einem Proxy: `Host` durchreichen. |
+| `421` auf jeder Seite | Der `Host` passt nicht zu `QUIVER_PUBLIC_URL`. Genau diese Adresse öffnen; `localhost` und `127.0.0.1` sind verschieden. Hinter einem Proxy: `Host` durchreichen. |
 | Server startet nicht: Basis-URL nicht https | `https` verwenden, oder auf Loopback veröffentlichen und `http://localhost:…` nutzen. |
 | Die Seite sagt, die Ersteinrichtung ist geschlossen | Die ersten 15 Minuten sind vorbei. `docker restart quiver`, neu laden. |
 | Die Einrichtung fragt nach einem Code, der nicht bekannt ist | Er steht im Log **dieses** Starts: `docker logs quiver \| grep Einrichtung`. |
 | `docker exec … quiver-server` geht nicht | Den absoluten Pfad oder den Namen im `PATH` nehmen (`/usr/local/bin/quiver-server`); eine Shell gibt es nicht. |
 | Ein Gerät bekommt keine Tools | Die Gruppe hat keinen Satz, der Satz ist leer, oder der Eintrag ist abgeschaltet. Verwaltung → Gruppen/Sätze/Bibliothek prüfen. |
 | Entra-Anmeldung scheitert (`AADSTS…`) | Siehe Tabelle in [entra.de.md](entra.de.md#wenn-es-klemmt). |
-| Gruppennamen bleiben „Entra-Gruppe …" | `QUIVER_ENTRA_GRUPPENNAMEN=an` und die Zustimmung für `GroupMember.Read.All` sind beides nötig. |
+| Gruppennamen bleiben „Entra-Gruppe …" | `QUIVER_ENTRA_GROUP_NAMES=an` und die Zustimmung für `GroupMember.Read.All` sind beides nötig. |
 | Zertifikatswarnung ab 30 Tagen vor Ablauf | Mit `entra-schluessel --erneuern` erneuern, hochladen, dann `--umschalten`; siehe [entra.de.md](entra.de.md). |
 | `docker stop` endet mit 137 | SIGTERM hat den Prozess nicht erreicht; das Abbild endet mit 0. Prüfen, ob die Laufzeit den Container abgeschossen hat. |
 | Gesundheitsprüfung schlägt fehl | `quiver-server gesund` muss über Loopback antworten; Port und Prozess prüfen. |

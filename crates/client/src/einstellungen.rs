@@ -10,16 +10,20 @@
 //! Anmeldungen der Tools selbst (Refresh-Tokens von m365/zep): die gehören zum
 //! Gerät bzw. zur Anmeldung.
 //!
-//! Aufbau der Datei `quiver-einstellungen-<datum>.json`:
+//! Aufbau der Datei `quiver-settings-<datum>.json` (Format 2):
 //!
 //! ```json
-//! { "format": "mcp-quiver/einstellungen", "version": 1, "erstellt": "…",
-//!   "eintraege": { "<id>": { "werte": {…}, "zugaenge": { "<name>": {…} } } },
-//!   "geheim": null }
+//! { "format": "mcp-quiver/settings", "version": 2, "created": "…",
+//!   "entries": { "<id>": { "values": {…}, "accesses": { "<name>": {…} } } },
+//!   "secrets": null }
 //! ```
 //!
-//! Mit Passwort steht in `geheim` statt `null` ein Umschlag
-//! (`kdf`, `salz`, `nonce`, `daten`). Der Schlüssel kommt aus Argon2id
+//! Gelesen wird auch das Format 1 (`mcp-quiver/einstellungen`, deutsche
+//! Schlüssel) – eine Sicherung aus 0.6 oder 0.7 muss sich weiter einspielen
+//! lassen. Geschrieben wird nur noch Format 2.
+//!
+//! Mit Passwort steht in `secrets` statt `null` ein Umschlag
+//! (`kdf`, `salt`, `nonce`, `data`). Der Schlüssel kommt aus Argon2id
 //! (m = 64 MiB, t = 3, p = 1) mit einem zufälligen Salz von 16 Byte;
 //! verschlüsselt wird mit XChaCha20-Poly1305 – wie in
 //! [`crate::dateitresor`]. Klartext-Geheimnisse stehen nie in der Datei, im
@@ -42,9 +46,13 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
 /// Kennung des Formats in der Datei.
-pub const FORMAT: &str = "mcp-quiver/einstellungen";
+pub const FORMAT: &str = "mcp-quiver/settings";
 /// Die Fassung dieses Formats.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+/// Die Kennung bis 0.7 – sie wird weiter gelesen.
+pub const FORMAT_ALT: &str = "mcp-quiver/einstellungen";
+/// Die Fassung bis 0.7 – sie wird weiter gelesen.
+pub const VERSION_ALT: u32 = 1;
 /// So kurz darf das Passwort nicht sein.
 pub const PASSWORT_MIN: usize = 8;
 /// Salz des Schlüssels (Byte).
@@ -161,14 +169,29 @@ impl Vorschau {
 /// Die offenen Angaben eines Eintrags in der Datei.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EintragTeil {
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "values",
+        alias = "werte",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub werte: Werte,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "accesses",
+        alias = "zugaenge",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub zugaenge: BTreeMap<String, Werte>,
     /// War der Eintrag auf dem sichernden Gerät abgeschaltet (Aufgabe 19)?
     /// Die Wahl geht mit und wird beim Einspielen **nicht** aufgehoben: aus
     /// bleibt aus.
-    #[serde(default, skip_serializing_if = "ist_falsch")]
+    #[serde(
+        rename = "disabled_on_device",
+        alias = "am_geraet_aus",
+        default,
+        skip_serializing_if = "ist_falsch"
+    )]
     pub am_geraet_aus: bool,
 }
 
@@ -182,9 +205,19 @@ fn ist_falsch(wert: &bool) -> bool {
 /// das Präfix.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Geheimnisse {
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "entries",
+        alias = "eintraege",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub eintraege: BTreeMap<String, Werte>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        rename = "accesses",
+        alias = "zugaenge",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub zugaenge: BTreeMap<String, BTreeMap<String, Werte>>,
 }
 
@@ -218,14 +251,26 @@ impl Geheimnisse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Umschlag {
     kdf: String,
+    #[serde(rename = "salt", alias = "salz")]
     salz: String,
     nonce: String,
+    #[serde(rename = "data", alias = "daten")]
     daten: String,
     /// Speicher in KiB (Standard: 64 MiB).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "memory_kib",
+        alias = "speicher_kib",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     speicher_kib: Option<u32>,
     /// Durchläufe (Standard: 3).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "rounds",
+        alias = "runden",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     runden: Option<u32>,
     /// Fäden (Standard: 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -237,10 +282,11 @@ struct Umschlag {
 struct Huelle {
     format: String,
     version: u32,
+    #[serde(rename = "created", alias = "erstellt")]
     erstellt: String,
-    #[serde(default)]
+    #[serde(rename = "entries", alias = "eintraege", default)]
     eintraege: BTreeMap<String, EintragTeil>,
-    #[serde(default)]
+    #[serde(rename = "secrets", alias = "geheim", default)]
     geheim: Option<Umschlag>,
 }
 
@@ -326,12 +372,15 @@ pub fn lesen(pfad: &Path, passwort: Option<&str>) -> anyhow::Result<Gelesen> {
     }
     let huelle: Huelle = serde_json::from_str(&text)
         .map_err(|_| anyhow::anyhow!("Das ist keine mcp-quiver-Sicherung"))?;
-    if huelle.format != FORMAT {
+    if huelle.format != FORMAT && huelle.format != FORMAT_ALT {
         anyhow::bail!("Das ist keine mcp-quiver-Sicherung");
     }
-    if huelle.version != VERSION {
+    // Format 1 (0.6/0.7) und Format 2 (0.8) werden gelesen; ältere oder
+    // unbekannte Fassungen nicht.
+    if huelle.version != VERSION && huelle.version != VERSION_ALT {
         anyhow::bail!(
-            "Die Sicherung hat Version {}, diese Fassung kennt nur Version {VERSION}",
+            "Die Sicherung hat Version {}, diese Fassung kennt Version {VERSION_ALT} und \
+             {VERSION}",
             huelle.version
         );
     }
@@ -393,10 +442,10 @@ fn begrenzen<K: Ord + Clone, V>(map: BTreeMap<K, V>, grenze: usize) -> BTreeMap<
     map.into_iter().take(grenze).collect()
 }
 
-/// Der Vorschlag für den Dateinamen: `quiver-einstellungen-2026-11-23.json`.
+/// Der Vorschlag für den Dateinamen: `quiver-settings-2026-11-23.json`.
 pub fn dateiname() -> String {
     let (jahr, monat, tag) = zivildatum(tage_seit_1970());
-    format!("quiver-einstellungen-{jahr:04}-{monat:02}-{tag:02}.json")
+    format!("quiver-settings-{jahr:04}-{monat:02}-{tag:02}.json")
 }
 
 // ---------------------------------------------------- Vorschau und Mischen
@@ -739,7 +788,12 @@ mod tests {
         let text = std::fs::read_to_string(&pfad).unwrap();
         assert!(!text.contains("streng-geheim"), "Klartext in der Datei");
         assert!(!text.contains("passwort"), "kein Hinweis auf Geheimnisse");
-        assert!(text.contains("\"geheim\": null"), "{text}");
+        assert!(text.contains("\"secrets\": null"), "{text}");
+        assert!(
+            text.contains("\"format\": \"mcp-quiver/settings\""),
+            "{text}"
+        );
+        assert!(text.contains("\"version\": 2"), "{text}");
 
         let gelesen = lesen(&pfad, None).expect("lesbar");
         assert!(!gelesen.hat_geheimnisse);
@@ -821,7 +875,7 @@ mod tests {
                 serde_json::json!({
                     "format": FORMAT,
                     "version": 99,
-                    "eintraege": {}
+                    "entries": {}
                 })
                 .to_string(),
             ),
@@ -841,6 +895,37 @@ mod tests {
             lesen(&ordner.path().join("gibt-es-nicht.json"), None).expect_err("fehlt")
         );
         assert!(fehler.contains("nicht lesen"), "{fehler}");
+    }
+
+    /// Eine Sicherung im Format 1 (0.6/0.7, deutsche Schlüssel) wird weiter
+    /// gelesen – ohne Passwort und mit Passwort.
+    #[test]
+    fn format_1_wird_weiter_gelesen() {
+        let ordner = tempfile::tempdir().unwrap();
+        let pfad = ordner.path().join("alt.json");
+        std::fs::write(
+            &pfad,
+            serde_json::json!({
+                "format": FORMAT_ALT,
+                "version": VERSION_ALT,
+                "erstellt": "2026-01-02T03:04:05Z",
+                "eintraege": {
+                    "ssh": {
+                        "werte": { "host": "web-01.example" },
+                        "zugaenge": { "web-01": { "port": "22" } },
+                        "am_geraet_aus": true
+                    }
+                },
+                "geheim": null
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let gelesen = lesen(&pfad, None).expect("lesbar");
+        assert!(!gelesen.hat_geheimnisse);
+        assert_eq!(gelesen.eintraege["ssh"].werte["host"], "web-01.example");
+        assert_eq!(gelesen.eintraege["ssh"].zugaenge["web-01"]["port"], "22");
+        assert!(gelesen.eintraege["ssh"].am_geraet_aus);
     }
 
     #[cfg(unix)]
@@ -961,7 +1046,7 @@ mod tests {
         assert_eq!(zivildatum(19_782), (2024, 2, 29));
         assert_eq!(zivildatum(19_783), (2024, 3, 1));
         let name = dateiname();
-        assert!(name.starts_with("quiver-einstellungen-"), "{name}");
+        assert!(name.starts_with("quiver-settings-"), "{name}");
         assert!(name.ends_with(".json"), "{name}");
     }
 

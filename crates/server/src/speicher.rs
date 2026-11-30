@@ -186,7 +186,7 @@ pub fn oeffnen(pfad: &Path) -> anyhow::Result<Connection> {
     };
     if ist_datei && version < SCHEMA_VERSION && pfad.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
         let sicherung = pfad.with_file_name(format!(
-            "{}.vor-{}",
+            "{}.before-{}",
             pfad.file_name().unwrap_or_default().to_string_lossy(),
             SCHEMA_VERSION
         ));
@@ -2529,7 +2529,7 @@ mod tests {
         assert_eq!(alt.oid, None);
         assert!(
             ordner
-                .join(format!("quiver.db.vor-{SCHEMA_VERSION}"))
+                .join(format!("quiver.db.before-{SCHEMA_VERSION}"))
                 .exists(),
             "Sicherung liegt da"
         );
@@ -2584,7 +2584,7 @@ mod tests {
         let conn = oeffnen(&pfad).unwrap();
         assert!(
             ordner
-                .join(format!("quiver.db.vor-{SCHEMA_VERSION}"))
+                .join(format!("quiver.db.before-{SCHEMA_VERSION}"))
                 .exists(),
             "Sicherung vor der Migration liegt daneben"
         );
@@ -2686,7 +2686,7 @@ mod tests {
         let conn = oeffnen(&pfad).unwrap();
         assert!(
             ordner
-                .join(format!("quiver.db.vor-{SCHEMA_VERSION}"))
+                .join(format!("quiver.db.before-{SCHEMA_VERSION}"))
                 .exists(),
             "Sicherung vor der Migration liegt daneben"
         );
@@ -3206,7 +3206,7 @@ mod tests {
         assert!(!liste[0].geloescht);
         assert!(
             ordner
-                .join(format!("quiver.db.vor-{SCHEMA_VERSION}"))
+                .join(format!("quiver.db.before-{SCHEMA_VERSION}"))
                 .exists(),
             "Sicherung liegt da"
         );
@@ -3364,7 +3364,7 @@ mod tests {
         assert!(liste[0].name_entra_am.is_none());
         assert!(
             ordner
-                .join(format!("quiver.db.vor-{SCHEMA_VERSION}"))
+                .join(format!("quiver.db.before-{SCHEMA_VERSION}"))
                 .exists(),
             "Sicherung liegt da"
         );

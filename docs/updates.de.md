@@ -18,7 +18,7 @@ des Releases aktualisieren; den Entwurf begründet
 | Schalter | `QUIVER_UPDATES=an\|aus` (Vorgabe `an`) — schaltet die Abfrage **und** die Paketauslieferung |
 | Kennung / Nutzdaten | keine — ein anonymer GET, sonst nichts |
 | Gemerkt in | Tabelle `update_stand` (Schema 6), damit ein Neustart nicht sofort wieder fragt |
-| Server legt ab | das Paket unter `<daten>/updates/<version>/`, geprüft gegen `SHA256SUMS` |
+| Server legt ab | das Paket unter `<data>/updates/<version>/`, geprüft gegen `SHA256SUMS` |
 | Client fragt | nur seinen Server (`GET /api/v1/geraet/updates`, `…/updates/paket/{name}`) |
 | Client zeigt | Fenster und Tray: Version, Text des Betreibers, Link auf die Änderungen, „Jetzt aktualisieren“ / „Später“ |
 | Client installiert | sich selbst — nach Prüfsumme, Größe und Selbsttest (siehe unten) |
@@ -46,7 +46,7 @@ Reihenfolge der Antworten: `0.3.0` ist neuer als `0.2.9`, `1.0.0-rc.1` ist
 Antwort einen Rückschritt-Hinweis auslösen.
 
 Die Quelle ist im Betrieb fest auf das Repository des Projekts gestellt; Tests
-und Entwicklung dürfen `QUIVER_UPDATE_QUELLE` auf eine Loopback-Adresse zeigen
+und Entwicklung dürfen `QUIVER_UPDATE_SOURCE` auf eine Loopback-Adresse zeigen
 lassen.
 
 ## Woher Pakete geladen werden
@@ -60,7 +60,7 @@ Weiterleitungen auf eine andere Adresse gelten nicht.
 
 ## Wie viel Platz die Ablage belegen darf
 
-Die Pakete liegen unter `<daten>/updates/<version>/` — im selben Verzeichnis
+Die Pakete liegen unter `<data>/updates/<version>/` — im selben Verzeichnis
 wie die Datenbank. Damit eine volle Platte nicht jede Schreiboperation anhält:
 
 * **2 GiB** insgesamt. Ist die Ablage größer, weicht die **älteste** Version;
@@ -111,13 +111,13 @@ Daneben steht immer ein Link auf die Änderungen; er öffnet den Systembrowser.
    Exit 0, ohne Fenster, ohne Profil. Scheitert das, bleibt alles, wie es ist.
 4. **Tauschen** je Art der Installation (Tabelle in
    [ADR 0005](adr/0005-client-update.md)): die alte Datei wird zu
-   `<name>.alt`, die neue daneben gelegt, eine Marke ins Profil geschrieben.
+   `<name>.old`, die neue daneben gelegt, eine Marke ins Profil geschrieben.
 5. **Neustart.** Das Fenster sagt „Neue Version X ist eingespielt“, schließt,
    und erst nachdem das Profil freigegeben ist, startet die neue Fassung. Beim
-   zweiten Start ohne Beweis kommt die alte Fassung zurück (`<name>.alt`).
+   zweiten Start ohne Beweis kommt die alte Fassung zurück (`<name>.old`).
    Marke und Neustart-Bitte stehen im Profil (0600); beide Pfade müssen zur
    eigenen Aufstellung passen (`ziel` = eigenes Programm bzw. Bündel,
-   `sicherung` = `<ziel>.alt`). Was nicht passt, wird verworfen und gemeldet,
+   `sicherung` = `<ziel>.old`). Was nicht passt, wird verworfen und gemeldet,
    nicht angefasst.
 
 Das **Profil wird nie angefasst**: Einstellungen, Tresor, Geräte-Token,
@@ -145,15 +145,47 @@ ausgerollt (Container-Abbild) — siehe [betrieb.de.md](betrieb.de.md).
 | unlesbare Version | abgelehnt, protokolliert, nichts wird gezeigt |
 | Prüfsumme falsch | der Server liefert nicht, der Client tauscht nicht; Meldung im Fenster |
 | Selbsttest scheitert | nichts wird getauscht; die Meldung nennt den Grund |
-| neue Fassung startet nicht | beim zweiten Start kommt `<name>.alt` zurück |
+| neue Fassung startet nicht | beim zweiten Start kommt `<name>.old` zurück |
 
 ## Vorgaben
 
 Die vier Einstellungen des Betreibers (`ServerUrl`, `Autostart`,
-`UpdateHinweis`, `UpdateAngebot`) werden **nur** aus dem verwalteten Bereich der
+`UpdateNotice`, `UpdateOffer`; bis 0.7 `UpdateHinweis`, `UpdateAngebot`, wird
+weiter gelesen) werden **nur** aus dem verwalteten Bereich der
 Plattform gelesen, nie von quiver geschrieben: `HKLM\Software\Policies\mcp-quiver`
 unter Windows, die verwalteten Einstellungen für `de.weppelmann.mcp-quiver`
-unter macOS, `/etc/mcp-quiver/vorgaben.json` unter Linux (root-eigen, nicht
-welt-schreibbar). `UpdateAngebot=false` schaltet das Angebot ab; die Vorgabe
+unter macOS, `/etc/mcp-quiver/policy.json` unter Linux (root-eigen, nicht
+welt-schreibbar). `UpdateOffer=false` schaltet das Angebot ab; die Vorgabe
 ist an. Vorlagen mit Platzhalter-Adresse liegen in `verteilung/vorgaben/`; das
 Ausrollen steht in [intune.de.md](intune.de.md).
+
+## Migration von 0.7 auf 0.8
+
+Alles, was außerhalb des Programms sichtbar ist, heißt seit 0.8 englisch. Eine
+vorhandene Installation läuft **ohne Zutun** weiter: der Client zieht sein
+Profil beim ersten Start einmalig um, und alte Namen werden weiter gelesen.
+
+| 0.7 | 0.8 |
+| --- | --- |
+| `<Profil>/zustand.json` | `<Profil>/state.json` (Schlüssel englisch; alte werden gelesen) |
+| `<Profil>/oberflaeche.json` | `<Profil>/ui.json` |
+| `<Profil>/tresor/` | `<Profil>/vault/` (`tresor.json` → `vault.json`, `tresor.schluessel` → `vault.key`, `tresor.sperre` → `vault.lock`) |
+| `<Profil>/protokoll/` | `<Profil>/logs/` (`aufrufe-*` → `calls-*`, `prozesse-*` → `processes-*`) |
+| `<Profil>/freigabe/` | `<Profil>/releases/` (reiner Zwischenspeicher) |
+| `<Profil>/vertrauen.json` | `<Profil>/trust.json` |
+| `<Profil>/instanz.sperre` / `instanz.port` | `<Profil>/instance.lock` / `instance.port` |
+| `<Profil>/kern.sperre` | `<Profil>/core.lock` |
+| `<Profil>/update-offen.json` / `update-neustart.json` | `update-pending.json` / `update-restart.json` |
+| `quiver-einstellungen-<datum>.json`, Format `mcp-quiver/einstellungen` (1) | `quiver-settings-<datum>.json`, Format `mcp-quiver/settings` (2); Format 1 wird weiter importiert |
+| `QUIVER_PROFIL`, `QUIVER_TRESOR`, `QUIVER_MCP_ADRESSE` | `QUIVER_PROFILE`, `QUIVER_VAULT` (Wert `memory`; `speicher` gilt weiter), `QUIVER_MCP_ADDRESS` |
+
+Liegen alter und neuer Name **beide** da, gewinnt der neue; der alte wandert als
+`<name>.old-<zeit>` daneben und wird nicht gelöscht. Ein zweiter Start ändert
+nichts mehr. Eine laufende **alte** Fassung wird weiter erkannt (der neue Client
+prüft auch `instanz.sperre`), damit nach einem Update nie zwei Instanzen laufen.
+Der Tresor wird erst nach erfolgreichem Lesen am neuen Ort umgezogen; der
+Schlüsselbund (`mcp-quiver`/`master-key`) und die HKDF-Infos bleiben unverändert.
+
+Der Server liest die alten Variablennamen weiter; ist der alte Name gesetzt,
+gewinnt er (siehe [betrieb.de.md](betrieb.de.md)). Das Abbild nutzt `/data`
+statt `/daten`; ein ausdrücklich gesetzter Datenordner behält seinen Pfad.

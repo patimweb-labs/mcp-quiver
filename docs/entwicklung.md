@@ -66,10 +66,10 @@ npm test
 ```
 
 For `npm run dev` the server must know the same origin, because `/auth/stand`
-and `/auth/einrichten` compare the `Host` header with `QUIVER_OEFFENTLICH`:
+and `/auth/einrichten` compare the `Host` header with `QUIVER_PUBLIC_URL`:
 
 ```bash
-QUIVER_OEFFENTLICH=http://localhost:5173 cargo run -p quiver-server
+QUIVER_PUBLIC_URL=http://localhost:5173 cargo run -p quiver-server
 ```
 
 The admin UI is served by the server at `/`. Its components come from
@@ -113,7 +113,7 @@ To try the macOS bundle without touching the real profile:
 
 ```bash
 profile=$(mktemp -d)
-QUIVER_PROFIL="$profile" QUIVER_MCP_ADRESSE=127.0.0.1:0 QUIVER_TRESOR=speicher \
+QUIVER_PROFILE="$profile" QUIVER_MCP_ADDRESS=127.0.0.1:0 QUIVER_VAULT=memory \
   ./dist/quiver.app/Contents/MacOS/quiver --headless
 # Ctrl+C ends it; "rm -rf $profile" afterwards
 ```
@@ -127,8 +127,8 @@ The screenshots are produced by the UI test (with a stand-in core, no server and
 no runtime) — every page and dialog at 560 × 460, 800 × 600 and 1200 × 820:
 
 ```bash
-QUIVER_BILDER=docs/bilder cargo test -p quiver-fenster --test oberflaeche
-QUIVER_BILDER=docs/bilder cargo test -p quiver-oberflaeche --test muster
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-fenster --test oberflaeche
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-oberflaeche --test muster
 ```
 
 The client can switch its language, so each picture is drawn in German
@@ -146,7 +146,7 @@ the pages before sign-in) and `npm run bilder:benutzer` (library, groups,
 users, audit trail, devices with Entra, against its own server on a free port).
 They are generated from a temporary database and an invented catalogue —
 `example.test`, people called "Alex Beispiel" and "Ben Beispiel" — never from
-real data and never from a real profile. `QUIVER_BILD_SEITEN=bibliothek,gruppen`
+real data and never from a real profile. `QUIVER_IMAGE_PAGES=bibliothek,gruppen`
 writes only those pages and leaves the rest alone.
 
 ## Packages

@@ -1,4 +1,4 @@
-# mcp-quiver-server: ein Container, ein Port (8740), ein Volume (/daten).
+# mcp-quiver-server: ein Container, ein Port (8740), ein Volume (/data).
 # Baut die Admin-Oberfläche (Vue) und den Server (Rust) und liefert beides aus.
 #
 # Die Laufzeit besteht aus dem Programm und sonst nichts: **keine Shell, keine
@@ -65,9 +65,9 @@ RUN apt-get update \
  && chmod 755 /usr/local/bin/programme
 # Die Fassung des Releases (ohne „v“). Leer = keine Programme.
 ARG QUIVER_TOOLS_VERSION=0.4.0
-ARG QUIVER_TOOLS_BASIS="https://github.com/patimweb-labs/quiver-tools/releases/download"
+ARG QUIVER_TOOLS_BASE="https://github.com/patimweb-labs/quiver-tools/releases/download"
 ENV QUIVER_TOOLS_VERSION=$QUIVER_TOOLS_VERSION \
-    QUIVER_TOOLS_BASIS=$QUIVER_TOOLS_BASIS \
+    QUIVER_TOOLS_BASE=$QUIVER_TOOLS_BASE \
     ZIEL=/programme
 RUN programme
 
@@ -78,35 +78,35 @@ FROM ${BASIS}/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/* \
- && mkdir -p /daten /tmp \
- && chown 10001:999 /daten /tmp
+ && mkdir -p /data /tmp \
+ && chown 10001:999 /data /tmp
 
 # --- Laufzeit -----------------------------------------------------------------
 FROM gcr.io/distroless/cc-debian12@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
 COPY --from=laufzeit /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=laufzeit /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --from=laufzeit --chown=10001:999 /daten /daten
+COPY --from=laufzeit --chown=10001:999 /data /data
 COPY --from=laufzeit --chown=10001:999 /tmp /tmp
 COPY --from=server /quiver-server /usr/local/bin/quiver-server
 # Oberfläche und Programme bleiben `root:root` und nur lesbar (Vorgabe der
 # Kopie: 0755/0644). Der Dienst läuft als 10001 und kann sie damit nicht
 # austauschen: was er nicht schreiben kann, kann er auch nicht unterschieben.
-# Wer eigene Programme verteilen will, nennt mit `QUIVER_PROGRAMME` einen
+# Wer eigene Programme verteilen will, nennt mit `QUIVER_PROGRAMS` einen
 # Ordner, den der Dienst nur lesen kann.
 COPY --from=admin /src/admin/dist /opt/quiver/admin
 # Die Programme je Plattform (Aufgabe 37), entpackt nach
 # `/opt/quiver/tools/<system>/<arch>/`.
 COPY --from=programme /programme /opt/quiver/tools
-ENV QUIVER_ADRESSE=0.0.0.0:8740 \
-    QUIVER_PROGRAMME=/opt/quiver/tools \
-    QUIVER_DATEN=/daten \
+ENV QUIVER_ADDRESS=0.0.0.0:8740 \
+    QUIVER_PROGRAMS=/opt/quiver/tools \
+    QUIVER_DATA=/data \
     QUIVER_ADMIN_DIST=/opt/quiver/admin \
     RUST_LOG=info
 # Zahlen statt Namen: das distroless-Image hat keine /etc/passwd. UID **und**
 # GID bleiben so, wie sie schon in vorhandenen Volumes stehen (10001:999) –
 # ein vorhandenes Volume funktioniert ohne `chown` von Hand weiter.
 USER 10001:999
-VOLUME /daten
+VOLUME /data
 EXPOSE 8740
 # Der Gesundheitsweg läuft über Loopback auf den eigenen Port und ist auch die
 # einzige Ausnahme der Host-Prüfung. `docker exec quiver quiver-server …` geht

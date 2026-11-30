@@ -374,10 +374,10 @@ pub fn zertifikat_pfad(schluessel: &Path) -> PathBuf {
     schluessel.with_file_name(format!("{stamm}.crt.pem"))
 }
 
-/// Der Pfad des aktiven Schlüssels: `QUIVER_ENTRA_SCHLUESSEL_DATEI` oder
-/// `<daten>/entra-schluessel.pem`.
+/// Der Pfad des aktiven Schlüssels: `QUIVER_ENTRA_KEY_FILE` (bis 0.7
+/// `QUIVER_ENTRA_SCHLUESSEL_DATEI`) oder `<daten>/entra-schluessel.pem`.
 pub fn pfad_aus_umgebung(daten: &Path) -> PathBuf {
-    std::env::var_os("QUIVER_ENTRA_SCHLUESSEL_DATEI")
+    quiver_domain::env::with_legacy_os("QUIVER_ENTRA_KEY_FILE", "QUIVER_ENTRA_SCHLUESSEL_DATEI")
         .map(PathBuf::from)
         .unwrap_or_else(|| daten.join(SCHLUESSEL_DATEI))
 }

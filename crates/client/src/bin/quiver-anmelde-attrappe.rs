@@ -9,15 +9,15 @@
 //! Befehle steuern Anmeldung und Einrichtung. Der Zustand liegt in einer Datei;
 //! Aufgabe 10 verlangt, dass alle Befehle dasselbe Programm mit derselben
 //! Umgebung sind, deshalb kommt der Pfad der Datei aus
-//! `QUIVER_ATTRAPPE_DATEI` – also aus der Umgebung des Eintrags.
+//! `QUIVER_MOCK_FILE` – also aus der Umgebung des Eintrags.
 //!
 //! ```text
-//! QUIVER_ATTRAPPE_DATEI=/tmp/stand quiver-anmelde-attrappe status
-//! QUIVER_ATTRAPPE_DATEI=/tmp/stand quiver-anmelde-attrappe anmelden test@beispiel.de
-//! QUIVER_ATTRAPPE_DATEI=/tmp/stand quiver-anmelde-attrappe abmelden
+//! QUIVER_MOCK_FILE=/tmp/stand quiver-anmelde-attrappe status
+//! QUIVER_MOCK_FILE=/tmp/stand quiver-anmelde-attrappe anmelden test@beispiel.de
+//! QUIVER_MOCK_FILE=/tmp/stand quiver-anmelde-attrappe abmelden
 //! quiver-anmelde-attrappe einrichten /tmp/einrichtung.stand
 //! quiver-anmelde-attrappe einrichten abbruch
-//! QUIVER_ATTRAPPE_MCP=/pfad/quiver-demo-mcp quiver-anmelde-attrappe mcp
+//! QUIVER_MOCK_MCP=/pfad/quiver-demo-mcp quiver-anmelde-attrappe mcp
 //! ```
 //!
 //! - `status`: angemeldet → Konto ausgeben, Exit 0; sonst Exit 1.
@@ -26,12 +26,12 @@
 //! - `einrichten <datei>`: schreibt „eingerichtet“ in die Datei, Exit 0 – so
 //!   wie ein Tool, das die Seite im Browser öffnet und danach Profile hat.
 //!   `einrichten abbruch`: Exit 1 (der User hat die Seite geschlossen).
-//!   Steht `QUIVER_ATTRAPPE_WARTE_AUF` in der Umgebung, wartet der Befehl
+//!   Steht `QUIVER_MOCK_WAIT_FOR` in der Umgebung, wartet der Befehl
 //!   vorher auf diese Datei – damit ein Test den Zustand „läuft“ festhalten
 //!   und den zweiten Klick prüfen kann.
-//! - `mcp`: reicht stdin/stdout an den MCP-Server aus `QUIVER_ATTRAPPE_MCP`
+//! - `mcp`: reicht stdin/stdout an den MCP-Server aus `QUIVER_MOCK_MCP`
 //!   weiter – so kann ein Test den Neustart an dessen Protokoll abzählen.
-//!   Steht `QUIVER_ZUGAENGE_DATEI` in der Umgebung, schreibt sie vorher den
+//!   Steht `QUIVER_ACCESSES_FILE` in der Umgebung, schreibt sie vorher den
 //!   Inhalt von `QUIVER_ZUGAENGE` dorthin (Aufgabe 14: was das Tool beim
 //!   Start sieht).
 //! - `zugaenge <datei>`: schreibt `QUIVER_ZUGAENGE` (oder `[]`) in die Datei
@@ -48,10 +48,10 @@ fn main() -> ExitCode {
     let befehl = argumente.next().unwrap_or_default();
     let konto = argumente.next().unwrap_or_default();
 
-    let datei = match std::env::var("QUIVER_ATTRAPPE_DATEI") {
+    let datei = match std::env::var("QUIVER_MOCK_FILE") {
         Ok(pfad) if !pfad.trim().is_empty() => pfad,
         _ => {
-            eprintln!("QUIVER_ATTRAPPE_DATEI fehlt");
+            eprintln!("QUIVER_MOCK_FILE fehlt");
             return ExitCode::from(2);
         }
     };
@@ -142,15 +142,15 @@ fn main() -> ExitCode {
 fn mcp() -> ExitCode {
     // Was das Tool beim Start sieht: erst die Zugänge festhalten, dann den
     // MCP-Server übernehmen (Aufgabe 14).
-    if let Ok(datei) = std::env::var("QUIVER_ZUGAENGE_DATEI") {
+    if let Ok(datei) = std::env::var("QUIVER_ACCESSES_FILE") {
         if !datei.trim().is_empty() {
             schreiben(&datei, &zugaenge_env());
         }
     }
-    let programm = match std::env::var("QUIVER_ATTRAPPE_MCP") {
+    let programm = match std::env::var("QUIVER_MOCK_MCP") {
         Ok(pfad) if !pfad.trim().is_empty() => pfad,
         _ => {
-            eprintln!("QUIVER_ATTRAPPE_MCP fehlt");
+            eprintln!("QUIVER_MOCK_MCP fehlt");
             return ExitCode::from(2);
         }
     };
@@ -167,7 +167,7 @@ fn mcp() -> ExitCode {
 /// sich der Zustand „läuft“ festhalten. Ohne die Variable geht es sofort
 /// weiter; `false`, wenn die Frist abläuft.
 fn warten_erlaubt() -> bool {
-    let Ok(datei) = std::env::var("QUIVER_ATTRAPPE_WARTE_AUF") else {
+    let Ok(datei) = std::env::var("QUIVER_MOCK_WAIT_FOR") else {
         return true;
     };
     if datei.trim().is_empty() {

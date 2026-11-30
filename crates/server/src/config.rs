@@ -334,7 +334,7 @@ impl Konfig {
     /// von der Basis-URL, also auch im Container. Auch eine öffentliche
     /// Basis-URL bei Loopback-Bindung verlangt den Code (davor steht dann ein
     /// Proxy). Ausnahme ist nur die ausdrückliche Angabe
-    /// `QUIVER_EINRICHTUNG=ohne-code` **und** eine Loopback-Basis-URL.
+    /// `QUIVER_SETUP=ohne-code` **und** eine Loopback-Basis-URL.
     pub fn einrichtung_mit_code(&self) -> bool {
         let ausnahme = self.einrichtung_ohne_code && ist_loopback_url(&self.oeffentlich);
         if ausnahme {
@@ -345,27 +345,27 @@ impl Konfig {
 
     /// Alles aus der Umgebung lesen und prüfen.
     ///
-    /// Ohne `QUIVER_OEFFENTLICH` gilt `http://localhost:<Port>` (Aufgabe 26,
+    /// Ohne `QUIVER_PUBLIC_URL` gilt `http://localhost:<Port>` (Aufgabe 26,
     /// Punkt 9). Ob die Ersteinrichtung einen Code braucht, hängt an der
     /// Lauschadresse und nicht an der Basis-URL (Härtung, Punkt 2).
     pub fn aus_umgebung(daten: PathBuf) -> anyhow::Result<Self> {
         Self::aus_umgebung_mit_adresse(daten, SocketAddr::from(([127, 0, 0, 1], 8740)))
     }
 
-    /// Wie [`Konfig::aus_umgebung`], mit der Lauschadresse aus `QUIVER_ADRESSE`.
+    /// Wie [`Konfig::aus_umgebung`], mit der Lauschadresse aus `QUIVER_ADDRESS`.
     pub fn aus_umgebung_mit_adresse(daten: PathBuf, adresse: SocketAddr) -> anyhow::Result<Self> {
         let port = adresse.port();
-        let roh = std::env::var("QUIVER_OEFFENTLICH").ok();
+        let roh = quiver_domain::env::with_legacy("QUIVER_PUBLIC_URL", "QUIVER_OEFFENTLICH");
         if roh.as_deref().is_none_or(|wert| wert.trim().is_empty()) {
             let vorgabe = oeffentlich_aus(None, port)?;
             if adresse.ip().is_loopback() {
                 tracing::info!(
-                    "QUIVER_OEFFENTLICH fehlt; es gilt {vorgabe} (nur lokal erreichbar, \
+                    "QUIVER_PUBLIC_URL fehlt; es gilt {vorgabe} (nur lokal erreichbar, \
                      der Server lauscht nur auf Loopback)"
                 );
             } else {
                 tracing::info!(
-                    "QUIVER_OEFFENTLICH fehlt; es gilt {vorgabe} – der Server lauscht aber auf \
+                    "QUIVER_PUBLIC_URL fehlt; es gilt {vorgabe} – der Server lauscht aber auf \
                      {adresse} und ist damit auch von außen erreichbar"
                 );
             }
@@ -374,12 +374,23 @@ impl Konfig {
 
         let tenant = std::env::var("QUIVER_ENTRA_TENANT").unwrap_or_default();
         let client_id = std::env::var("QUIVER_ENTRA_CLIENT_ID").unwrap_or_default();
-        let secret_pfad = std::env::var_os("QUIVER_ENTRA_SECRET_DATEI")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| daten.join("entra-secret"));
+        let secret_pfad = quiver_domain::env::with_legacy_os(
+            "QUIVER_ENTRA_SECRET_FILE",
+            "QUIVER_ENTRA_SECRET_DATEI",
+        )
+        .map(PathBuf::from)
+        .unwrap_or_else(|| daten.join("entra-secret"));
         let schluessel_pfad = crate::entra_schluessel::pfad_aus_umgebung(&daten);
-        let secret_gesetzt = std::env::var_os("QUIVER_ENTRA_SECRET_DATEI").is_some();
-        let schluessel_gesetzt = std::env::var_os("QUIVER_ENTRA_SCHLUESSEL_DATEI").is_some();
+        let secret_gesetzt = quiver_domain::env::with_legacy_os(
+            "QUIVER_ENTRA_SECRET_FILE",
+            "QUIVER_ENTRA_SECRET_DATEI",
+        )
+        .is_some();
+        let schluessel_gesetzt = quiver_domain::env::with_legacy_os(
+            "QUIVER_ENTRA_KEY_FILE",
+            "QUIVER_ENTRA_SCHLUESSEL_DATEI",
+        )
+        .is_some();
         let secret_da = secret_pfad.exists();
         let schluessel_da = schluessel_pfad.exists();
 
@@ -403,14 +414,19 @@ impl Konfig {
             anyhow::bail!(
                 "Entra ist nur teilweise gesetzt: QUIVER_ENTRA_TENANT und \
                  QUIVER_ENTRA_CLIENT_ID gehören mit genau einem Ausweis zusammen – \
-                 QUIVER_ENTRA_SECRET_DATEI (Geheimnis) oder \
-                 QUIVER_ENTRA_SCHLUESSEL_DATEI (Zertifikat); alle oder keine."
+                 QUIVER_ENTRA_SECRET_FILE (Geheimnis) oder \
+                 QUIVER_ENTRA_KEY_FILE (Zertifikat); alle oder keine."
             );
         }
 
         // Auch ohne Entra gelesen: ein falscher Wert ist immer ein Startfehler.
-        let gruppen_namen =
-            gruppen_namen_aus(std::env::var("QUIVER_ENTRA_GRUPPENNAMEN").ok().as_deref())?;
+        let gruppen_namen = gruppen_namen_aus(
+            quiver_domain::env::with_legacy(
+                "QUIVER_ENTRA_GROUP_NAMES",
+                "QUIVER_ENTRA_GRUPPENNAMEN",
+            )
+            .as_deref(),
+        )?;
         let graph_basis = graph_basis_aus(std::env::var("QUIVER_ENTRA_GRAPH").ok().as_deref())?;
 
         let entra = if vollstaendig {
@@ -477,7 +493,7 @@ impl Konfig {
             // Der Schalter ohne Entra wäre ein stiller Fehlschlag.
             if gruppen_namen {
                 anyhow::bail!(
-                    "QUIVER_ENTRA_GRUPPENNAMEN=an braucht Entra (Tenant, Client-Id und Ausweis); \
+                    "QUIVER_ENTRA_GROUP_NAMES=an braucht Entra (Tenant, Client-Id und Ausweis); \
                      ohne Entra gibt es keine Gruppennamen zu holen."
                 );
             }
@@ -499,12 +515,13 @@ impl Konfig {
         // Einsatz. Ohne Entra sind **alle** Geräte solche Geräte; dort bleibt
         // der alte Weg offen. Eine ausdrückliche Angabe gewinnt immer.
         let altgeraete_erlaubt = altgeraete_aus(
-            std::env::var("QUIVER_ALTGERAETE").ok().as_deref(),
+            quiver_domain::env::with_legacy("QUIVER_LEGACY_DEVICES", "QUIVER_ALTGERAETE")
+                .as_deref(),
             entra.is_some(),
         )?;
 
         let einrichtung_ohne_code = einrichtung_aus(
-            std::env::var("QUIVER_EINRICHTUNG").ok().as_deref(),
+            quiver_domain::env::with_legacy("QUIVER_SETUP", "QUIVER_EINRICHTUNG").as_deref(),
             &oeffentlich,
             adresse,
         )?;
@@ -514,7 +531,10 @@ impl Konfig {
             ..UpdateKonfig::default()
         };
         let updates = UpdateKonfig {
-            quelle: update_quelle_aus(std::env::var("QUIVER_UPDATE_QUELLE").ok().as_deref())?,
+            quelle: update_quelle_aus(
+                quiver_domain::env::with_legacy("QUIVER_UPDATE_SOURCE", "QUIVER_UPDATE_QUELLE")
+                    .as_deref(),
+            )?,
             ..updates
         };
 
@@ -548,10 +568,34 @@ impl Konfig {
     }
 }
 
+/// Der Datenordner aus der Umgebung.
+///
+/// `QUIVER_DATA` (bis 0.7 `QUIVER_DATEN`) oder `./data`. Liegt der alte
+/// Ordner `./daten` noch da und `./data` nicht, wird er einmal umbenannt –
+/// ein vorhandener Stand bleibt so ohne Zutun erhalten.
+pub fn datenordner() -> PathBuf {
+    if let Some(wert) = quiver_domain::env::with_legacy("QUIVER_DATA", "QUIVER_DATEN") {
+        if !wert.trim().is_empty() {
+            return PathBuf::from(wert);
+        }
+    }
+    let neu = PathBuf::from("./data");
+    let alt = PathBuf::from("./daten");
+    if !neu.exists() && alt.is_dir() {
+        match std::fs::rename(&alt, &neu) {
+            Ok(()) => tracing::warn!("Datenordner ./daten nach ./data umbenannt"),
+            Err(fehler) => {
+                tracing::warn!("Datenordner ./daten ließ sich nicht umbenennen: {fehler}")
+            }
+        }
+    }
+    neu
+}
+
 /// Wo die Programme liegen, die der Server an die Geräte verteilt
 /// (Aufgabe 37).
 ///
-/// Zwei Quellen, und beide werden **ausdrücklich** genannt: `QUIVER_PROGRAMME`
+/// Zwei Quellen, und beide werden **ausdrücklich** genannt: `QUIVER_PROGRAMS`
 /// (mehrere Ordner, durch `:` oder `;` getrennt) und sonst der Ordner des
 /// Abbilds (`/opt/quiver/tools`). Der Datenordner ist **keine** Quelle: dort
 /// schreibt der Dienst selbst, und was der Dienst schreiben kann, ist keine
@@ -559,8 +603,8 @@ impl Konfig {
 ///
 /// Die Reihenfolge ist die Geltung: was zuerst gefunden wird, gilt.
 pub fn programme_ordner() -> Vec<PathBuf> {
-    match std::env::var("QUIVER_PROGRAMME") {
-        Ok(wert) if !wert.trim().is_empty() => wert
+    match quiver_domain::env::with_legacy("QUIVER_PROGRAMS", "QUIVER_PROGRAMME") {
+        Some(wert) if !wert.trim().is_empty() => wert
             .split([':', ';'])
             .map(str::trim)
             .filter(|teil| !teil.is_empty())
@@ -570,7 +614,7 @@ pub fn programme_ordner() -> Vec<PathBuf> {
     }
 }
 
-/// Den Schalter `QUIVER_ENTRA_GRUPPENNAMEN` lesen: Standard aus, sonst Startfehler.
+/// Den Schalter `QUIVER_ENTRA_GROUP_NAMES` lesen: Standard aus, sonst Startfehler.
 pub fn gruppen_namen_aus(wert: Option<&str>) -> anyhow::Result<bool> {
     match wert.map(str::trim).filter(|wert| !wert.is_empty()) {
         None => Ok(false),
@@ -578,7 +622,7 @@ pub fn gruppen_namen_aus(wert: Option<&str>) -> anyhow::Result<bool> {
             "an" => Ok(true),
             "aus" => Ok(false),
             anderes => anyhow::bail!(
-                "QUIVER_ENTRA_GRUPPENNAMEN kennt nur an|aus, nicht {anderes}; \
+                "QUIVER_ENTRA_GROUP_NAMES kennt nur an|aus, nicht {anderes}; \
                  ohne Angabe gilt aus"
             ),
         },

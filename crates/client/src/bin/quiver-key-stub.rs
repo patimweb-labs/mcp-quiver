@@ -57,7 +57,7 @@ fn main() -> std::io::Result<()> {
     let mut bericht = Bericht {
         daten: std::env::var("QUIVER_TOOL_DATA").ok(),
         schluessel_variable: std::env::var("QUIVER_KEY").ok(),
-        marke: std::env::var("QUIVER_ATTRAPPE_MARKE").ok(),
+        marke: std::env::var("QUIVER_MOCK_MARK").ok(),
         pfad_gesetzt: std::env::var_os("PATH").is_some(),
         ..Bericht::default()
     };

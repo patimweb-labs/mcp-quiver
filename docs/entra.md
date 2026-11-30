@@ -58,7 +58,7 @@ The manifest then contains `"groupMembershipClaims": "ApplicationGroup"`.
 
 Then **Grant admin consent for …**. `User.Read` is not needed.
 
-> Without `GroupMember.Read.All`, leave `QUIVER_ENTRA_GRUPPENNAMEN` off; groups are initially called "Entra-Gruppe <first 8 characters>". Switch this on **only after** consent has been granted, otherwise every sign-in fails.
+> Without `GroupMember.Read.All`, leave `QUIVER_ENTRA_GROUP_NAMES` off; groups are initially called "Entra-Gruppe <first 8 characters>". Switch this on **only after** consent has been granted, otherwise every sign-in fails.
 
 ## 4. Assign groups and users
 
@@ -82,7 +82,7 @@ docker exec quiver quiver-server entra-schluessel
 
 The output contains **only** the public certificate. Save the block from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` as `quiver.crt` and upload it under **Certificates & secrets → Certificates → Upload certificate**. Check: the expiry date must match the output.
 
-Alternative **secret** (if allowed): create it under **Client secrets** and store it on the server in `<Daten>/entra-secret` (permissions 0600). Never as an environment variable. **Both at the same time does not work**, the server will not start then.
+Alternative **secret** (if allowed): create it under **Client secrets** and store it on the server in `<data>/entra-secret` (permissions 0600). Never as an environment variable. **Both at the same time does not work**, the server will not start then.
 
 ## 6. Switch on the server
 
@@ -92,17 +92,17 @@ docker run -d --name quiver --restart unless-stopped \
   --read-only --tmpfs /tmp:size=32m,mode=1777 \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
   --memory 512m --pids-limit 256 \
-  -e QUIVER_OEFFENTLICH=<ADRESSE> \
+  -e QUIVER_PUBLIC_URL=<ADRESSE> \
   -e QUIVER_ENTRA_TENANT=<TENANT> \
   -e QUIVER_ENTRA_CLIENT_ID=<APP> \
-  -v quiver-daten:/daten mcp-quiver-server
+  -v quiver-daten:/data mcp-quiver-server
 ```
 
 The same limits as in [betrieb.md](betrieb.md): the root file system is not
 writable, `/tmp` is a tmpfs, there are no kernel capabilities, no setuid
 escalation, and fixed limits for memory and processes.
 
-The log shows "Entra-Mandant …". From now on there are **no device codes** any more. Devices that were connected with a code before keep running until `QUIVER_ALTGERAETE=gesperrt` is set.
+The log shows "Entra-Mandant …". From now on there are **no device codes** any more. Devices that were connected with a code before keep running until `QUIVER_LEGACY_DEVICES=gesperrt` is set.
 
 Behind a reverse proxy: terminate TLS there, set `QUIVER_PROXIES` to the proxy's network, and pass `Host` through unchanged.
 
@@ -169,7 +169,7 @@ az rest --method post --url "https://graph.microsoft.com/v1.0/servicePrincipals/
   --body "{\"principalId\":\"$G\",\"resourceId\":\"$SP\",\"appRoleId\":\"00000000-0000-0000-0000-000000000000\"}"
 
 # upload public certificate
-docker exec quiver cat /daten/entra-schluessel.crt.pem > quiver.crt
+docker exec quiver cat /data/entra-schluessel.crt.pem > quiver.crt
 az ad app credential reset --id "$APP" --append --cert @quiver.crt --display-name quiver-server
 ```
 
@@ -189,11 +189,11 @@ az ad app credential reset --id "$APP" --append --cert @quiver.crt --display-nam
 | Group does not appear | No direct member has signed in yet, or it is not assigned to the app |
 | "No access" after signing in | No group is assigned to the account (task 24). An admin adds it to a group |
 | Menu without library, groups, devices, users | The role is member (task 24). It only sees Overview and My devices; a role is set on the user or on a group |
-| "Host passt nicht zur Basis-URL" | Call exactly the address from `QUIVER_OEFFENTLICH` (`localhost` is not `127.0.0.1`) |
+| "Host passt nicht zur Basis-URL" | Call exactly the address from `QUIVER_PUBLIC_URL` (`localhost` is not `127.0.0.1`) |
 
 ## Security
 
 - The client never talks to Microsoft, only the server does. Agents never see a token.
 - Identity is tenant and object ID. E-mail and name are display only.
-- Refresh tokens are stored encrypted on the server; the key `<Daten>/schluessel` belongs in the backup, but separate from the database.
+- Refresh tokens are stored encrypted on the server; the key `<data>/schluessel` belongs in the backup, but separate from the database.
 - If the server is compromised: delete the certificate in Entra, "revoke sessions" for the users, set up again.

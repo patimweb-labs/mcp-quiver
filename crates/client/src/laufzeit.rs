@@ -935,7 +935,7 @@ mod tests {
         let bericht_pfad = basis.join("bericht.json");
         let zugabe = zugabe(basis.join("postfach"), [0x5a; 32]);
         let umgebung =
-            quiver_domain::Werte::from([("QUIVER_ATTRAPPE_MARKE".to_string(), "hier".to_string())]);
+            quiver_domain::Werte::from([("QUIVER_MOCK_MARK".to_string(), "hier".to_string())]);
         let protokoll = Arc::new(Protokoll::neu(&basis));
         let argumente = vec![bericht_pfad.to_string_lossy().to_string()];
 

@@ -39,7 +39,7 @@ pub fn ist_unterbefehl(args: &[String]) -> bool {
 }
 
 fn daten() -> PathBuf {
-    PathBuf::from(std::env::var("QUIVER_DATEN").unwrap_or_else(|_| String::from("./daten")))
+    crate::config::datenordner()
 }
 
 fn datenbank() -> anyhow::Result<rusqlite::Connection> {
@@ -61,10 +61,10 @@ pub fn ist_gesund(args: &[String]) -> bool {
 ///
 /// Gedacht für `HEALTHCHECK` im Container: kein Netzzugriff nach außen, kein
 /// Wissen über die öffentliche Adresse – nur `127.0.0.1` und der Port aus
-/// `QUIVER_ADRESSE`. Antwortet der Server mit 200, ist alles gut.
+/// `QUIVER_ADDRESS`. Antwortet der Server mit 200, ist alles gut.
 pub async fn gesund() -> anyhow::Result<()> {
-    let port = std::env::var("QUIVER_ADRESSE")
-        .ok()
+    let port = quiver_domain::env::with_legacy("QUIVER_ADDRESS", "QUIVER_ADRESSE")
+        .as_deref()
         .and_then(|adresse| adresse.parse::<std::net::SocketAddr>().ok())
         .map(|adresse| adresse.port())
         .unwrap_or(8740);

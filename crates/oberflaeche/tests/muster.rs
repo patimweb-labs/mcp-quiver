@@ -8,7 +8,7 @@
 //! Bausteinen und lesen dieselben Token-Dateien; die Bilder müssen sich
 //! deshalb nur in der Schriftglättung unterscheiden (AGENTS.md §2.11).
 //!
-//! Mit `QUIVER_BILDER=<verzeichnis>` schreibt der Lauf die beiden Bilder
+//! Mit `QUIVER_IMAGES=<verzeichnis>` schreibt der Lauf die beiden Bilder
 //! `muster-egui-{dark,light}.png` (1200 × 800, wie die Verwaltung).
 
 use std::path::PathBuf;
@@ -220,7 +220,7 @@ fn musterseite_steht_in_allen_teilen() {
 /// Wohin die Bilder gehen (relativ ab dem Wurzelverzeichnis des Repos). Ein
 /// leerer Wert heißt „keine Bilder“; sonst landeten sie im Wurzelverzeichnis.
 fn bilder_ordner() -> Option<PathBuf> {
-    let gesetzt = std::env::var_os("QUIVER_BILDER").map(PathBuf::from)?;
+    let gesetzt = std::env::var_os("QUIVER_IMAGES").map(PathBuf::from)?;
     if gesetzt.as_os_str().is_empty() {
         return None;
     }

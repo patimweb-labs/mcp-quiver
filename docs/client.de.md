@@ -155,7 +155,7 @@ SAP-Benutzer, ADT-Adresse“). Leere, nicht verpflichtende Felder sind erlaubt.
 
 Die Angaben eines Geräts lassen sich **sichern und auf einem anderen Gerät
 wieder einspielen**: Auf der Tools-Seite stehen dafür *Exportieren* und
-*Importieren* in der Kopfzeile. Die Datei `quiver-einstellungen-<datum>.json`
+*Importieren* in der Kopfzeile. Die Datei `quiver-settings-<datum>.json`
 enthält die Werte und die Zugangslisten aller Tools; auf Wunsch auch die
 Geheimnisse — dann verschlüsselt mit XChaCha20-Poly1305 und einem Schlüssel aus
 Argon2id (Passwort mit mindestens acht Zeichen, Dateirechte 0600). Geräte-Token,
@@ -208,7 +208,7 @@ gegen `SHA256SUMS` und liest `LISTE.json` daraus.
 Grenzen: nur `https`, Weiterleitungen nur zu `github.com`,
 `objects.githubusercontent.com` und `release-assets.githubusercontent.com`,
 Größen- und Zeitgrenzen, **kein** Geräte-Token und kein anderer Kopf. Das
-Ergebnis liegt je Fassung in `<profil>/freigabe/<fassung>.json` (0600, atomar).
+Ergebnis liegt je Fassung in `<profil>/releases/<fassung>.json` (0600, atomar).
 Ist GitHub nicht erreichbar, laufen bereits geprüfte und bestätigte Programme
 weiter; ein neues wartet mit „Wird beim offiziellen Release geprüft …“ (Abstand
 wachsend, höchstens alle 30 Minuten; „Erneut prüfen“ fragt sofort).
@@ -216,7 +216,7 @@ wachsend, höchstens alle 30 Minuten; „Erneut prüfen“ fragt sofort).
 Steht das Programm nicht in der Liste, sagt die Karte das — mit Name, Fassung
 und den ersten 16 Zeichen der Prüfsumme — und bietet **„Diesem Programm
 vertrauen“** an. Erst die Rückfrage, dann die Tat; bestätigt wird genau diese
-Prüfsumme, in `<profil>/vertrauen.json` (0600). Nur das Fenster kann das:
+Prüfsumme, in `<profil>/trust.json` (0600). Nur das Fenster kann das:
 Server und MCP-Endpunkt haben keinen Weg dorthin.
 
 **Fremde Befehle** — `npx`, `uvx`, `docker`, feste Pfade, auch Anmelde- und
@@ -355,7 +355,7 @@ aktualisieren** und **Später** an.
    beim Schreiben geprüft,
 3. die neue Fassung wird entpackt und als `quiver --selbsttest` gestartet —
    Exit 0, ohne Fenster, ohne Profil; scheitert das, bleibt alles, wie es ist,
-4. die alte Datei wird zu `<name>.alt`, die neue daneben gelegt; das Fenster
+4. die alte Datei wird zu `<name>.old`, die neue daneben gelegt; das Fenster
    sagt „Neue Version X ist eingespielt“ und schließt,
 5. die neue Fassung startet, sobald das Profil freigegeben ist. Kommt sie nicht,
    stellt der zweite Start die alte wieder hin.
@@ -396,7 +396,7 @@ Systems** — und nur der Client greift darauf zu:
 | Linux | Secret Service über D-Bus (GNOME Keyring, KWallet, KeePassXC) — rein in Rust |
 
 Gibt es keinen Systemspeicher (etwa ein Linux ohne Secret Service), nimmt der
-Client eine Datei `<profil>/tresor/tresor.schluessel` (0600). Im Log steht eine
+Client eine Datei `<profil>/vault/vault.key` (0600). Im Log steht eine
 Warnung, und die Verbindungsseite sagt „Schlüssel: nur als Datei geschützt“
 samt Grund — der Schutz ist dann schwächer.
 
@@ -424,7 +424,7 @@ den Systemspeicher genauso abfragen wie der Client. Dagegen hilft nur ein
 Passwort beim Start; das gibt es noch nicht.
 
 War ein Tresor nicht lesbar (etwa ein neuer Hauptschlüssel), legt der Client
-die alte Datei als `tresor.json.unlesbar-<zeit>` beiseite, arbeitet leer weiter
+die alte Datei als `vault.json.unreadable-<time>` beiseite, arbeitet leer weiter
 und sagt im Fenster „Anmeldungen neu nötig“ — die alte Datei wird nie gelöscht.
 
 ## Protokoll und Datenschutz
@@ -435,14 +435,14 @@ auf stderr ausgegeben hat. Ein Klick auf eine Zeile öffnet die Einzelheiten:
 Argumente, Fehlertext und eine Vorschau der Antwort. Filter grenzen nach
 Eintrag, Tool, Agent, Zeitraum (letzte Stunde, heute, 7 Tage) und nur Fehler ein.
 
-Alles bleibt auf dem Gerät: `<Profil>/protokoll/aufrufe-JJJJ-MM-TT.jsonl` und
-`prozesse-JJJJ-MM-TT.jsonl`, nach 7 Tagen gelöscht und insgesamt nie mehr als
+Alles bleibt auf dem Gerät: `<Profil>/logs/calls-JJJJ-MM-TT.jsonl` und
+`processes-JJJJ-MM-TT.jsonl`, nach 7 Tagen gelöscht und insgesamt nie mehr als
 50 MB. Der Server bekommt keine Aufrufe.
 
 ![Protokollseite](../docs/bilder/fenster-dark-protokoll-800.png)
 
 **Wer es lesen darf.** Der Profilordner ist `0700`; alles darin — der
-Profilzustand (`zustand.json`), die Fenstereinstellungen (`oberflaeche.json`),
+Profilzustand (`state.json`), die Fenstereinstellungen (`ui.json`),
 die Protokolle, die Tresor-Dateien und die Sperrdatei — ist `0600`. Das gilt
 beim Anlegen (atomar: eine Zwischendatei neben dem Ziel, dann umbenennen, damit
 nie etwas halb geschrieben ist und ein Symlink am Ziel ersetzt statt verfolgt
@@ -460,7 +460,7 @@ Fehlertext und Tool-Log-Zeilen. Kürzung: 200 Zeichen je Wert, 4 KB Argumente,
 Agenten können das Protokoll selbst über zwei nur lesende Werkzeuge lesen,
 `quiver__protokoll` und `quiver__tool_log`. Beide geben **nur Metadaten** zurück,
 solange „Agenten dürfen Log-Inhalte sehen“ unter *Agenten* nicht eingeschaltet
-ist (steht in `zustand.json`); Fehlertexte bleiben so oder so maskiert, und
+ist (steht in `state.json`); Fehlertexte bleiben so oder so maskiert, und
 Aufrufe dieser beiden Werkzeuge erscheinen selbst nie im Protokoll.
 
 ## Fenster und Layout
@@ -481,8 +481,8 @@ ohne Laufzeit) — jede Seite und jeder Dialog bei 560 × 460, 800 × 600 und
 1200 × 820, als `fenster-<theme>-<seite>-<breite>.png`:
 
 ```bash
-QUIVER_BILDER=docs/bilder cargo test -p quiver-fenster --test oberflaeche
-QUIVER_BILDER=docs/bilder cargo test -p quiver-oberflaeche --test muster
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-fenster --test oberflaeche
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-oberflaeche --test muster
 ```
 
 ## Umgebung
@@ -491,10 +491,10 @@ Alles optional:
 
 | Variable | Bedeutung |
 | --- | --- |
-| `QUIVER_PROFIL` | Profilordner (Standard `~/Library/Application Support/mcp-quiver` und Entsprechungen); ein eigenes Profil bringt eigene Programme und Werkzeug-Daten mit |
-| `QUIVER_MCP_ADRESSE` | MCP-Endpunkt (Standard `127.0.0.1:8741`; ein zweiter Port lässt zwei Instanzen nebeneinander laufen) |
+| `QUIVER_PROFILE` | Profilordner (Standard `~/Library/Application Support/mcp-quiver` und Entsprechungen); ein eigenes Profil bringt eigene Programme und Werkzeug-Daten mit |
+| `QUIVER_MCP_ADDRESS` | MCP-Endpunkt (Standard `127.0.0.1:8741`; ein zweiter Port lässt zwei Instanzen nebeneinander laufen) |
 | `QUIVER_AUTOSTART_DIR` | Ordner für die Autostart-Datei (macOS und Linux; Tests und andere Sitzungen) |
-| `QUIVER_TRESOR=speicher` | Geheimnisse im Arbeitsspeicher statt in der Tresor-Datei (Läufe ohne Spuren, zum Ausprobieren) |
+| `QUIVER_VAULT=memory` (`speicher` gilt weiter) | Geheimnisse im Arbeitsspeicher statt in der Tresor-Datei (Läufe ohne Spuren, zum Ausprobieren) |
 | `QUIVER_TOOLS_DIR` | Ordner mit flach liegenden Programmen statt der Ablage im Datenordner (Entwicklung) |
 
 `--headless` startet nur den Kern (bis Strg+C); `--hintergrund` bringt das Tray
@@ -514,6 +514,6 @@ ohne Fenster.
 | Die Karte bleibt auf „Anmeldung läuft …“ oder „Prüfe Anmeldung …“ stehen | Ein Werkzeug antwortet nicht. Nach 10 s (Prüfung) bzw. 5 min (Browser) endet es von selbst mit einem Satz und einem Knopf; hängt es weiter, das Protokoll des Eintrags ansehen und den Client neu starten. |
 | Ein Tool meldet „Prozess wurde beendet“ | Im Protokoll den Reiter *Tool-Logs* öffnen; stderr steht dort (maskiert). |
 | Ein Agent sieht keine Tools | Er muss gekoppelt sein und das Token aus *Agenten* nutzen. Endpunkt `http://127.0.0.1:8741/mcp` prüfen und ob der Eintrag auf diesem Gerät abgeschaltet ist. |
-| Zwei Clients streiten um den Port | Dem zweiten `QUIVER_MCP_ADRESSE=127.0.0.1:8742` und ein anderes `QUIVER_PROFIL` geben. |
+| Zwei Clients streiten um den Port | Dem zweiten `QUIVER_MCP_ADDRESS=127.0.0.1:8742` und ein anderes `QUIVER_PROFILE` geben. |
 | Tresor-Passwort vergessen | Es gibt keinen Rückweg; die Geheimnisse müssen neu eingegeben werden. Die Werte außerhalb des Tresors bleiben. |
 | Die Einrichtungsseite hängt | Sie endet nach 15 Minuten; abbrechen. Beim Beenden des Clients wird eine laufende Einrichtung aufgeräumt. |

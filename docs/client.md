@@ -148,7 +148,7 @@ ADT-Adresse”). Empty, non-required fields are always allowed.
 
 The settings of a device can be **backed up and restored on another device**:
 the tools page carries *Exportieren* and *Importieren* in its header. The file
-`quiver-einstellungen-<date>.json` holds the values and connection lists of all
+`quiver-settings-<date>.json` holds the values and connection lists of all
 tools; on request also the secrets — then encrypted with XChaCha20-Poly1305 and a
 key derived with Argon2id (password of at least eight characters, file mode
 0600). The device token, agent tokens and the tools' own sign-ins are never part
@@ -158,6 +158,12 @@ only on this device stays — and restarts the affected entries. Entries this
 device does not have are skipped; a wrong password changes nothing. The choice
 “switched off on this device” travels with the file and shows up in the
 preview — off stays off.
+The file identifier is `mcp-quiver/settings` (version 2). Backups from 0.6 and
+0.7 (`mcp-quiver/einstellungen`, version 1, German keys) can still be imported.
+
+The variables in the table below are English since 0.8; the previous names
+(`QUIVER_PROFIL`, `QUIVER_MCP_ADRESSE`, `QUIVER_TRESOR`) are still read. If the
+old name is set, it wins, and the log warns.
 
 ## Where the programs come from
 
@@ -201,7 +207,7 @@ against `SHA256SUMS` and reads `LISTE.json` from it.
 Limits: `https` only, redirects only to `github.com`,
 `objects.githubusercontent.com` and `release-assets.githubusercontent.com`,
 size and time limits, **no** device token and no other header. The result is
-cached per version in `<profile>/freigabe/<version>.json` (0600, atomic). If
+cached per version in `<profile>/releases/<version>.json` (0600, atomic). If
 GitHub cannot be reached, programs already verified or confirmed keep running;
 a new one waits with “Being checked against the official release …” (backoff,
 at most every 30 minutes; “Check again” asks immediately).
@@ -209,7 +215,7 @@ at most every 30 minutes; “Check again” asks immediately).
 If the program is not in the list, the card says so — with name, version and
 the first 16 characters of the checksum — and offers **“Trust this program”**.
 The confirmation comes first, then the act; exactly this checksum is confirmed,
-in `<profile>/vertrauen.json` (0600). Only the window can do that: the server
+in `<profile>/trust.json` (0600). Only the window can do that: the server
 and the MCP endpoint have no way in.
 
 **Foreign commands** — `npx`, `uvx`, `docker`, fixed paths, sign-in and setup
@@ -345,7 +351,7 @@ for this installation exists, the hint offers **Update now** and **Later**.
    server's answer while streaming,
 3. the new version is unpacked and started as `quiver --selbsttest` — exit 0, no
    window, no profile; if that fails nothing changes,
-4. the old program is renamed to `<name>.alt`, the new one is put next to it,
+4. the old program is renamed to `<name>.old`, the new one is put next to it,
    and the window says "Version X is installed" and closes,
 5. the new version starts once the profile has been released. If it does not
    come up, the second start puts the old one back.
@@ -384,7 +390,7 @@ but in the **system key store** — and only the client uses it:
 | Linux | Secret Service over D-Bus (GNOME Keyring, KWallet, KeePassXC) — pure Rust |
 
 Without a system store (say a Linux without Secret Service) the client uses the
-file `<profile>/tresor/tresor.schluessel` (0600). The log carries a warning and
+file `<profile>/vault/vault.key` (0600). The log carries a warning and
 the connection page says “Key: protected as a file only”, with the reason — the
 protection is weaker then.
 
@@ -410,7 +416,7 @@ client. Only a password at startup would help there, and that does not exist
 yet.
 
 If a vault was unreadable (say a new main key), the client moves the old file
-aside as `tresor.json.unlesbar-<time>`, continues empty and says “sign-ins
+aside as `vault.json.unreadable-<time>`, continues empty and says “sign-ins
 needed again” in the window — the old file is never deleted.
 
 ## Protocol and privacy
@@ -421,14 +427,14 @@ printed on stderr. A click on a row opens the details: arguments, error text
 and a preview of the response. Filters narrow by entry, tool, agent, period
 (last hour, today, 7 days) and errors only.
 
-Everything stays on the device: `<profile>/protokoll/aufrufe-YYYY-MM-DD.jsonl`
-and `prozesse-YYYY-MM-DD.jsonl`, deleted after 7 days and never more than 50 MB
+Everything stays on the device: `<profile>/logs/calls-YYYY-MM-DD.jsonl`
+and `processes-YYYY-MM-DD.jsonl`, deleted after 7 days and never more than 50 MB
 in total. The server receives no calls.
 
 ![Protocol page](../docs/bilder/fenster-dark-protokoll-800.png)
 
 **Who may read it.** The profile folder is `0700`; everything inside — the
-profile state (`zustand.json`), the window settings (`oberflaeche.json`), the
+profile state (`state.json`), the window settings (`ui.json`), the
 protocols, the vault files and the lock file — is `0600`. That holds when the
 files are created (atomic write: a temporary file next to the target, then a
 rename, so nothing is ever half written and a symlink at the target is replaced
@@ -446,7 +452,7 @@ characters of preview, 2000 of error text.
 Agents can read the protocol themselves through two read-only tools,
 `quiver__protokoll` and `quiver__tool_log`. Both return **only metadata** until
 “Agents may see log contents” is switched on under *Agents* (stored in
-`zustand.json`); error texts stay masked either way, and calls to these two
+`state.json`); error texts stay masked either way, and calls to these two
 tools never appear in the protocol themselves.
 
 ## Window and layout
@@ -467,8 +473,8 @@ no runtime) — every page and dialog at 560 × 460, 800 × 600 and 1200 × 820,
 `fenster-<theme>-<page>-<width>.png`:
 
 ```bash
-QUIVER_BILDER=docs/bilder cargo test -p quiver-fenster --test oberflaeche
-QUIVER_BILDER=docs/bilder cargo test -p quiver-oberflaeche --test muster
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-fenster --test oberflaeche
+QUIVER_IMAGES=docs/bilder cargo test -p quiver-oberflaeche --test muster
 ```
 
 ## Environment
@@ -477,10 +483,10 @@ All optional:
 
 | Variable | Meaning |
 | --- | --- |
-| `QUIVER_PROFIL` | Profile folder (default `~/Library/Application Support/mcp-quiver` and equivalents); a separate profile brings its own programs and tool data |
-| `QUIVER_MCP_ADRESSE` | MCP endpoint (default `127.0.0.1:8741`; a second port lets two instances run side by side) |
+| `QUIVER_PROFILE` | Profile folder (default `~/Library/Application Support/mcp-quiver` and equivalents); a separate profile brings its own programs and tool data |
+| `QUIVER_MCP_ADDRESS` | MCP endpoint (default `127.0.0.1:8741`; a second port lets two instances run side by side) |
 | `QUIVER_AUTOSTART_DIR` | Folder for the autostart file (macOS and Linux; tests and other sessions) |
-| `QUIVER_TRESOR=speicher` | Keep secrets in memory instead of the vault file (for trying things out without traces) |
+| `QUIVER_VAULT=memory` (`speicher` still works) | Keep secrets in memory instead of the vault file (for trying things out without traces) |
 | `QUIVER_TOOLS_DIR` | Folder with the programs lying flat instead of the storage in the data folder (development) |
 
 `--headless` runs the core only (until Ctrl+C); `--hintergrund` brings the tray
@@ -500,6 +506,6 @@ without the window.
 | The card stays on “Signing in via browser …” or “Checking sign-in …” | A tool is not answering. After 10 s (check) or 5 min (browser) it ends by itself with a sentence and a button; if it keeps hanging, look at the entry's log and restart the client. |
 | A tool fails with "process ended" | Open *Tool logs* on the Protocol page; stderr is kept there (masked). |
 | An agent sees no tools | It must be paired and use the token from *Agents*. Check the endpoint `http://127.0.0.1:8741/mcp` and that the entry is not switched off on this device. |
-| Two clients fight over the port | Give the second one `QUIVER_MCP_ADRESSE=127.0.0.1:8742` and a different `QUIVER_PROFIL`. |
+| Two clients fight over the port | Give the second one `QUIVER_MCP_ADDRESS=127.0.0.1:8742` and a different `QUIVER_PROFILE`. |
 | Forgot the vault password | There is no recovery; the secrets must be entered again. The values outside the vault are kept. |
 | Setup page hangs | It ends after 15 minutes; cancel it. Quitting the client cleans up a running setup. |

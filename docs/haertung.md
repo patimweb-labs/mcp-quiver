@@ -8,7 +8,7 @@ ohne Zusatzsoftware. Die Tests dazu liegen bei den jeweiligen Modulen
 
 | Eigenschaft | Wert | Wo |
 | --- | --- | --- |
-| `Host`-Kopf | muss zu `QUIVER_OEFFENTLICH` passen, sonst **421 ohne Inhalt** — auf allen Wegen, auch Startseite und Geräte-API | `src/host.rs` |
+| `Host`-Kopf | muss zu `QUIVER_PUBLIC_URL` passen, sonst **421 ohne Inhalt** — auf allen Wegen, auch Startseite und Geräte-API | `src/host.rs` |
 | Ausnahme | `GET /gesund`, nur über Loopback (für den `HEALTHCHECK`) | `src/host.rs`, `src/betrieb.rs` |
 | Kopfzeilen | CSP ohne Inline, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy` alles aus, HSTS bei https | `src/kopfzeilen.rs` |
 | Rumpfgrenze | 64 KB je Anfrage, 256 KB für Einträge; darüber **413** | `src/lib.rs`, `src/fehler.rs` |
@@ -21,7 +21,7 @@ ohne Zusatzsoftware. Die Tests dazu liegen bei den jeweiligen Modulen
 | Anmelde-Start | `/auth/geraet/start` und `/auth/admin/start` sind je Adresse gedrosselt; höchstens 2000 offene Vorgänge. Ist die Gesamtgrenze erreicht, weicht der **älteste** (ein Dritter sperrt die Anmeldung damit nicht); je Adresse gilt ein eigenes Kontingent von 50, darüber **503** mit Hinweis. Abgelaufene Vorgänge werden vor dem Zählen gelöscht | `src/anmeldung.rs`, `src/speicher.rs` |
 | Drossel-Karte | höchstens 50 000 Einträge; der älteste ohne Sperre weicht zuerst. Aufgeräumt in Schritten zu 1000, damit die Sperre nicht alles aufhält | `src/drossel.rs` |
 | Root-Drossel | Eine Adresse, von der in 30 Tagen eine Root-Anmeldung gelang, unterliegt nur der IP-Drossel; für andere gilt zusätzlich die Konto-Drossel. Ist die Adresse nicht unterscheidbar, sperrt das Konto höchstens 60 s | `src/benutzer.rs` |
-| Ersteinrichtung | Code ist Pflicht, sobald der Server nicht nur auf Loopback lauscht (also auch im Container), unabhängig von der Basis-URL. Ausnahme nur `QUIVER_EINRICHTUNG=ohne-code` **und** Loopback-Basis-URL, mit deutlicher Warnung im Log. Fehlversuche zählen je Adresse (10), global erst nach 100 | `src/einrichtung.rs`, `src/config.rs` |
+| Ersteinrichtung | Code ist Pflicht, sobald der Server nicht nur auf Loopback lauscht (also auch im Container), unabhängig von der Basis-URL. Ausnahme nur `QUIVER_SETUP=ohne-code` **und** Loopback-Basis-URL, mit deutlicher Warnung im Log. Fehlversuche zählen je Adresse (10), global erst nach 100 | `src/einrichtung.rs`, `src/config.rs` |
 | Geräte-Token | Alter und letzte Nutzung werden gespeichert; 60 Tage ungenutzt oder 365 Tage alt → `neu-anmelden`. Vorhandene Geräte beginnen bei der Migration bei Null | `src/auth.rs`, `src/speicher.rs` |
 | Gleichzeitiges Bearbeiten | `ETag` auf Eintrag, Satz, Gruppe und Gerät; ein abweichender `If-Match` ergibt **409** („inzwischen geändert“), die Verwaltung lädt dann neu | `src/admin.rs`, `admin/src/logik/etag.ts` |
 | Grenzen der Verwaltung | Namen 80, Titel 120, Beschreibung 1000, Felder 50, Argumente 50 (je 4000), Umgebung 50 (je 4000); darüber **422** mit benanntem Feld. Der Gerätename hat dieselbe Grenze auch beim Anmelden mit Einmal-Code. Eine Meldung wird gekürzt (200 Einträge, Text 500, Programmliste 200 mit gekürzten Feldern, Revision 64) statt abgelehnt | `src/grenzen.rs`, `src/geraet.rs` |
@@ -38,7 +38,7 @@ ohne Zusatzsoftware. Die Tests dazu liegen bei den jeweiligen Modulen
 | Beenden | SIGTERM wirkt wie Strg+C (PID 1 im Container): Ereignis-Ströme enden sofort, offene Anfragen laufen höchstens 5 s aus, dann WAL-Checkpoint und Ende mit 0. `docker stop` endet damit nicht mit 137 | `src/main.rs`, `src/betrieb.rs` |
 | Ereignis-Strom | erst abonnieren, dann den Zugang prüfen, dann die Revision rechnen — eine Änderung dazwischen geht nicht verloren. Ein entzogener Zugang endet sofort (403 mit Grund beim Öffnen, sonst Ende des Stroms), auch wenn der Grund erst beim Rechnen auffällt. `Cache-Control: no-store, no-transform` und `X-Accel-Buffering: no`, damit kein Vermittler den Rumpf zurückhält | `src/geraet.rs`, `src/auth.rs` |
 | Soll-Abgleich | Der Client fragt den Soll **direkt nach dem Öffnen** und **am Ende** des Ereignis-Stroms nach, zusätzlich alle 5 Minuten (± Streuung). Ein Entzug hängt damit an keinem einzelnen Ereignis | `crates/client/src/abgleich.rs` |
-| Dateirechte | Datenordner 0700; `quiver.db`, `-wal`, `-shm`, Sicherungen (`.vor-*`), `entra-*`, `schluessel` 0600 — beim Anlegen (umask am Prozessanfang) und beim Start nachgezogen, Symlinks nicht verfolgt | `src/rechte.rs` |
+| Dateirechte | Datenordner 0700; `quiver.db`, `-wal`, `-shm`, Sicherungen (`.before-*`), `entra-*`, `schluessel` 0600 — beim Anlegen (umask am Prozessanfang) und beim Start nachgezogen, Symlinks nicht verfolgt | `src/rechte.rs` |
 | Sicherungen | die letzten drei bleiben | `src/rechte.rs`, `src/speicher.rs` |
 | Lieferkette | `cargo deny check` (Sicherheitslücken auch für eingestellte Kisten, Lizenzen, nur crates.io, keine doppelten Krypto-Kisten); Regeln und jede Ausnahme mit Grund in `deny.toml` | `deny.toml`, `.github/workflows/pruefen.yml` |
 
@@ -72,12 +72,12 @@ den Exit-Code nach `docker stop` (0, nicht 137), und räumt ihn wieder ab.
 | Eigenschaft | Wert | Wo |
 | --- | --- | --- |
 | Profilordner | 0700 | `crates/client/src/rechte.rs` |
-| Dateien darin | 0600 (`zustand.json`, `oberflaeche.json`, Protokolle, Tresor, Sperrdatei) | `rechte.rs`, `profil.rs`, `protokoll.rs`, `dateitresor.rs` |
+| Dateien darin | 0600 (`state.json`, `ui.json`, Protokolle, Tresor, Sperrdatei) | `rechte.rs`, `profil.rs`, `protokoll.rs`, `dateitresor.rs` |
 | Schreiben | atomar (Zwischendatei, dann umbenennen); ein Symlink am Ziel wird ersetzt, nicht verfolgt | `rechte.rs` |
 | Beim Start | von Hand verstellte Rechte werden nachgezogen | `Kern::starten` → `rechte::profil_pruefen` |
 | Windows | eine DACL nur für den aktuellen Benutzer, Vererbung aus (`SetNamedSecurityInfoW`, kein `icacls`); beim Start geprüft, bei fremden Schreibrechten ein Hinweis im Fenster | `rechte.rs` |
 | Programme | `tools/<name>/<sha256>/<programm>`: Ordner 0700, Datei 0700; Herkunft vor dem Laden und vor jedem Start gegen die Programmliste des offiziellen Releases (oder eine Bestätigung im Fenster) | `werkzeuge.rs`, `freigabe.rs` |
-| Bestätigungen | `freigabe/<fassung>.json` und `vertrauen.json`, 0600, atomar; nur das Fenster schreibt sie, nie Server oder MCP-Endpunkt | `freigabe.rs` |
+| Bestätigungen | `releases/<fassung>.json` und `trust.json`, 0600, atomar; nur das Fenster schreibt sie, nie Server oder MCP-Endpunkt | `freigabe.rs` |
 | Fremde Befehle | Fingerabdruck aus Programm, Argumentliste und Variablennamen; die Karte zeigt den vollständigen Befehl | `freigabe.rs`, `ansichten/tools.rs` |
 | Laden eines Programms | Netzweg außerhalb der Sperre, Frist 120 s, Abbruch nach 30 s ohne Byte, `select!` auf den Abbruch des Eintrags und das Ende des Clients | `werkzeuge.rs`, `lib.rs` |
 | Update-Marke | `ziel` und `sicherung` müssen zur eigenen Aufstellung passen; sonst Marke weg, Warnung, nichts angefasst | `update/tausch.rs`, `fenster/src/main.rs` |

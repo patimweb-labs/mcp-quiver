@@ -243,13 +243,13 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
     let echo = eintrag(
         &p,
         "echo",
-        Werte::from([("QUIVER_ECHO_PRAEFIX".to_string(), "${PRAEFIX}".to_string())]),
+        Werte::from([("QUIVER_ECHO_PREFIX".to_string(), "${PRAEFIX}".to_string())]),
         vec![feld("PRAEFIX", Quelle::Server, false)],
     );
     let geheim = eintrag(
         &p,
         "geheim",
-        Werte::from([("QUIVER_ECHO_PRAEFIX".to_string(), "${TOKEN}".to_string())]),
+        Werte::from([("QUIVER_ECHO_PREFIX".to_string(), "${TOKEN}".to_string())]),
         vec![feld("TOKEN", Quelle::Geheim, true)],
     );
     p.put("/admin/eintraege/echo", &echo).await;
@@ -454,8 +454,8 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
     );
 
     // Im Profil steht nur der Hash des Agent-Tokens, nie das Token selbst.
-    let profil = std::fs::read_to_string(p.ordner.join("profil").join("zustand.json"))
-        .expect("zustand.json");
+    let profil =
+        std::fs::read_to_string(p.ordner.join("profil").join("state.json")).expect("state.json");
     assert!(
         profil.contains("token_hash"),
         "der Hash des Agent-Tokens wird gespeichert"
@@ -585,9 +585,9 @@ async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
         let _ = tokio::time::timeout(rest, modell.changed()).await;
     }
     assert!(
-        !p.ordner.join("profil").join("zustand.json").exists()
-            || !std::fs::read_to_string(p.ordner.join("profil").join("zustand.json"))
-                .expect("zustand.json")
+        !p.ordner.join("profil").join("state.json").exists()
+            || !std::fs::read_to_string(p.ordner.join("profil").join("state.json"))
+                .expect("state.json")
                 .contains("\"abschalt\""),
         "der abgeschaltete Eintrag steht nicht mehr im Soll des Profils"
     );
@@ -874,11 +874,11 @@ async fn ohne_anmeldung_am_server_startet_kein_tool() {
     p.kern.beenden().await;
 
     // Neustart mit demselben Profil und Tresor – aber der Server ist weg.
-    let zustand = p.ordner.join("profil").join("zustand.json");
-    let text = std::fs::read_to_string(&zustand).expect("zustand.json");
+    let zustand = p.ordner.join("profil").join("state.json");
+    let text = std::fs::read_to_string(&zustand).expect("state.json");
     assert!(text.contains("echo"), "der Soll-Zustand ist gespeichert");
     let text = text.replace(&p.basis, "http://127.0.0.1:9");
-    std::fs::write(&zustand, text).expect("zustand.json");
+    std::fs::write(&zustand, text).expect("state.json");
 
     let zweiter = Kern::starten(KernKonfig {
         profil: p.ordner.join("profil"),

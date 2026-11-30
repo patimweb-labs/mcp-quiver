@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Patrick Weppelmann
 
 //! Wo Geheimnisse liegen: in einer eigenen verschlüsselten Datei
-//! ([`DateiTresor`], `<profil>/tresor`) oder (für Tests) im Speicher.
+//! ([`DateiTresor`], `<profil>/vault`) oder (für Tests) im Speicher.
 //!
 //! Der Client legt dort ab:
 //! - `geraet-token` – das Token aus der Anmeldung beim Server,
@@ -33,7 +33,7 @@ pub trait Tresor: Send + Sync {
     }
 
     /// Nach „Neu beginnen“: den kaputten Stand endgültig beiseitelegen. Die
-    /// alten Dateien bleiben unter `.kaputt-<zeit>` erhalten.
+    /// alten Dateien bleiben unter `.broken-<time>` erhalten.
     fn neu_beginnen(&self) -> anyhow::Result<()> {
         Ok(())
     }
@@ -78,8 +78,8 @@ pub trait Tresor: Send + Sync {
 pub use crate::dateitresor::DateiTresor;
 
 impl DateiTresor {
-    /// Der Tresor des Clients in `<profil>/tresor` – mit dem **Hauptschlüssel**
-    /// des Systems statt `tresor.schluessel` neben den Daten.
+    /// Der Tresor des Clients in `<profil>/vault` – mit dem **Hauptschlüssel**
+    /// des Systems statt `vault.key` neben den Daten.
     ///
     /// Der Hauptschlüssel wird beim ersten Zugriff geholt (Schlüsselbund,
     /// sonst Datei im Profil); der Konstruktor selbst fragt nichts. Das ist

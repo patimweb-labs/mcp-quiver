@@ -43,6 +43,13 @@ Intune → **Geräte** → **Konfiguration** → **Erstellen** → **Benutzerdef
     Geräteverwaltung`.
 
 Die Werte landen in `HKLM\Software\Policies\mcp-quiver`; quiver liest sie nur.
+> Die Schlüssel heißen seit 0.8 `UpdateNotice` und `UpdateOffer`; die bisherigen
+> `UpdateHinweis` und `UpdateAngebot` werden **dauerhaft** weiter gelesen, die
+> ADMX-Richtlinien behalten ihre Namen. Wer die Werte direkt in die Registry
+> schreibt, kann die neuen Namen verwenden. Die Datei unter Linux heißt jetzt
+> `policy.json`; ein vorhandenes `vorgaben.json` wird weiter gelesen und die
+> neue Datei geht vor.
+
 Kein ADMX? Eine einzelne Registry-Vorlage mit denselben drei Werten tut es
 auch.
 
@@ -79,14 +86,14 @@ eigenen Einstellungen des Benutzers bleiben unberücksichtigt.
 
 ## Linux (ohne Intune)
 
-Root schreibt `/etc/mcp-quiver/vorgaben.json` (siehe
-`verteilung/vorgaben/vorgaben.json`) — Eigentümer root, Modus 0644. Eine Datei,
+Root schreibt `/etc/mcp-quiver/policy.json` (siehe
+`verteilung/vorgaben/policy.json`) — Eigentümer root, Modus 0644. Eine Datei,
 die welt-schreibbar ist oder nicht root gehört, wird ignoriert und protokolliert.
 
 ## Was die Geräte zeigen
 
 Der Client zeigt einen ruhigen Hinweis, wenn der Server eine neuere Version
-meldet. Liegt eine Vorgabe vor, kommt der Text aus `UpdateHinweis` (Vorgabe:
+meldet. Liegt eine Vorgabe vor, kommt der Text aus `UpdateNotice` (Vorgabe:
 „Version X kommt über die Geräteverwaltung“). Die Verwaltung listet jedes Gerät,
 dessen Client älter ist — siehe [updates.de.md](updates.de.md).
 

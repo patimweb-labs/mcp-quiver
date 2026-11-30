@@ -231,7 +231,7 @@ To try the macOS bundle without touching the real profile:
 
 ```bash
 profil=$(mktemp -d)
-QUIVER_PROFIL="$profil" QUIVER_MCP_ADRESSE=127.0.0.1:0 QUIVER_TRESOR=speicher \
+QUIVER_PROFILE="$profil" QUIVER_MCP_ADDRESS=127.0.0.1:0 QUIVER_VAULT=memory \
   ./dist/quiver.app/Contents/MacOS/quiver --headless
 # Ctrl+C ends it; "rm -rf $profil" afterwards
 ```

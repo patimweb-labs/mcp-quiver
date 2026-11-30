@@ -15,7 +15,7 @@
 //! kommt hier vom Server, der zweite von neuen lokalen Werten.
 //!
 //! Der Test macht das Überlappen fest: der erste Start hängt in der
-//! Startphase (`QUIVER_DEMO_WARTE_AUF`), der zweite läuft daneben fertig, erst
+//! Startphase (`QUIVER_DEMO_WAIT_FOR`), der zweite läuft daneben fertig, erst
 //! danach wird der erste freigegeben. Er darf die Werkzeugliste nicht mehr
 //! anfassen.
 //!
@@ -89,11 +89,11 @@ impl Geruest {
                         protokoll.to_string_lossy().to_string(),
                     ),
                     (
-                        "QUIVER_DEMO_WARTE_AUF".to_string(),
+                        "QUIVER_DEMO_WAIT_FOR".to_string(),
                         arm.to_string_lossy().to_string(),
                     ),
                     (
-                        "QUIVER_DEMO_FREIGABE".to_string(),
+                        "QUIVER_DEMO_RELEASE".to_string(),
                         frei.to_string_lossy().to_string(),
                     ),
                 ]),

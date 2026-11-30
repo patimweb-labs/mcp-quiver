@@ -1,4 +1,4 @@
-# mcp-quiver: ein Container, ein Port (8740), ein Volume (/daten).
+# mcp-quiver: ein Container, ein Port (8740), ein Volume (/data).
 #
 # Diese Datei ist der **Betriebsweg** und gleichzeitig die Vorlage für die
 # Prüfung: `tools/container-pruefung.sh` startet denselben Container mit
@@ -35,10 +35,16 @@ services:
     env_file:
       - .env
     environment:
-      QUIVER_DATEN: /daten
+      # Neue Namen (0.8). Ein vorhandener Name aus 0.7 (`QUIVER_DATEN`,
+      # `QUIVER_OEFFENTLICH`, …) wird weiter gelesen und gewinnt, wenn er
+      # gesetzt ist – eine bestehende Compose-Datei läuft also unverändert.
+      QUIVER_DATA: /data
       QUIVER_ADMIN_DIST: /opt/quiver/admin
     volumes:
-      - quiver-daten:/daten
+      # Der Name des Volumes bleibt `quiver-daten`: er ist keine Variable,
+      # sondern die Kennung vorhandener Daten. Ein neuer Name würde ein leeres
+      # Volume anlegen und den vorhandenen Stand stehen lassen.
+      - quiver-daten:/data
     read_only: true
     tmpfs:
       - /tmp:size=32m,mode=1777

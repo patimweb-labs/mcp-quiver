@@ -164,7 +164,7 @@ Stand gibt es sie nicht.
 
 - `muster-vue-{dark,light}.png` (1200 × 800) — dafür startet das Skript den
   Entwicklungs-Server selbst; es braucht weder Server noch Anmeldung. Das
-  Gegenstück erzeugt `QUIVER_BILDER=docs/bilder cargo test -p quiver-oberflaeche
+  Gegenstück erzeugt `QUIVER_IMAGES=docs/bilder cargo test -p quiver-oberflaeche
   --test muster`.
 - `admin-{dark,light}-{anmeldung,einrichtung,geschlossen}.png` (1440 × 900) —
   die Seiten vor der Anmeldung. Dafür genügt derselbe Entwicklungs-Server: das
@@ -180,7 +180,7 @@ Die Seiten **hinter** der Anmeldung schreibt `npm run bilder:benutzer`:
   `admin/dist` und einem Entra-Nachbau: ein erfundener Katalog (`example.test`),
   zwei Personen („Alex Beispiel“, „Ben Beispiel“), eine Gruppe aus Entra, eine
   lokale. Aus einem echten Profil entsteht bewusst kein Bild.
-  `QUIVER_BILD_SEITEN=bibliothek,gruppen` schreibt nur diese Seiten und lässt
+  `QUIVER_IMAGE_PAGES=bibliothek,gruppen` schreibt nur diese Seiten und lässt
   die übrigen unverändert.
 
 ## Prüfungen im Browser

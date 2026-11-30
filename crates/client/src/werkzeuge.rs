@@ -243,7 +243,7 @@ pub enum Geladen {
 
 /// Wo Programme und Werkzeug-Daten liegen – **nicht** im Profil.
 ///
-/// Im Profil bleiben allein Konfiguration (`zustand.json`), der eigene Tresor
+/// Im Profil bleiben allein Konfiguration (`state.json`), der eigene Tresor
 /// und das Protokoll. Programme und die Daten der Werkzeuge (Anmeldungen,
 /// Schlüssel) sind groß, gehören diesem Gerät und nicht dem Benutzerprofil im
 /// Netz – deshalb `data_local_dir` (unter Windows `%LOCALAPPDATA%`).

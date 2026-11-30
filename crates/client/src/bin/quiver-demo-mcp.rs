@@ -9,24 +9,24 @@
 //! - `QUIVER_DEMO_NAME`: Name für das Protokoll (z. B. `mail`).
 //! - `QUIVER_DEMO_TOOLS`: `name=Beschreibung;name2=Beschreibung2`.
 //! - `QUIVER_DEMO_LOG`: optional, Datei, an die jede Zeile angehängt wird.
-//! - `QUIVER_DEMO_GEHEIM`: optional; protokolliert wird nur, **ob** es gesetzt ist.
-//! - `QUIVER_DEMO_GEHEIM_ECHO`: optional; mit `1` steht der Geheimwert auch in
+//! - `QUIVER_DEMO_SECRET`: optional; protokolliert wird nur, **ob** es gesetzt ist.
+//! - `QUIVER_DEMO_SECRET_ECHO`: optional; mit `1` steht der Geheimwert auch in
 //!   der Antwort (Aufgabe 17 prüft daran die Maske des Protokolls).
-//! - `QUIVER_DEMO_FARBE`: optional; mit `1` bekommen die stderr-Zeilen
+//! - `QUIVER_DEMO_COLOR`: optional; mit `1` bekommen die stderr-Zeilen
 //!   ANSI-Farbcodes (das Protokoll muss sie entfernen).
-//! - `QUIVER_DEMO_WARTE_AUF` + `QUIVER_DEMO_FREIGABE`: Testhilfe. Existiert die
+//! - `QUIVER_DEMO_WAIT_FOR` + `QUIVER_DEMO_RELEASE`: Testhilfe. Existiert die
 //!   erste Datei beim Start, wird auf die zweite gewartet, bevor der Dienst
 //!   antwortet – so lässt sich ein Start anhalten (Aufgabe 12: Doppelstart).
-//! - `QUIVER_DEMO_LANGSAM_MS`: optional; jeder Werkzeugaufruf wartet so lange
+//! - `QUIVER_DEMO_SLOW_MS`: optional; jeder Werkzeugaufruf wartet so lange
 //!   (Paket 3: Frist je Aufruf).
-//! - `QUIVER_DEMO_FORTSCHRITT`: optional; so viele Fortschrittsmeldungen
+//! - `QUIVER_DEMO_PROGRESS`: optional; so viele Fortschrittsmeldungen
 //!   schickt jeder Aufruf (Paket 3: sie verlängern die Frist).
-//! - `QUIVER_DEMO_FORTSCHRITT_MS`: Abstand dazwischen (Standard 200 ms).
-//! - `QUIVER_DEMO_GROSS`: optional; die Antwort wird so viele Zeichen lang
+//! - `QUIVER_DEMO_PROGRESS_MS`: Abstand dazwischen (Standard 200 ms).
+//! - `QUIVER_DEMO_LARGE`: optional; die Antwort wird so viele Zeichen lang
 //!   (Paket 3: Größengrenzen).
-//! - `QUIVER_DEMO_VIELE`: optional; so viele Werkzeuge bietet der Server an
+//! - `QUIVER_DEMO_MANY`: optional; so viele Werkzeuge bietet der Server an
 //!   (Paket 3: höchstens 500).
-//! - `QUIVER_DEMO_UMGEBUNG`: optional; der Name einer Umgebungsvariablen, die
+//! - `QUIVER_DEMO_ENVIRONMENT`: optional; der Name einer Umgebungsvariablen, die
 //!   in die Antwort geschrieben wird (`gesetzt`/`leer`) – so prüft ein Test,
 //!   dass ein Werkzeug nicht die ganze Umgebung erbt (Paket 3).
 //! - `QUIVER_DEMO_PID`: optional, ein Ordner. Jeder Start legt dort eine Datei
@@ -52,9 +52,9 @@ struct Demo {
     name: String,
     werkzeuge: Vec<(String, String)>,
     geheim: Option<String>,
-    /// Mit `QUIVER_DEMO_GEHEIM_ECHO=1` steht der Geheimwert in jeder Antwort.
+    /// Mit `QUIVER_DEMO_SECRET_ECHO=1` steht der Geheimwert in jeder Antwort.
     echo_geheim: bool,
-    /// Mit `QUIVER_DEMO_FARBE=1` tragen die stderr-Zeilen ANSI-Farbcodes.
+    /// Mit `QUIVER_DEMO_COLOR=1` tragen die stderr-Zeilen ANSI-Farbcodes.
     farbe: bool,
     /// So lange wartet jeder Aufruf (Paket 3: Frist).
     langsam_ms: u64,
@@ -71,7 +71,7 @@ struct Demo {
 impl Demo {
     fn aus_umgebung() -> Self {
         let name = std::env::var("QUIVER_DEMO_NAME").unwrap_or_else(|_| "demo".into());
-        let werkzeuge: Vec<(String, String)> = match std::env::var("QUIVER_DEMO_VIELE")
+        let werkzeuge: Vec<(String, String)> = match std::env::var("QUIVER_DEMO_MANY")
             .ok()
             .and_then(|wert| wert.trim().parse::<usize>().ok())
         {
@@ -97,16 +97,16 @@ impl Demo {
         Self {
             name,
             werkzeuge,
-            geheim: std::env::var("QUIVER_DEMO_GEHEIM")
+            geheim: std::env::var("QUIVER_DEMO_SECRET")
                 .ok()
                 .filter(|wert| !wert.is_empty()),
-            echo_geheim: flagge("QUIVER_DEMO_GEHEIM_ECHO"),
-            farbe: flagge("QUIVER_DEMO_FARBE"),
-            langsam_ms: zahl("QUIVER_DEMO_LANGSAM_MS").unwrap_or(0),
-            fortschritte: zahl("QUIVER_DEMO_FORTSCHRITT").unwrap_or(0),
-            fortschritt_ms: zahl("QUIVER_DEMO_FORTSCHRITT_MS").unwrap_or(200),
-            gross: zahl("QUIVER_DEMO_GROSS").unwrap_or(0),
-            umgebung: std::env::var("QUIVER_DEMO_UMGEBUNG")
+            echo_geheim: flagge("QUIVER_DEMO_SECRET_ECHO"),
+            farbe: flagge("QUIVER_DEMO_COLOR"),
+            langsam_ms: zahl("QUIVER_DEMO_SLOW_MS").unwrap_or(0),
+            fortschritte: zahl("QUIVER_DEMO_PROGRESS").unwrap_or(0),
+            fortschritt_ms: zahl("QUIVER_DEMO_PROGRESS_MS").unwrap_or(200),
+            gross: zahl("QUIVER_DEMO_LARGE").unwrap_or(0),
+            umgebung: std::env::var("QUIVER_DEMO_ENVIRONMENT")
                 .ok()
                 .filter(|wert| !wert.trim().is_empty()),
         }
@@ -271,13 +271,13 @@ impl Drop for PidDatei {
 
 /// Testhilfe: erst auf die Freigabedatei warten, dann den Dienst anbieten.
 ///
-/// Nur wenn `QUIVER_DEMO_WARTE_AUF` beim Start **existiert**, wird gewartet –
+/// Nur wenn `QUIVER_DEMO_WAIT_FOR` beim Start **existiert**, wird gewartet –
 /// so kann ein Test einen Start festhalten, einen zweiten daneben setzen und
 /// den ersten danach freigeben.
 fn warte_auf_freigabe(demo: &Demo) {
     let (Ok(arm), Ok(frei)) = (
-        std::env::var("QUIVER_DEMO_WARTE_AUF"),
-        std::env::var("QUIVER_DEMO_FREIGABE"),
+        std::env::var("QUIVER_DEMO_WAIT_FOR"),
+        std::env::var("QUIVER_DEMO_RELEASE"),
     ) else {
         return;
     };

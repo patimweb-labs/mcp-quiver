@@ -8,8 +8,8 @@
 //! laufenden Instanz zeigen — und sich selbst beenden.
 //!
 //! Erkannt wird die laufende Instanz an einer **Sperrdatei** im Profil
-//! (`<profil>/instanz.sperre`, Paket 3): wer sie sperren kann, ist die erste
-//! Instanz. Daneben steht `<profil>/instanz.port` mit dem Port, auf dem sie
+//! (`<profil>/instance.lock`, Paket 3): wer sie sperren kann, ist die erste
+//! Instanz. Daneben steht `<profil>/instance.port` mit dem Port, auf dem sie
 //! lauscht — der wird **frei gewählt** (Port 0) und ist nur zum Zeigen da,
 //! nicht zum Erkennen. Der frühere Weg über „MCP-Port + 1“ war falsch: er
 //! kollidierte mit einem anderen Programm auf diesem Port und sagte nichts
@@ -40,10 +40,14 @@ pub const ANNAHME_FRIST: Duration = Duration::from_millis(500);
 /// So viele Verbindungen werden gleichzeitig angenommen.
 pub const VERBINDUNGEN_MAX: usize = 8;
 /// Die Sperrdatei im Profil: sie ist die Kennung „hier läuft eine Instanz“.
-pub const SPERRE: &str = "instanz.sperre";
+pub const SPERRE: &str = quiver_client::migration::INSTANCE_LOCK;
 /// Der Port der laufenden Instanz. Bewusst **nicht** gesperrt: nur so kommt
 /// die zweite Instanz an ihn heran (siehe Modulkopf).
-pub const PORT: &str = "instanz.port";
+pub const PORT: &str = quiver_client::migration::INSTANCE_PORT;
+/// Die Namen bis 0.7. Der neue Client muss auch eine **alte** laufende
+/// Instanz erkennen – sonst liefen nach einem Update zwei.
+pub const ALTE_SPERRE: &str = "instanz.sperre";
+pub const ALTER_PORT: &str = "instanz.port";
 
 /// Was die zweite Instanz schickt.
 const ANFORDERUNG: &str = "zeigen";
@@ -125,9 +129,19 @@ fn bedienen(strom: TcpStream, zustand: &TrayZustand) {
 /// ein Fehler heißt: es läuft keine.
 ///
 /// Der Port kommt aus der Sperrdatei. Fehlt sie oder ist sie frei, läuft
-/// niemand – dann wird auch nichts angefasst.
+/// niemand – dann wird auch nichts angefasst. Geprüft wird zuerst der neue
+/// Name, dann der alte aus 0.7: nach einem Update darf nie eine zweite
+/// Instanz neben einer alten laufen.
 pub fn zeigen_anfordern(profil: &Path) -> std::io::Result<()> {
-    let pfad = sperrpfad(profil);
+    match zeigen_ueber(profil, SPERRE, PORT) {
+        Ok(()) => Ok(()),
+        Err(fehler) => zeigen_ueber(profil, ALTE_SPERRE, ALTER_PORT).map_err(|_| fehler),
+    }
+}
+
+/// Wie [`zeigen_anfordern`], mit ausdrücklichen Dateinamen.
+fn zeigen_ueber(profil: &Path, sperre: &str, port: &str) -> std::io::Result<()> {
+    let pfad = profil.join(sperre);
     if !pfad.exists() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
@@ -148,7 +162,7 @@ pub fn zeigen_anfordern(profil: &Path) -> std::io::Result<()> {
             ))
         }
         Err(std::fs::TryLockError::WouldBlock) => {
-            let port = port_aus_datei(&portpfad(profil))?;
+            let port = port_aus_datei(&profil.join(port))?;
             zeigen_an(port)
         }
         Err(std::fs::TryLockError::Error(fehler)) => Err(fehler),
@@ -271,6 +285,50 @@ mod tests {
         let zweiter = Waechter::belegen(&profil, zustand);
         assert!(zweiter.is_err(), "dieselbe Sperrdatei zweimal belegt");
         assert_ne!(erster.adresse().port(), 0);
+        std::fs::remove_dir_all(&profil).ok();
+    }
+
+    /// Nach einem Update läuft vielleicht noch die **alte** Fassung (0.7) mit
+    /// `instanz.sperre`/`instanz.port`. Der neue Client muss sie erkennen –
+    /// sonst liefen zwei Instanzen.
+    #[test]
+    fn eine_alte_instanz_wird_erkannt() {
+        let profil = ordner();
+        let (zustand, empfaenger) = zustand();
+        // Die alte Sperrdatei halten (wie es die laufende alte Fassung täte).
+        let sperre = profil.join(ALTE_SPERRE);
+        let datei = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(&sperre)
+            .expect("Sperrdatei");
+        datei.try_lock().expect("frei");
+        // Der alte Port steht in `instanz.port`; ein Horcher antwortet.
+        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).expect("Port");
+        std::fs::write(
+            profil.join(ALTER_PORT),
+            format!("{}\n", listener.local_addr().expect("Adresse").port()),
+        )
+        .expect("Portdatei");
+        let horcher = std::thread::spawn(move || {
+            if let Ok((strom, _)) = listener.accept() {
+                bedienen(strom, &zustand);
+            }
+        });
+
+        assert!(
+            zeigen_anfordern(&profil).is_ok(),
+            "die alte Instanz antwortet"
+        );
+        assert_eq!(
+            empfaenger
+                .recv_timeout(Duration::from_secs(2))
+                .expect("Befehl angekommen"),
+            Befehl::Zeigen
+        );
+        let _ = horcher.join();
         std::fs::remove_dir_all(&profil).ok();
     }
 
