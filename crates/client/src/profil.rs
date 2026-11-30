@@ -126,7 +126,7 @@ impl Profil {
     /// im Fenster. Die kaputte Datei bleibt unter `.broken-<time>` erhalten
     /// und wird **nicht** stillschweigend durch einen leeren Stand ersetzt.
     pub fn laden_mit_hinweis(ordner: &Path) -> (Self, Option<String>) {
-        let pfad = ordner.join(crate::migration::STATE);
+        let pfad = crate::migration::pfad(ordner, crate::migration::STATE);
         let text = match std::fs::read_to_string(&pfad) {
             Ok(text) => text,
             Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => {
@@ -168,7 +168,7 @@ impl Profil {
     /// Der Zwischenweg über [`crate::rechte::schreiben_atomar`] sorgt dafür,
     /// dass die Datei nie halb und nie für andere lesbar auf der Platte liegt.
     pub fn speichern(&self, ordner: &Path) -> anyhow::Result<()> {
-        let ziel = ordner.join(crate::migration::STATE);
+        let ziel = crate::migration::pfad(ordner, crate::migration::STATE);
         let text = serde_json::to_vec_pretty(self)?;
         crate::rechte::schreiben_atomar(&ziel, &text)
     }

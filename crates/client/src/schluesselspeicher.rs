@@ -170,9 +170,10 @@ impl Datei {
         Self { pfad: pfad.into() }
     }
 
-    /// Die Datei im Profil (`<profil>/vault/vault.key`).
+    /// Die Datei im Profil (`<profil>/vault/vault.key`, früher
+    /// `tresor/tresor.schluessel`).
     pub fn im_profil(profil: &Path) -> Self {
-        Self::neu(profil.join(crate::migration::VAULT).join(DATEI_NAME))
+        Self::neu(crate::migration::im_tresor(profil, DATEI_NAME))
     }
 
     pub fn pfad(&self) -> &Path {

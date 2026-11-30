@@ -10,8 +10,9 @@
 //! - die neuen Dateien und Ordner sind da, die alten nicht mehr,
 //! - die Inhalte sind dieselben (gelesen über die Aliasnamen),
 //! - der alte Tresor ist am neuen Ort lesbar,
-//! - liegen alter und neuer Name beide da, gewinnt der neue und der alte
-//!   wandert als `<name>.old-<zeit>` daneben,
+//! - liegen alter und neuer Name beide da, gewinnt der neue (sofern er nicht
+//!   leer ist); der alte bleibt liegen und wird **nicht** beiseitegelegt,
+//! - ein misslungener Umzug kostet nichts: dann gelten eben die alten Namen,
 //! - ein zweiter Start ändert nichts mehr.
 
 use std::net::SocketAddr;
@@ -179,17 +180,84 @@ async fn liegen_beide_namen_da_gewinnt_der_neue() {
     );
     kern.beenden().await;
 
-    // Der alte Stand liegt vollständig daneben und wurde nicht gelöscht.
-    let beiseite: Vec<String> = std::fs::read_dir(&profil)
+    // Der alte Stand liegt vollständig daneben – an seinem alten Namen. Es
+    // wird nichts verschoben und nichts gelöscht: der neue Name ist lesbar,
+    // also bleibt der alte als Sicherheit liegen.
+    assert_eq!(
+        std::fs::read_to_string(profil.join("zustand.json")).expect("lesbar"),
+        r#"{"benutzer":"alt"}"#
+    );
+    let verschoben: Vec<String> = std::fs::read_dir(&profil)
         .expect("Ordner")
         .flatten()
         .map(|eintrag| eintrag.file_name().to_string_lossy().to_string())
-        .filter(|name| name.starts_with("zustand.json.old-"))
+        .filter(|name| name.contains(".old-"))
         .collect();
-    assert_eq!(beiseite.len(), 1, "{beiseite:?}");
+    assert!(verschoben.is_empty(), "{verschoben:?}");
+
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+/// Ein leerer neuer Stand (etwa von einer Fassung, die den alten nicht
+/// gefunden hat) verdrängt den alten mit Inhalt nicht.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ein_leerer_neuer_zustand_verliert_den_alten_nicht() {
+    let ordner = neuer_ordner("leer-neu");
+    let profil = ordner.join("profil");
+    std::fs::create_dir_all(&profil).expect("Profil");
+    std::fs::write(
+        profil.join("zustand.json"),
+        r#"{"server_url":"http://127.0.0.1:8080","benutzer":"alt"}"#,
+    )
+    .expect("Datei");
+    std::fs::write(profil.join("state.json"), "").expect("Datei");
+
+    let kern = Kern::starten(konfig(&profil)).await.expect("Start");
     assert_eq!(
-        std::fs::read_to_string(profil.join(&beiseite[0])).expect("lesbar"),
-        r#"{"benutzer":"alt"}"#
+        kern.modell().borrow().benutzer.as_deref(),
+        Some("alt"),
+        "der alte Stand gilt weiter"
+    );
+    kern.beenden().await;
+
+    // Der Umzug legt bei „beide da“ nichts beiseite.
+    assert!(profil.join("zustand.json").is_file());
+    let verschoben: Vec<String> = std::fs::read_dir(&profil)
+        .expect("Ordner")
+        .flatten()
+        .map(|eintrag| eintrag.file_name().to_string_lossy().to_string())
+        .filter(|name| name.contains(".old-"))
+        .collect();
+    assert!(verschoben.is_empty(), "{verschoben:?}");
+
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+/// Ein Tresor im alten Stand bleibt über den Auflöser lesbar und
+/// beschreibbar – auch wenn ein leerer neuer Ordner daneben liegt.
+#[test]
+fn ein_alter_tresor_bleibt_erreichbar() {
+    let ordner = neuer_ordner("alter-tresor");
+    let profil = ordner.join("profil");
+    altes_profil(&profil);
+    std::fs::create_dir_all(profil.join("vault")).expect("Ordner");
+    std::fs::write(profil.join("vault/vault.json"), "").expect("Datei");
+
+    let ordner_tresor = migration::tresor(&profil);
+    assert_eq!(ordner_tresor, profil.join("tresor"), "der alte gilt");
+    let tresor = DateiTresor::im_ordner(&ordner_tresor);
+    assert_eq!(
+        tresor.lesen("geraet-token").expect("lesbar").as_deref(),
+        Some("geheim-4711")
+    );
+    tresor.schreiben("neu", "wert").expect("schreibbar");
+    assert!(profil.join("tresor/tresor.json").is_file());
+    assert_eq!(
+        std::fs::metadata(profil.join("vault/vault.json"))
+            .expect("Datei")
+            .len(),
+        0,
+        "der leere neue Tresor bleibt unberührt"
     );
 
     let _ = std::fs::remove_dir_all(&ordner);

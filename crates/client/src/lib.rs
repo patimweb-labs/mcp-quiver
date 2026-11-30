@@ -2347,11 +2347,15 @@ async fn sitzungen_lauf(innen: Arc<Innen>) {
 /// nicht. Der Port taugt dafür nicht: zwei Profile dürfen nebeneinander laufen.
 fn profil_sperren(profil: &Path) -> anyhow::Result<std::fs::File> {
     std::fs::create_dir_all(profil)?;
+    // `core.lock` – oder der alte Name, wenn der Umzug nicht ging. Dann wird
+    // die alte Sperre belegt, und der nächste Start findet sie vor.
+    let ziel = migration::pfad(profil, migration::CORE_LOCK);
     // Läuft noch eine **alte** Fassung (0.7), hält sie `kern.sperre`. Der
     // Umzug hat sie dann stehen lassen; hier wird sie erkannt, damit nicht
-    // zwei Kerne auf demselben Profil arbeiten.
-    let alt = profil.join("kern.sperre");
-    if alt.exists() && !migration::ist_frei(&alt) {
+    // zwei Kerne auf demselben Profil arbeiten. Ist die alte Sperre selbst
+    // die, die gleich belegt wird, erledigt das der `try_lock` darunter.
+    let alt = profil.join(migration::CORE_LOCK_ALT);
+    if alt != ziel && alt.exists() && !migration::ist_frei(&alt) {
         anyhow::bail!(
             "Das Profil {} wird schon benutzt – bitte nur ein quiver je Profil starten",
             profil.display()
@@ -2361,7 +2365,7 @@ fn profil_sperren(profil: &Path) -> anyhow::Result<std::fs::File> {
         .create(true)
         .truncate(false)
         .write(true)
-        .open(profil.join(migration::CORE_LOCK))?;
+        .open(&ziel)?;
     match datei.try_lock() {
         Ok(()) => Ok(datei),
         Err(_) => anyhow::bail!(
@@ -3268,10 +3272,6 @@ impl Kern {
                 konfig.profil.display()
             );
         }
-        // Einmalig die deutschen Namen aus 0.7 auf die englischen bringen,
-        // bevor irgendetwas gelesen oder gesperrt wird. Ein zweiter Aufruf
-        // ändert nichts.
-        migration::profil_migrieren(&konfig.profil);
         // Was das Betriebssystem sonst noch mitschreiben lässt, steht im
         // Fenster – eine stille Annahme wäre hier zu wenig.
         let rechte_hinweis = rechte::rechte_warnung(&konfig.profil);
@@ -3296,6 +3296,14 @@ impl Kern {
                 }
             }
         };
+        // Einmalig die deutschen Namen aus 0.7 auf die englischen bringen –
+        // **hinter** der Profilsperre, damit kein zweiter Kern mitten im
+        // Umzug steckt (das gilt auch für `--headless`, wo es keine
+        // Instanzprüfung davor gibt). Ein zweiter Aufruf ändert nichts.
+        let umzug = migration::profil_migrieren(&konfig.profil);
+        if let Some(hinweis) = umzug.hinweis() {
+            tracing::warn!("{hinweis}");
+        }
         let (mut gespeichert, mut profil_hinweis) =
             profil::Profil::laden_mit_hinweis(&konfig.profil);
         if let Some(hinweis) = rechte_hinweis {

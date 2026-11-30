@@ -333,7 +333,8 @@ impl Freigabe {
 
     /// Der Ordner der zwischengespeicherten Listen.
     fn ordner(&self) -> PathBuf {
-        self.profil.join(crate::migration::RELEASES)
+        // `releases/` oder der alte Name `freigabe/`.
+        crate::migration::ordner(&self.profil, crate::migration::RELEASES)
     }
 
     /// Wo die Liste einer Fassung zwischengespeichert ist.
@@ -637,7 +638,7 @@ impl Vertrauen {
     /// Das Vertrauen eines Profils (`<profil>/trust.json`).
     pub fn neu(profil: &Path) -> Self {
         Self {
-            pfad: profil.join(crate::migration::TRUST),
+            pfad: crate::migration::pfad(profil, crate::migration::TRUST),
         }
     }
 

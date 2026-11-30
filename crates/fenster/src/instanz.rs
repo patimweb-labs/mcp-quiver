@@ -46,8 +46,8 @@ pub const SPERRE: &str = quiver_client::migration::INSTANCE_LOCK;
 pub const PORT: &str = quiver_client::migration::INSTANCE_PORT;
 /// Die Namen bis 0.7. Der neue Client muss auch eine **alte** laufende
 /// Instanz erkennen – sonst liefen nach einem Update zwei.
-pub const ALTE_SPERRE: &str = "instanz.sperre";
-pub const ALTER_PORT: &str = "instanz.port";
+pub const ALTE_SPERRE: &str = quiver_client::migration::INSTANCE_LOCK_ALT;
+pub const ALTER_PORT: &str = quiver_client::migration::INSTANCE_PORT_ALT;
 
 /// Was die zweite Instanz schickt.
 const ANFORDERUNG: &str = "zeigen";
@@ -202,11 +202,18 @@ fn anfrage_lesen(strom: &TcpStream) -> Option<String> {
 }
 
 fn sperrpfad(profil: &Path) -> PathBuf {
-    profil.join(SPERRE)
+    // `instance.lock` – oder der alte Name, wenn der Umzug nicht ging.
+    quiver_client::migration::pfad(profil, SPERRE)
 }
 
 fn portpfad(profil: &Path) -> PathBuf {
-    profil.join(PORT)
+    // Der Port gehört zum Namen der Sperre: sonst sucht die zweite Instanz ihn
+    // unter dem anderen Namen und sähe die laufende Instanz nicht.
+    if sperrpfad(profil) == profil.join(SPERRE) {
+        profil.join(PORT)
+    } else {
+        profil.join(ALTER_PORT)
+    }
 }
 
 /// Den Port schreiben (nur den Port, sonst nichts). Über eine Zwischendatei

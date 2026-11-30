@@ -68,7 +68,8 @@ impl Einstellungen {
 }
 
 fn pfad(ordner: &Path) -> PathBuf {
-    ordner.join(DATEI)
+    // `ui.json` oder der alte Name `oberflaeche.json` – je nachdem, was da ist.
+    quiver_client::migration::pfad(ordner, DATEI)
 }
 
 #[cfg(test)]

@@ -278,7 +278,8 @@ impl Protokoll {
     pub fn neu(profil: &Path) -> Self {
         let (zaehler, _) = tokio::sync::watch::channel(0);
         let protokoll = Self {
-            ordner: profil.join(ORDNER),
+            // `logs/` oder der alte Name `protokoll/`.
+            ordner: crate::migration::ordner(profil, ORDNER),
             aufrufe: Mutex::new(VecDeque::new()),
             zeilen: Mutex::new(VecDeque::new()),
             geheimnisse: Mutex::new(Vec::new()),

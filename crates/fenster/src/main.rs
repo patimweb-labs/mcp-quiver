@@ -49,12 +49,9 @@ fn main() -> anyhow::Result<()> {
         EndeGrund::ZweiteInstanz.protokollieren();
         return Ok(());
     }
-    // Einmalig die deutschen Namen aus 0.7 auf die englischen bringen. Ein
-    // zweiter Start ändert nichts.
-    let umzug = quiver_client::migration::profil_migrieren(&konfig.profil);
-    if let Some(hinweis) = umzug.hinweis() {
-        tracing::warn!("{hinweis}");
-    }
+    // Der Umzug der Namen (0.7 → 0.8) läuft **im Kern, hinter der
+    // Profilsperre** – auch bei `--headless`, wo es keine Instanzprüfung
+    // davor gibt. So steckt kein zweiter Prozess mitten im Umzug.
     // Die Aufstellung dieses Prozesses: nur Pfade, die dazu gehören, werden
     // angefasst (Marke, Sicherung, Neustart).
     let eigen = konfig.aufstellung.programm.clone();

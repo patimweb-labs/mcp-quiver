@@ -371,7 +371,8 @@ pub struct Marke {
 }
 
 fn marke_pfad(profil: &Path) -> PathBuf {
-    profil.join(MARKE)
+    // `update-pending.json` oder der alte Name `update-offen.json`.
+    crate::migration::pfad(profil, MARKE)
 }
 
 /// Gehören die Pfade einer Marke zu dieser Installation?
@@ -481,7 +482,12 @@ pub fn bestaetigen(profil: &Path, eigen: &Path) {
 /// nachdem dieser Prozess das Profil freigegeben hat.
 pub fn neustart_vormerken(profil: &Path, programm: &Path) -> anyhow::Result<()> {
     let text = serde_json::to_string(&programm.to_path_buf())?;
-    crate::rechte::schreiben_atomar(&profil.join(NEUSTART), text.as_bytes())
+    crate::rechte::schreiben_atomar(&neustart_pfad(profil), text.as_bytes())
+}
+
+/// `update-restart.json` oder der alte Name `update-neustart.json`.
+fn neustart_pfad(profil: &Path) -> PathBuf {
+    crate::migration::pfad(profil, NEUSTART)
 }
 
 /// Einen vorgemerkten Neustart übernehmen (einmal).
@@ -489,7 +495,7 @@ pub fn neustart_vormerken(profil: &Path, programm: &Path) -> anyhow::Result<()> 
 /// Nur das eigene Programm: eine Bitte um einen Start irgendeines Pfades wird
 /// verworfen, ohne etwas anzufassen.
 pub fn neustart_uebernehmen(profil: &Path, eigen: &Path) -> Option<PathBuf> {
-    let pfad = profil.join(NEUSTART);
+    let pfad = neustart_pfad(profil);
     let text = std::fs::read_to_string(&pfad).ok()?;
     let _ = std::fs::remove_file(&pfad);
     let programm: PathBuf = serde_json::from_str(&text).ok()?;

@@ -96,9 +96,20 @@ enum Herkunft {
     Haupt(Option<PathBuf>),
 }
 
+/// Wo der Tresor liegt.
+#[derive(Debug, Clone)]
+enum Ort {
+    /// Ein fester Ordner (Werkzeuge, Tests).
+    Fest(PathBuf),
+    /// Im Profil: der Ordner wird bei **jedem** Zugriff aufgelöst
+    /// (`vault/`, sonst `tresor/`). Ein gemerkter Pfad ginge am Umzug vorbei
+    /// und legte neben dem vollen alten Tresor einen leeren neuen an.
+    Profil(PathBuf),
+}
+
 /// Ein Tresor in einem Ordner.
 pub struct DateiTresor {
-    ordner: PathBuf,
+    ort: Ort,
     /// `Some(text)`, wenn der Tresor nicht lesbar war. Dann wird **nichts**
     /// geschrieben und kein neuer Schlüssel erzeugt, bis der User „Neu
     /// beginnen“ wählt.
@@ -120,7 +131,7 @@ impl std::fmt::Debug for DateiTresor {
     /// Nie Werte, nur der Ordner.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DateiTresor")
-            .field("ordner", &self.ordner)
+            .field("ordner", &self.ordner())
             .field("herkunft", &self.herkunft)
             .finish_non_exhaustive()
     }
@@ -145,7 +156,7 @@ impl DateiTresor {
     /// ein absichtlich blockierter Tresor nicht zehn Sekunden kosten.
     pub fn mit_frist(ordner: impl Into<PathBuf>, frist: Duration) -> Self {
         Self {
-            ordner: ordner.into(),
+            ort: Ort::Fest(ordner.into()),
             kaputt: Mutex::new(None),
             hinweis: Mutex::new(None),
             herkunft: Herkunft::Datei,
@@ -154,13 +165,13 @@ impl DateiTresor {
         }
     }
 
-    /// Der Tresor des Clients in `<profil>/tresor`: der Schlüssel kommt aus
-    /// dem Hauptschlüssel des Systems (Rückfall: Datei im Profil), nicht aus
-    /// einer Datei neben den Daten.
+    /// Der Tresor des Clients in `<profil>/vault` (früher `tresor/`): der
+    /// Schlüssel kommt aus dem Hauptschlüssel des Systems (Rückfall: Datei im
+    /// Profil), nicht aus einer Datei neben den Daten.
     pub fn im_profil(profil: impl Into<PathBuf>) -> Self {
         let profil = profil.into();
         Self {
-            ordner: profil.join(crate::migration::VAULT),
+            ort: Ort::Profil(profil.clone()),
             kaputt: Mutex::new(None),
             hinweis: Mutex::new(None),
             herkunft: Herkunft::Haupt(Some(profil)),
@@ -191,7 +202,7 @@ impl DateiTresor {
     /// einem Schlüsselbund und nicht aus dem Profil.
     pub fn mit_haupt(ordner: impl Into<PathBuf>, haupt: Arc<Hauptschluessel>) -> Self {
         Self {
-            ordner: ordner.into(),
+            ort: Ort::Fest(ordner.into()),
             kaputt: Mutex::new(None),
             hinweis: Mutex::new(None),
             herkunft: Herkunft::Haupt(None),
@@ -200,9 +211,18 @@ impl DateiTresor {
         }
     }
 
-    /// Der Ordner des Tresors.
-    pub fn ordner(&self) -> &Path {
-        &self.ordner
+    /// Der Ordner des Tresors (aufgelöst: `vault/`, sonst `tresor/`).
+    pub fn ordner(&self) -> PathBuf {
+        match &self.ort {
+            Ort::Fest(ordner) => ordner.clone(),
+            Ort::Profil(profil) => crate::migration::tresor(profil),
+        }
+    }
+
+    /// Eine Datei im Tresorordner (`vault.json`, `vault.key`, `vault.lock`) –
+    /// aufgelöst, damit ein liegengebliebener alter Name weiter benutzt wird.
+    fn datei(&self, neu: &str) -> PathBuf {
+        crate::migration::pfad(&self.ordner(), neu)
     }
 
     /// Warum der Tresor nicht lesbar ist (für das Fenster).
@@ -260,7 +280,7 @@ impl DateiTresor {
             &["vault.json", "vault.key"]
         };
         for name in namen {
-            let pfad = self.ordner.join(name);
+            let pfad = self.datei(name);
             if pfad.exists() {
                 let ziel = kaputt_pfad(&pfad);
                 if ziel.exists() {
@@ -310,7 +330,7 @@ impl DateiTresor {
     // ------------------------------------------------------------ innen
 
     fn ordner_anlegen(&self) -> anyhow::Result<()> {
-        crate::rechte::ordner_anlegen(&self.ordner)?;
+        crate::rechte::ordner_anlegen(&self.ordner())?;
         Ok(())
     }
 
@@ -325,12 +345,13 @@ impl DateiTresor {
     /// „gerade gesperrt“.
     fn sperren(&self) -> anyhow::Result<Sperre> {
         self.ordner_anlegen()?;
-        let prozess = prozesssperre(&self.ordner);
+        let ordner = self.ordner();
+        let prozess = prozesssperre(&ordner);
         let prozess = prozess
             .lock()
             .unwrap_or_else(|vergiftet| vergiftet.into_inner());
 
-        let pfad = self.ordner.join("vault.lock");
+        let pfad = crate::migration::pfad(&ordner, crate::migration::VAULT_LOCK);
         let datei = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -433,7 +454,7 @@ impl DateiTresor {
 
     /// Der alte Schlüssel aus der Datei neben den Daten.
     fn dateischluessel(&self) -> anyhow::Result<[u8; 32]> {
-        let pfad = self.ordner.join("vault.key");
+        let pfad = self.datei(crate::migration::VAULT_KEY);
         match fs::read(&pfad) {
             Ok(bytes) => bytes
                 .try_into()
@@ -442,7 +463,7 @@ impl DateiTresor {
                 // Ein Tresor **ohne** Schlüssel wird nie stillschweigend mit
                 // einem neuen Schlüssel überschrieben: die Werte wären sonst
                 // endgültig verloren, ohne dass es jemand merkt.
-                if self.ordner.join("vault.json").exists() {
+                if self.datei(crate::migration::VAULT_DATA).exists() {
                     return Err(self.kaputt("Der Schlüssel des Tresors fehlt"));
                 }
                 let mut neu = [0u8; 32];
@@ -456,7 +477,7 @@ impl DateiTresor {
 
     fn laden(&self) -> anyhow::Result<BTreeMap<String, String>> {
         self.pruefen()?;
-        let pfad = self.ordner.join("vault.json");
+        let pfad = self.datei(crate::migration::VAULT_DATA);
         let text = match fs::read_to_string(&pfad) {
             Ok(text) => text,
             Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => {
@@ -499,7 +520,7 @@ impl DateiTresor {
 
     /// Den alten Schlüssel neben den Daten lesen, wenn es ihn gibt.
     fn alten_schluessel_lesen(&self) -> Option<[u8; 32]> {
-        let bytes = fs::read(self.ordner.join("vault.key")).ok()?;
+        let bytes = fs::read(self.datei(crate::migration::VAULT_KEY)).ok()?;
         bytes.try_into().ok()
     }
 
@@ -540,7 +561,7 @@ impl DateiTresor {
             .as_ref()
             .is_some_and(|haupt| haupt.art() == Speicherart::System);
         if system {
-            let datei = self.ordner.join("vault.key");
+            let datei = self.datei(crate::migration::VAULT_KEY);
             match fs::remove_file(&datei) {
                 Ok(()) => tracing::info!("alter Dateischlüssel des Tresors entfernt"),
                 Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => {}
@@ -605,7 +626,7 @@ impl DateiTresor {
             data: B64.encode(daten),
         };
         schreiben_atomar(
-            &self.ordner.join("vault.json"),
+            &self.datei(crate::migration::VAULT_DATA),
             serde_json::to_string(&huelle)?.as_bytes(),
         )
     }
@@ -744,6 +765,30 @@ mod tests {
         tresor.loeschen("a").unwrap();
         assert_eq!(zweiter.lesen("a").unwrap(), None);
         tresor.loeschen("gibt-es-nicht").unwrap();
+    }
+
+    /// Der Tresor im Profil löst seinen Ordner bei **jedem** Zugriff auf: ein
+    /// `tresor/` mit Inhalt gilt, ein leerer `vault/` daneben nicht – und ein
+    /// späterer Umzug wird mitgemacht, statt einen leeren Tresor anzulegen.
+    #[test]
+    fn der_tresorordner_wird_bei_jedem_zugriff_aufgeloest() {
+        let ordner = tempfile::tempdir().unwrap();
+        let profil = ordner.path();
+        fs::create_dir_all(profil.join("tresor")).unwrap();
+        fs::write(profil.join("tresor/tresor.json"), "geheim").unwrap();
+        let tresor = DateiTresor::im_profil(profil);
+        assert_eq!(tresor.ordner(), profil.join("tresor"));
+
+        // Ein leerer neuer Ordner daneben ändert nichts.
+        fs::create_dir_all(profil.join("vault")).unwrap();
+        fs::write(profil.join("vault/vault.json"), "").unwrap();
+        assert_eq!(tresor.ordner(), profil.join("tresor"));
+
+        // Nach dem Umzug gilt der neue Name – ohne dass jemand den Pfad
+        // nachziehen musste.
+        fs::remove_dir_all(profil.join("vault")).unwrap();
+        fs::rename(profil.join("tresor"), profil.join("vault")).unwrap();
+        assert_eq!(tresor.ordner(), profil.join("vault"));
     }
 
     #[cfg(unix)]
