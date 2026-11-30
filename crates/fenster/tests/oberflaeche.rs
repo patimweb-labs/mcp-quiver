@@ -2807,14 +2807,15 @@ fn getrennt_zeigt_den_fehlertext() {
 }
 
 fn temp_ordner() -> PathBuf {
-    let stempel = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("Systemzeit nach 1970")
-        .as_nanos();
+    // Prozessnummer **und** Zähler: die Uhr zählt unter macOS nur in
+    // Mikrosekunden, zwei gleichzeitige Tests bekämen sonst denselben Ordner.
+    static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let pfad = std::env::temp_dir().join(format!(
-        "quiver-fenster-test-{}-{stempel}",
+        "quiver-fenster-test-{}-{nummer}",
         std::process::id()
     ));
+    std::fs::remove_dir_all(&pfad).ok();
     std::fs::create_dir_all(&pfad).expect("Ordner");
     pfad
 }

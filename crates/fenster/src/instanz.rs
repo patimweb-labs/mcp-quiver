@@ -220,14 +220,15 @@ mod tests {
     use crate::tray::{Befehl, TrayZustand};
 
     fn ordner() -> PathBuf {
-        let stempel = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("Systemzeit nach 1970")
-            .as_nanos();
+        // Zähler statt Uhr: unter macOS zählt sie nur in Mikrosekunden,
+        // zwei gleichzeitige Tests teilten sich sonst Sperrdatei und Port.
+        static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let pfad = std::env::temp_dir().join(format!(
-            "quiver-fenster-instanz-{}-{stempel}",
+            "quiver-fenster-instanz-{}-{nummer}",
             std::process::id()
         ));
+        std::fs::remove_dir_all(&pfad).ok();
         std::fs::create_dir_all(&pfad).expect("Ordner");
         pfad
     }
