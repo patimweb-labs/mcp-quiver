@@ -1,0 +1,29 @@
+{
+  "body": {
+    "art": "entra",
+    "benutzer": {
+      "email": "test@example.test",
+      "entra": [],
+      "geraete": 0,
+      "gesperrt": false,
+      "gruppen": [
+        {
+          "aus_entra": false,
+          "aus_geraet": false,
+          "entra_ids": [],
+          "gruppe": "team",
+          "seit": "<zeit>",
+          "titel": "Team Betrieb",
+          "von": "root@example.test",
+          "von_hand": true
+        }
+      ],
+      "name": "Test Person",
+      "oid": "11111111-2222-3333-4444-555555555555",
+      "rolle": "benutzer",
+      "token_stand": "gueltig",
+      "zuletzt": null
+    }
+  },
+  "status": 200
+}

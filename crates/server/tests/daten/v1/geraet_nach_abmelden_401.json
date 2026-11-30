@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "Token gehört zu keinem Gerät"
+  },
+  "status": 401
+}

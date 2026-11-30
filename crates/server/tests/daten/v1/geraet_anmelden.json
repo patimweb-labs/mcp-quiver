@@ -1,0 +1,14 @@
+{
+  "body": {
+    "geraet": {
+      "gesperrt": false,
+      "gruppen": [
+        "team"
+      ],
+      "id": "<geraete-id>",
+      "name": "Testrechner"
+    },
+    "token": "<geraetetoken>"
+  },
+  "status": 200
+}

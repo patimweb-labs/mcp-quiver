@@ -1,0 +1,15 @@
+{
+  "body": [
+    {
+      "aus_entra": false,
+      "aus_geraet": false,
+      "entra_ids": [],
+      "gruppe": "team",
+      "seit": "<zeit>",
+      "titel": "Team Betrieb",
+      "von": "root@example.test",
+      "von_hand": true
+    }
+  ],
+  "status": 200
+}

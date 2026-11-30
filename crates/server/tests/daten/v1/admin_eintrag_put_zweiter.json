@@ -1,0 +1,34 @@
+{
+  "body": {
+    "aktiv": true,
+    "anmeldung": {
+      "abmelden": [
+        "abmelden"
+      ],
+      "anmelden": [
+        "anmelden"
+      ],
+      "status": [
+        "status"
+      ]
+    },
+    "beschreibung": "Werkzeuge für die Lieferkette",
+    "einrichtung": {
+      "einrichten": [
+        "einrichten"
+      ]
+    },
+    "felder": [],
+    "herkunft": "eigen",
+    "id": "devops",
+    "laufzeit": {
+      "argumente": [],
+      "art": "stdio",
+      "befehl": "quiver-devops",
+      "umgebung": {}
+    },
+    "titel": "DevOps",
+    "version": "2.0.0"
+  },
+  "status": 200
+}

@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "Eintrag wetter wurde inzwischen geändert; bitte neu laden"
+  },
+  "status": 409
+}

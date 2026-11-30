@@ -1,0 +1,18 @@
+{
+  "body": {
+    "art": "root",
+    "benutzer": {
+      "email": "root@example.test",
+      "entra": [],
+      "geraete": 0,
+      "gesperrt": false,
+      "gruppen": [],
+      "name": "Root",
+      "oid": "root",
+      "rolle": "root",
+      "token_stand": "neu_anmelden",
+      "zuletzt": "<zeit>"
+    }
+  },
+  "status": 200
+}

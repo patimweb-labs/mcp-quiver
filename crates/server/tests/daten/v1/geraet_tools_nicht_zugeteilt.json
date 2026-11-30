@@ -1,0 +1,13 @@
+{
+  "body": {
+    "fehler": "dieses Programm gehört nicht zum Soll dieses Geräts"
+  },
+  "bytes": 66,
+  "headers": {
+    "cache-control": "no-store",
+    "content-length": "66",
+    "content-type": "application/json"
+  },
+  "sha256": "0a77b9aafad1515b35738b2237a276483d0c6dd5d0fc0555030797274f24713b",
+  "status": 403
+}

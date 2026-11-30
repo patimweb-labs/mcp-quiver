@@ -1,0 +1,17 @@
+{
+  "body": {
+    "email": "test@example.test",
+    "geraete": 0,
+    "gruppen": [
+      {
+        "gruppe": "team",
+        "titel": "Team Betrieb"
+      }
+    ],
+    "name": "Test Person",
+    "oid": "11111111-2222-3333-4444-555555555555",
+    "rolle": "benutzer",
+    "tools": 2
+  },
+  "status": 200
+}

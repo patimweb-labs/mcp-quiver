@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "Code hat nicht die Form XXXX-XXXX"
+  },
+  "status": 400
+}

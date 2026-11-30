@@ -1,0 +1,110 @@
+{
+  "body": [
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/geraete/{id} – Gerät geändert (id=<geraete-id>)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "Einmal-Code",
+      "anzahl": 1,
+      "art": "geraet",
+      "text": "Gerät <geraete-id> eingebunden",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "POST /api/v1/admin/codes – Einmal-Code angelegt",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "POST /api/v1/admin/codes – Einmal-Code angelegt",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/gruppen/{id}/rolle – Gruppenrolle geändert (id=leitung, Rolle=admin)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "rolle",
+      "text": "Gruppe leitung: Rolle keine → admin (gilt für 0 Benutzer)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/gruppen/{id} – Gruppe gespeichert (id=leitung)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/gruppen/{id} – Gruppe gespeichert (id=team)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/saetze/{id} – Satz gespeichert (id=basis)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "DELETE /api/v1/admin/eintraege/{id} – Eintrag gelöscht (id=wetterdienst)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "POST /api/v1/admin/eintraege/import – Eintrag importiert",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/eintraege/{id} – Eintrag gespeichert (id=devops)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "verwaltung",
+      "text": "PUT /api/v1/admin/eintraege/{id} – Eintrag gespeichert (id=wetter)",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "anmeldung",
+      "text": "Root über Passwort",
+      "zeit": "<zeit>"
+    },
+    {
+      "akteur": "root@example.test",
+      "anzahl": 1,
+      "art": "kommandozeile",
+      "text": "Root gesetzt; alle Root-Sitzungen beendet",
+      "zeit": "<zeit>"
+    }
+  ],
+  "status": 200
+}

@@ -1,0 +1,11 @@
+{
+  "body": {
+    "abfrage_an": true,
+    "neueste_version": null,
+    "server_veraltet": false,
+    "server_version": "0.7.0",
+    "veraltete_clients": [],
+    "zuletzt_geprueft": null
+  },
+  "status": 200
+}

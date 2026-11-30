@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "Token fehlt oder ist kein Bearer-Token"
+  },
+  "status": 401
+}

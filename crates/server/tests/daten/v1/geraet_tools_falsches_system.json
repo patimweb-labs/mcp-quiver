@@ -1,0 +1,13 @@
+{
+  "body": {
+    "fehler": "für dieses System gibt es das Programm nicht"
+  },
+  "bytes": 58,
+  "headers": {
+    "cache-control": "no-store",
+    "content-length": "58",
+    "content-type": "application/json"
+  },
+  "sha256": "bf3bedcd3437210558b076cfefe636e23a2c8bbf9dcb152a943f8ac1bcc5c641",
+  "status": 404
+}

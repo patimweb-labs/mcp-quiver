@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "Eintrag wetterdienst gibt es schon"
+  },
+  "status": 409
+}

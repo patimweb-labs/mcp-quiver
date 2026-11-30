@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "der Rumpf passt nicht zum Vertrag (Kennung <kennung>)"
+  },
+  "status": 400
+}

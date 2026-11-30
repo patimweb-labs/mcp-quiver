@@ -1,0 +1,29 @@
+{
+  "body": {
+    "besitzer": null,
+    "geraet": {
+      "gesperrt": false,
+      "gruppen": [
+        "team"
+      ],
+      "id": "<geraete-id>",
+      "name": "Testrechner 2"
+    },
+    "meldung": {
+      "client_version": "0.7.0",
+      "eintraege": [
+        [
+          "wetter",
+          {
+            "zustand": "unbekannt"
+          }
+        ]
+      ],
+      "revision": "06249072f8b837955c087b9713879d6588c20baaeb7880588b8c77c8e1fdea64"
+    },
+    "soll_revision": "06249072f8b837955c087b9713879d6588c20baaeb7880588b8c77c8e1fdea64",
+    "verbunden": false,
+    "zuletzt_gesehen": "<zeit>"
+  },
+  "status": 200
+}
