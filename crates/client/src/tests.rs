@@ -744,6 +744,7 @@ fn die_sicherung_nimmt_die_abschaltung_mit() {
         anmeldung_abbruch: None,
         lokale_werte: BTreeMap::new(),
         geheim: BTreeMap::new(),
+        geheim_stand: 0,
         zugaenge: BTreeMap::new(),
         zugang_geheim: BTreeMap::new(),
         agenten: Vec::new(),
@@ -888,6 +889,7 @@ fn stand_mit(soll: &Soll, aus: &BTreeSet<EintragId>) -> Stand {
         anmeldung_abbruch: None,
         lokale_werte: BTreeMap::new(),
         geheim: BTreeMap::new(),
+        geheim_stand: 0,
         zugaenge: BTreeMap::new(),
         zugang_geheim: BTreeMap::new(),
         agenten: Vec::new(),
@@ -1311,4 +1313,104 @@ fn sicht_ohne_vorgaben_ist_lesbar() {
     let ohne = alt.replace("\"vorgaben\":{}", "");
     let wieder: EintragSicht = serde_json::from_str(&ohne).expect("ohne vorgaben lesbar");
     assert!(wieder.vorgaben.ist_leer());
+}
+
+/// Ein Tresor, der beim gesammelten Lesen nach dem Lesen anhält – so lässt
+/// sich zwischen „gelesen“ und „übernommen“ etwas am Gerät ändern.
+struct HaltenderTresor {
+    innen: crate::tresor::SpeicherTresor,
+    halten: std::sync::atomic::AtomicBool,
+    gelesen: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    weiter: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl crate::tresor::Tresor for HaltenderTresor {
+    fn lesen(&self, schluessel: &str) -> anyhow::Result<Option<String>> {
+        self.innen.lesen(schluessel)
+    }
+    fn schreiben(&self, schluessel: &str, wert: &str) -> anyhow::Result<()> {
+        self.innen.schreiben(schluessel, wert)
+    }
+    fn loeschen(&self, schluessel: &str) -> anyhow::Result<()> {
+        self.innen.loeschen(schluessel)
+    }
+    fn werte_laden(&self, schluessel: &[String]) -> anyhow::Result<BTreeMap<String, String>> {
+        let werte = self.innen.werte_laden(schluessel)?;
+        if self.halten.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            if let Some(melder) = self.gelesen.lock().unwrap().take() {
+                let _ = melder.send(());
+            }
+            if let Some(warten) = self.weiter.lock().unwrap().take() {
+                let _ = warten.recv_timeout(std::time::Duration::from_secs(10));
+            }
+        }
+        Ok(werte)
+    }
+}
+
+/// Ein Geheimnis, das am Gerät gesetzt wird, während der Abgleich den Tresor
+/// liest, geht nicht verloren: der Abgleich übernimmt seinen älteren Stand
+/// nicht, sondern liest neu.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ein_neues_geheimnis_geht_beim_abgleich_nicht_verloren() {
+    static ZAEHLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let nummer = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let ordner = std::env::temp_dir().join(format!(
+        "quiver-client-geheim-{}-{nummer}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&ordner);
+    let (melder, gelesen) = std::sync::mpsc::channel();
+    let (freigeben, weiter) = std::sync::mpsc::channel();
+    let tresor = Arc::new(HaltenderTresor {
+        innen: crate::tresor::SpeicherTresor::neu(),
+        halten: std::sync::atomic::AtomicBool::new(false),
+        gelesen: std::sync::Mutex::new(Some(melder)),
+        weiter: std::sync::Mutex::new(Some(weiter)),
+    });
+    let mut konfig = KernKonfig::standard();
+    konfig.profil = ordner.join("profil");
+    konfig.mcp_adresse = "127.0.0.1:0".parse().expect("Adresse");
+    konfig.tresor = tresor.clone();
+    let kern = Kern::starten(konfig).await.expect("Kern startet");
+
+    let id = EintragId::neu("echo");
+    let mut e = eintrag("echo");
+    e.felder = vec![feld("TOKEN", Quelle::Geheim, true)];
+    let soll = Soll::neu(vec![SollEintrag::neu(e)]);
+
+    // Erst jetzt anhalten: der Start des Kerns liest selbst.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    tresor
+        .halten
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    // Der Abgleich liest (noch ohne TOKEN) und hält an.
+    let innen = kern.innen.clone();
+    let abgleich = tokio::spawn(async move { innen.geheim_laden(&soll).await });
+    tokio::task::spawn_blocking(move || gelesen.recv_timeout(std::time::Duration::from_secs(10)))
+        .await
+        .expect("Faden")
+        .expect("der Abgleich hat gelesen");
+
+    // Jetzt setzt der Benutzer das Geheimnis.
+    kern.werte_setzen(
+        &id,
+        Werte::new(),
+        Werte::from([("TOKEN".to_string(), "neu-4711".to_string())]),
+    )
+    .await
+    .expect("gesetzt");
+
+    // Der Abgleich läuft weiter – und darf den neuen Wert nicht verlieren.
+    freigeben.send(()).expect("weiter");
+    abgleich.await.expect("Abgleich");
+    let gesetzt = kern
+        .innen
+        .stand()
+        .geheim
+        .get(&id)
+        .and_then(|w| w.get("TOKEN").cloned());
+    assert_eq!(gesetzt.as_deref(), Some("neu-4711"));
+    kern.beenden().await;
+    let _ = std::fs::remove_dir_all(&ordner);
 }
