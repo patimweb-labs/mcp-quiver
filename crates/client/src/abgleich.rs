@@ -426,6 +426,18 @@ pub(crate) fn grund_von(fehler: &anyhow::Error) -> Option<AnmeldeGrund> {
         .and_then(|abgelehnt| abgelehnt.grund)
 }
 
+/// Ein Fehlertext des Servers ist Fremdtext für unsere Oberfläche: er wird von
+/// Steuerzeichen befreit und gekürzt, bevor er in Karte, Protokoll oder
+/// Zustand steht. Ein langer Text sagt nichts mehr, was weiterhilft.
+const SERVER_TEXT_MAX: usize = 300;
+
+pub(crate) fn server_text(text: &str) -> String {
+    crate::protokoll::anzeige_zeichen(text)
+        .chars()
+        .take(SERVER_TEXT_MAX)
+        .collect()
+}
+
 /// Erfolg durchlassen, sonst den Fehlertext des Servers weitergeben.
 pub(crate) async fn pruefen(antwort: reqwest::Response) -> anyhow::Result<reqwest::Response> {
     let status = antwort.status();
@@ -439,6 +451,7 @@ pub(crate) async fn pruefen(antwort: reqwest::Response) -> anyhow::Result<reqwes
         .unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes).to_string();
     let (meldung, grund) = fehler_aus_text(&text);
+    let meldung = server_text(&meldung);
     if matches!(
         status,
         reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
@@ -467,6 +480,18 @@ fn fehler_aus_text(text: &str) -> (String, Option<AnmeldeGrund>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ein Fehlertext des Servers ist Fremdtext: Steuerzeichen weg, höchstens
+    /// 300 Zeichen.
+    #[test]
+    fn ein_serverfehlertext_wird_gekuerzt_und_gesaeubert() {
+        let lang = format!("{}\u{202e}ende", "x".repeat(1000));
+        let text = server_text(&lang);
+        assert_eq!(text.chars().count(), SERVER_TEXT_MAX);
+        assert!(!text.contains('\u{202e}'), "kein Richtungszeichen");
+        assert_eq!(server_text("kurz und gut"), "kurz und gut");
+        assert_eq!(server_text(""), "");
+    }
 
     #[test]
     fn der_grund_wird_gelesen_und_ein_unbekannter_bleibt_neutral() {

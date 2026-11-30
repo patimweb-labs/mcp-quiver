@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use quiver_domain::updates::PaketArt;
 
 use super::art::Installationsart;
-use super::entpacken;
+use super::{entpacken, Aufstellung};
 
 /// So heißt die Sicherung neben dem Programm: `quiver.alt`.
 pub const SICHERUNG_ENDUNG: &str = "alt";
@@ -361,19 +361,29 @@ fn marke_pfad(profil: &Path) -> PathBuf {
     profil.join(MARKE)
 }
 
+/// Gehören die Pfade einer Marke zu dieser Installation?
+///
+/// Marke und Neustart-Bitte stehen im Profil. Wer das Profil beschreiben kann,
+/// könnte dort einen beliebigen Pfad nennen – gestartet, gelöscht oder
+/// überschrieben wird aber nur, was zu **dieser** Aufstellung gehört.
+fn pfade_passen(marke: &Marke, eigen: &Path) -> bool {
+    marke.ziel == eigen && marke.sicherung == sicherung_pfad(&marke.ziel)
+}
+
+/// Gehört diese Marke zur eigenen Aufstellung?
+pub fn marke_gehoert_hierher(marke: &Marke) -> bool {
+    pfade_passen(marke, &Aufstellung::dieses().programm)
+}
+
 /// Nach dem Tausch die Marke schreiben.
 pub fn marke_schreiben(profil: &Path, ziel: &Path, sicherung: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(profil)?;
     let marke = Marke {
         ziel: ziel.to_path_buf(),
         sicherung: sicherung.to_path_buf(),
         versuche: 0,
     };
     let text = serde_json::to_string(&marke)?;
-    let zwischen = marke_pfad(profil).with_extension("json.neu");
-    std::fs::write(&zwischen, text)?;
-    std::fs::rename(&zwischen, marke_pfad(profil))?;
-    Ok(())
+    crate::rechte::schreiben_atomar(&marke_pfad(profil), text.as_bytes())
 }
 
 /// Beim Start: ist die neue Fassung schon einmal **nicht** gekommen?
@@ -383,15 +393,21 @@ pub fn marke_schreiben(profil: &Path, ziel: &Path, sicherung: &Path) -> anyhow::
 /// hinaus), zählt der nächste Start zwei – dann wird die alte Fassung wieder
 /// hingestellt, und der Aufrufer startet sie. `Some(pfad)` ist das Programm,
 /// das dafür gestartet werden soll.
-pub fn rueckfall(profil: &Path) -> Option<PathBuf> {
+pub fn rueckfall(profil: &Path, eigen: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(marke_pfad(profil)).ok()?;
     let mut marke: Marke = serde_json::from_str(&text).ok()?;
+    if !pfade_passen(&marke, eigen) {
+        tracing::warn!(
+            "die Marke im Profil gehört nicht zu dieser Installation; sie wird nicht angefasst"
+        );
+        let _ = std::fs::remove_file(marke_pfad(profil));
+        return None;
+    }
     if marke.versuche == 0 {
         marke.versuche = 1;
-        let _ = std::fs::write(
-            marke_pfad(profil),
-            serde_json::to_string(&marke).ok().unwrap_or_default(),
-        );
+        if let Ok(text) = serde_json::to_string(&marke) {
+            let _ = crate::rechte::schreiben_atomar(&marke_pfad(profil), text.as_bytes());
+        }
         return None;
     }
     // Zweiter Versuch: die Sicherung zurückholen.
@@ -426,15 +442,21 @@ pub fn rueckfall(profil: &Path) -> Option<PathBuf> {
 }
 
 /// Die neue Fassung hat ihren Start bewiesen: Marke und Sicherung weg.
-pub fn bestaetigen(profil: &Path) {
+pub fn bestaetigen(profil: &Path, eigen: &Path) {
     let Ok(text) = std::fs::read_to_string(marke_pfad(profil)) else {
         return;
     };
     if let Ok(marke) = serde_json::from_str::<Marke>(&text) {
-        if marke.sicherung.is_file() {
-            let _ = std::fs::remove_file(&marke.sicherung);
-        } else if marke.sicherung.is_dir() {
-            let _ = std::fs::remove_dir_all(&marke.sicherung);
+        if pfade_passen(&marke, eigen) {
+            if marke.sicherung.is_file() {
+                let _ = std::fs::remove_file(&marke.sicherung);
+            } else if marke.sicherung.is_dir() {
+                let _ = std::fs::remove_dir_all(&marke.sicherung);
+            }
+        } else {
+            tracing::warn!(
+                "die Marke im Profil gehört nicht zu dieser Installation; die Sicherung bleibt liegen"
+            );
         }
     }
     let _ = std::fs::remove_file(marke_pfad(profil));
@@ -443,20 +465,26 @@ pub fn bestaetigen(profil: &Path) {
 /// Den Neustart vormerken: das übernimmt der nächste Start des Fensters,
 /// nachdem dieser Prozess das Profil freigegeben hat.
 pub fn neustart_vormerken(profil: &Path, programm: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir_all(profil)?;
-    std::fs::write(
-        profil.join(NEUSTART),
-        serde_json::to_string(&programm.to_path_buf())?,
-    )?;
-    Ok(())
+    let text = serde_json::to_string(&programm.to_path_buf())?;
+    crate::rechte::schreiben_atomar(&profil.join(NEUSTART), text.as_bytes())
 }
 
 /// Einen vorgemerkten Neustart übernehmen (einmal).
-pub fn neustart_uebernehmen(profil: &Path) -> Option<PathBuf> {
+///
+/// Nur das eigene Programm: eine Bitte um einen Start irgendeines Pfades wird
+/// verworfen, ohne etwas anzufassen.
+pub fn neustart_uebernehmen(profil: &Path, eigen: &Path) -> Option<PathBuf> {
     let pfad = profil.join(NEUSTART);
     let text = std::fs::read_to_string(&pfad).ok()?;
     let _ = std::fs::remove_file(&pfad);
-    serde_json::from_str(&text).ok()
+    let programm: PathBuf = serde_json::from_str(&text).ok()?;
+    if programm != eigen {
+        tracing::warn!(
+            "die Neustart-Bitte im Profil gehört nicht zu dieser Installation; sie wird verworfen"
+        );
+        return None;
+    }
+    Some(programm)
 }
 
 #[cfg(test)]

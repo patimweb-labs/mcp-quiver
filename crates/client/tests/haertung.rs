@@ -241,6 +241,7 @@ fn konfig_fuer(ordner: &std::path::Path) -> KernKonfig {
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     }
 }
@@ -275,7 +276,12 @@ fn attrappe_bin() -> String {
 }
 
 /// Ein Eintrag, der den Demo-MCP startet; `umgebung` kommt oben drauf.
-fn demo_eintrag(id: &str, protokoll: &std::path::Path, umgebung: Werte) -> Eintrag {
+fn demo_eintrag(
+    profil: &std::path::Path,
+    id: &str,
+    protokoll: &std::path::Path,
+    umgebung: Werte,
+) -> Eintrag {
     let mut alle = Werte::from([
         (
             "QUIVER_DEMO_TOOLS".to_string(),
@@ -288,7 +294,7 @@ fn demo_eintrag(id: &str, protokoll: &std::path::Path, umgebung: Werte) -> Eintr
         ),
     ]);
     alle.extend(umgebung);
-    Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu(id),
         version: "0.1.0".into(),
         titel: format!("Titel {id}"),
@@ -304,7 +310,9 @@ fn demo_eintrag(id: &str, protokoll: &std::path::Path, umgebung: Werte) -> Eintr
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(profil, &eintrag);
+    eintrag
 }
 
 fn eingaben(wert: Value) -> rmcp::model::JsonObject {
@@ -341,6 +349,7 @@ async fn die_frist_beendet_einen_haengenden_aufruf() {
     p.kern.aufruf_frist_setzen(&id, 1).expect("Frist gesetzt");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([("QUIVER_DEMO_LANGSAM_MS".to_string(), "8000".to_string())]),
@@ -377,6 +386,7 @@ async fn fortschritt_verlaengert_die_frist() {
     p.kern.aufruf_frist_setzen(&id, 1).expect("Frist gesetzt");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([
@@ -405,6 +415,7 @@ async fn ein_abbruch_beendet_den_aufruf() {
     let id = EintragId::neu("echo");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([("QUIVER_DEMO_LANGSAM_MS".to_string(), "10000".to_string())]),
@@ -465,6 +476,7 @@ async fn eine_zu_grosse_antwort_ist_ein_klarer_fehler() {
     let id = EintragId::neu("echo");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([("QUIVER_DEMO_GROSS".to_string(), "9000000".to_string())]),
@@ -499,6 +511,7 @@ async fn zu_viele_gleichzeitige_aufrufe_werden_abgewiesen() {
     let id = EintragId::neu("echo");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([("QUIVER_DEMO_LANGSAM_MS".to_string(), "1500".to_string())]),
@@ -548,6 +561,7 @@ async fn eine_zu_grosse_meldung_startet_den_eintrag_neu() {
     let id = EintragId::neu("echo");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([("QUIVER_DEMO_GROSS".to_string(), "17000000".to_string())]),
@@ -599,6 +613,7 @@ async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
         tresor: std::sync::Arc::new(DateiTresor::fuer_profil(&profil)),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -649,6 +664,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -678,6 +694,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await;
@@ -692,6 +709,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -712,12 +730,12 @@ async fn eine_unbrauchbare_kennung_startet_nicht() {
     let protokoll = ordner.path().join("protokoll.log");
     let soll = quiver_domain::Soll::neu(vec![
         quiver_domain::SollEintrag {
-            eintrag: demo_eintrag("echo", &protokoll, Werte::new()),
+            eintrag: demo_eintrag(&profil, "echo", &protokoll, Werte::new()),
             werte: Werte::new(),
             fest: Default::default(),
         },
         quiver_domain::SollEintrag {
-            eintrag: demo_eintrag("quiver", &protokoll, Werte::new()),
+            eintrag: demo_eintrag(&profil, "quiver", &protokoll, Werte::new()),
             werte: Werte::new(),
             fest: Default::default(),
         },
@@ -735,6 +753,7 @@ async fn eine_unbrauchbare_kennung_startet_nicht() {
         tresor: std::sync::Arc::new(SpeicherTresor::neu()),
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
+        freigabe_basis: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -765,8 +784,13 @@ async fn ein_agent_sieht_nur_seine_eigenen_aufrufe() {
     let p = Pruefung::neu().await;
     p.zuweisen(
         vec![
-            demo_eintrag("echo", &p.protokoll, Werte::new()),
-            demo_eintrag("dateien", &p.protokoll, Werte::new()),
+            demo_eintrag(&p.ordner.join("profil"), "echo", &p.protokoll, Werte::new()),
+            demo_eintrag(
+                &p.ordner.join("profil"),
+                "dateien",
+                &p.protokoll,
+                Werte::new(),
+            ),
         ],
         Werte::new(),
     )
@@ -866,7 +890,12 @@ async fn herkunft_und_host_werden_geprueft() {
     let p = Pruefung::neu().await;
     let id = EintragId::neu("echo");
     p.zuweisen(
-        vec![demo_eintrag("echo", &p.protokoll, Werte::new())],
+        vec![demo_eintrag(
+            &p.ordner.join("profil"),
+            "echo",
+            &p.protokoll,
+            Werte::new(),
+        )],
         Werte::new(),
     )
     .await;
@@ -933,7 +962,12 @@ async fn eine_einrichtung_laesst_sich_abbrechen() {
     let p = Pruefung::neu().await;
     let id = EintragId::neu("outline");
 
-    let mut eintrag = demo_eintrag("outline", &p.protokoll, Werte::new());
+    let mut eintrag = demo_eintrag(
+        &p.ordner.join("profil"),
+        "outline",
+        &p.protokoll,
+        Werte::new(),
+    );
     eintrag.id = id.clone();
     eintrag.laufzeit = Laufzeit::Stdio {
         befehl: attrappe_bin(),
@@ -954,6 +988,8 @@ async fn eine_einrichtung_laesst_sich_abbrechen() {
     eintrag.einrichtung = Some(Einrichtung {
         einrichten: vec!["warten".into(), "30000".into()],
     });
+    // Ein anderer Befehl ist ein anderer Fingerabdruck.
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
     p.zuweisen(vec![eintrag], Werte::new()).await;
     p.warte_auf_laeuft(&id).await;
 
@@ -1016,6 +1052,7 @@ async fn ein_werkzeug_erbt_nicht_die_ganze_umgebung() {
     let id = EintragId::neu("echo");
     p.zuweisen(
         vec![demo_eintrag(
+            &p.ordner.join("profil"),
             "echo",
             &p.protokoll,
             Werte::from([(

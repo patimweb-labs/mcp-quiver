@@ -18,6 +18,12 @@
 //! Verweis, Größe und Prüfsumme): stimmt etwas nicht, wird sie neu geladen.
 //! Alte Fassungen fallen nach dem ersten erfolgreichen Start weg.
 //!
+//! Die Prüfsumme allein sagt nur, **dass** die Bytes dieselben sind wie im Soll
+//! – nicht, **wer** sie gemacht hat. Deshalb kommt vor Laden und vor jedem
+//! Start die zweite Quelle dazu ([`crate::freigabe`]): das offizielle Release
+//! oder eine ausdrückliche Bestätigung im Fenster. Ein Programm ohne Freigabe
+//! wird weder geladen noch gestartet.
+//!
 //! `QUIVER_TOOLS_DIR` gilt hier **nicht**: dieser Schalter zeigt auf einen
 //! Entwicklungsordner mit flach liegenden Programmen ([`crate::tools`]). Die
 //! Ablage im Profil bleibt die Ablage im Profil.
@@ -30,9 +36,15 @@ use quiver_domain::{Laufzeit, Programm};
 use quiver_protocol::PRAEFIX;
 use sha2::{Digest, Sha256};
 
+use crate::freigabe::{Freigabe, Vertrauen};
+
 /// So lange darf ein Programm-Laden höchstens dauern (große Dateien, langsame
 /// Leitung).
-pub const LADEN_FRIST: Duration = Duration::from_secs(15 * 60);
+pub const LADEN_FRIST: Duration = Duration::from_secs(120);
+
+/// So lange darf das Laden ohne ein einziges Byte schweigen, bevor es
+/// abgebrochen wird.
+pub const LADEN_STILLSTAND: Duration = Duration::from_secs(30);
 
 /// Warum eine Datei nicht taugt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +85,15 @@ pub enum Aufloesung {
     NichtFuerSystem(String),
     /// Das Programm gehört hierher, die Datei fehlt oder ist beschädigt.
     Beschaedigt(String),
+    /// Das Programm ist (noch) nicht freigegeben: `fremd` heißt, die Liste der
+    /// Fassung liegt vor und nennt es **nicht**; sonst ist sie noch nicht
+    /// geholt.
+    NichtFreigegeben {
+        name: String,
+        version: String,
+        sha256: String,
+        fremd: bool,
+    },
 }
 
 /// Den Befehl eines Eintrags zu einem startbaren Programm machen.
@@ -95,12 +116,24 @@ pub fn aufloesen(ablage: &Ablage, programme: &[Programm], laufzeit: &Laufzeit) -
     let Some(programm) = programme.iter().find(|programm| programm.name == name) else {
         // Der Server führt dieses Programm nicht. Steht im Eintrag ein Pfad,
         // den es auf diesem Gerät gibt, ist das das eigene Programm des
-        // Betreibers – es läuft, wie es dasteht.
-        if let Some(pfad) = eigener_pfad(laufzeit) {
-            return Aufloesung::Pfad(pfad);
+        // Betreibers – es läuft wie jeder andere fremde Befehl, also erst nach
+        // einer Bestätigung im Fenster.
+        if eigener_pfad(laufzeit).is_some() {
+            return Aufloesung::Fremd;
         }
         return Aufloesung::NichtFuerSystem(name);
     };
+    match ablage.freigabe_stand(programm) {
+        FreigabeStand::Offiziell | FreigabeStand::Bestaetigt => {}
+        stand => {
+            return Aufloesung::NichtFreigegeben {
+                name: programm.name.clone(),
+                version: programm.version.clone(),
+                sha256: programm.sha256.clone(),
+                fremd: stand == FreigabeStand::Fremd,
+            }
+        }
+    }
     match ablage.pruefen(programm) {
         Ok(pfad) => Aufloesung::Pfad(pfad),
         Err(_) => Aufloesung::Beschaedigt(name),
@@ -151,6 +184,21 @@ pub enum StartFehler {
     /// helfen (der Server ist vielleicht gerade weg).
     #[error("Das Programm »{0}« lässt sich nicht laden")]
     NichtLadbar(String),
+    /// Das Programm steht nicht im offiziellen Release dieses Servers. Starten
+    /// darf es nur, wer genau diese Prüfsumme im Fenster bestätigt.
+    #[error("Das Programm »{name}« steht nicht im offiziellen Release.")]
+    NichtImRelease {
+        name: String,
+        version: String,
+        sha256: String,
+    },
+    /// Das offizielle Release ist gerade nicht erreichbar. Geprüfte Programme
+    /// laufen weiter; dieses wartet.
+    #[error("Wird beim offiziellen Release geprüft …")]
+    WirdGeprueft,
+    /// Ein fremder Befehl ist noch nicht bestätigt.
+    #[error("Dieser Befehl ist auf diesem Gerät noch nicht bestätigt.")]
+    BefehlNichtBestaetigt { befehl: String, abdruck: String },
 }
 
 /// So groß darf ein Programm höchstens sein (dieselbe Grenze wie im Server).
@@ -180,10 +228,41 @@ fn angabe_gueltig(programm: &Programm) -> bool {
         && programm.groesse <= PROGRAMM_BYTES_MAX
 }
 
+/// Was ein Ladevorgang ergeben hat.
+#[derive(Debug)]
+pub enum Geladen {
+    /// Es lag schon richtig da.
+    Fertig(PathBuf),
+    /// Die geprüfte Zwischendatei wartet auf das Umbenennen.
+    Zwischen(PathBuf),
+}
+
 /// Die Ablage der verteilten Programme im Profil.
 #[derive(Debug, Clone)]
 pub struct Ablage {
     wurzel: PathBuf,
+    freigabe: Freigabe,
+    vertrauen: Vertrauen,
+}
+
+/// Wie es um die Herkunft eines verteilten Programms steht.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FreigabeStand {
+    /// Es steht in der Liste des offiziellen Releases dieser Fassung.
+    Offiziell,
+    /// Der Benutzer hat genau diese Prüfsumme bestätigt.
+    Bestaetigt,
+    /// Die Liste dieser Fassung wurde noch nicht geholt.
+    Unbekannt,
+    /// Die Liste liegt vor und nennt dieses Programm nicht.
+    Fremd,
+}
+
+impl FreigabeStand {
+    /// Darf dieses Programm geladen und gestartet werden?
+    pub fn erlaubt(self) -> bool {
+        matches!(self, FreigabeStand::Offiziell | FreigabeStand::Bestaetigt)
+    }
 }
 
 impl Ablage {
@@ -191,6 +270,75 @@ impl Ablage {
     pub fn neu(profil: &Path) -> Self {
         Self {
             wurzel: profil.join("tools"),
+            freigabe: Freigabe::neu(profil),
+            vertrauen: Vertrauen::neu(profil),
+        }
+    }
+
+    /// Eine Ablage, die ihre Liste von einer anderen Basis holt – **nur** für
+    /// Tests auf Loopback.
+    pub fn mit_basis(profil: &Path, basis: &str) -> Self {
+        Self {
+            wurzel: profil.join("tools"),
+            freigabe: Freigabe::mit_basis(profil, basis),
+            vertrauen: Vertrauen::neu(profil),
+        }
+    }
+
+    /// Die Freigabe (Liste des offiziellen Releases).
+    pub fn freigabe(&self) -> &Freigabe {
+        &self.freigabe
+    }
+
+    /// Was der Benutzer bestätigt hat.
+    pub fn vertrauen(&self) -> &Vertrauen {
+        &self.vertrauen
+    }
+
+    /// Steht dieses Programm im offiziellen Release (oder ist seine Prüfsumme
+    /// bestätigt)?
+    pub fn freigabe_stand(&self, programm: &Programm) -> FreigabeStand {
+        if self.vertrauen.programm(&programm.name, &programm.sha256) {
+            return FreigabeStand::Bestaetigt;
+        }
+        match self.freigabe.gespeichert(&programm.version) {
+            Some(liste) if liste.enthaelt(programm) => FreigabeStand::Offiziell,
+            Some(_) => FreigabeStand::Fremd,
+            None => FreigabeStand::Unbekannt,
+        }
+    }
+
+    /// Die Liste der Fassung holen, falls sie noch nicht im Profil liegt.
+    pub async fn freigabe_holen(
+        &self,
+        http: &reqwest::Client,
+        version: &str,
+    ) -> anyhow::Result<crate::freigabe::Liste> {
+        self.freigabe.liste(http, version).await
+    }
+
+    /// Vor dem Laden: die Herkunft muss feststehen. Nie offen durchwinken.
+    async fn freigabe_sichern(
+        &self,
+        http: &reqwest::Client,
+        programm: &Programm,
+    ) -> anyhow::Result<()> {
+        match self.freigabe_stand(programm) {
+            FreigabeStand::Offiziell | FreigabeStand::Bestaetigt => return Ok(()),
+            FreigabeStand::Fremd => {
+                anyhow::bail!("Das Programm steht nicht im offiziellen Release")
+            }
+            FreigabeStand::Unbekannt => {}
+        }
+        self.freigabe_holen(http, &programm.version).await?;
+        match self.freigabe_stand(programm) {
+            FreigabeStand::Offiziell | FreigabeStand::Bestaetigt => Ok(()),
+            FreigabeStand::Fremd => {
+                anyhow::bail!("Das Programm steht nicht im offiziellen Release")
+            }
+            FreigabeStand::Unbekannt => {
+                anyhow::bail!("Wird beim offiziellen Release geprüft …")
+            }
         }
     }
 
@@ -266,14 +414,37 @@ impl Ablage {
         server: &str,
         token: &str,
         programm: &Programm,
-        mut fortschritt: impl FnMut(u64),
+        fortschritt: impl FnMut(u64),
     ) -> anyhow::Result<PathBuf> {
+        let geladen = self
+            .laden_mit(client, server, token, programm, fortschritt)
+            .await?;
+        self.ablegen(programm, geladen)
+    }
+
+    /// Laden und prüfen, aber **noch nicht** an seinen Platz legen.
+    ///
+    /// Der Netzweg gehört nicht unter eine Sperre: ein hängender Server hielte
+    /// sonst jeden anderen Eintrag an. Das Umbenennen macht danach
+    /// [`Ablage::ablegen`].
+    pub async fn laden_mit(
+        &self,
+        client: &reqwest::Client,
+        server: &str,
+        token: &str,
+        programm: &Programm,
+        mut fortschritt: impl FnMut(u64),
+    ) -> anyhow::Result<Geladen> {
         if !angabe_gueltig(programm) {
             anyhow::bail!("Der Server nennt ein ungültiges Programm");
         }
         if let Ok(pfad) = self.pruefen(programm) {
-            return Ok(pfad);
+            return Ok(Geladen::Fertig(pfad));
         }
+        // Die Herkunft steht vor dem ersten Byte fest: was nicht freigegeben
+        // ist, wird gar nicht erst geholt.
+        self.freigabe_sichern(&crate::netz::client(), programm)
+            .await?;
         let ziel = self.pfad(programm);
         let ordner = ziel.parent().expect("die Ablage hat einen Ordner");
         std::fs::create_dir_all(self.ordner(&programm.name))?;
@@ -330,20 +501,31 @@ impl Ablage {
             let _ = tokio::fs::remove_file(&zwischen).await;
             return Err(fehler);
         }
+        Ok(Geladen::Zwischen(zwischen))
+    }
 
+    /// Die geprüfte Zwischendatei an ihren Platz legen (umbenennen, Rechte).
+    ///
+    /// Das ist der einzige Schritt, der eine Sperre braucht: er dauert nicht
+    /// und kann nichts hängen lassen.
+    pub fn ablegen(&self, programm: &Programm, geladen: Geladen) -> anyhow::Result<PathBuf> {
+        let zwischen = match geladen {
+            Geladen::Fertig(pfad) => return Ok(pfad),
+            Geladen::Zwischen(zwischen) => zwischen,
+        };
+        let ziel = self.pfad(programm);
         // Umbenennen: von hier an ist es das Programm. Erst jetzt die Rechte.
-        if let Ok(meta) = tokio::fs::symlink_metadata(&ziel).await {
+        if let Ok(meta) = std::fs::symlink_metadata(&ziel) {
             if meta.file_type().is_symlink() || meta.is_file() {
                 // Eine kaputte Fassung, die dieselbe Prüfsumme trägt, gibt es
                 // nicht – aber ein Verweis darf nicht im Weg stehen.
-                let _ = tokio::fs::remove_file(&ziel).await;
+                let _ = std::fs::remove_file(&ziel);
             }
         }
-        tokio::fs::rename(&zwischen, &ziel)
-            .await
+        std::fs::rename(&zwischen, &ziel)
             .map_err(|fehler| anyhow::anyhow!("Programm nicht ablegbar: {fehler}"))?;
         rechte(&ziel, 0o700)?;
-        ordner_sync(ordner);
+        ordner_sync(ziel.parent().unwrap_or(&self.wurzel));
         Ok(ziel)
     }
 
@@ -460,8 +642,19 @@ async fn schreiben(
     let mut h = Sha256::new();
     let mut gesamt: u64 = 0;
     let mut strom = antwort.bytes_stream();
-    while let Some(stueck) = strom.next().await {
-        let stueck = stueck.map_err(|fehler| anyhow::anyhow!("Laden abgebrochen: {fehler}"))?;
+    loop {
+        // Ein Server, der tröpfelt oder schweigt, hält den Eintrag nicht fest:
+        // ohne ein Byte für [`LADEN_STILLSTAND`] bricht das Laden ab.
+        let stueck = match tokio::time::timeout(LADEN_STILLSTAND, strom.next()).await {
+            Ok(Some(stueck)) => {
+                stueck.map_err(|fehler| anyhow::anyhow!("Laden abgebrochen: {fehler}"))?
+            }
+            Ok(None) => break,
+            Err(_) => anyhow::bail!(
+                "Das Laden kommt nicht voran ({} s ohne Daten)",
+                LADEN_STILLSTAND.as_secs()
+            ),
+        };
         gesamt = gesamt.saturating_add(stueck.len() as u64);
         if gesamt > programm.groesse {
             anyhow::bail!(
@@ -504,7 +697,7 @@ fn datei_sha256(pfad: &Path) -> std::io::Result<String> {
     Ok(hex::encode(h.finalize()))
 }
 
-/// Rechte setzen (Windows: der Profilordner gehört schon dem Benutzer).
+/// Rechte setzen: Bits auf Unix, unter Windows die DACL des Benutzers.
 fn rechte(pfad: &Path, modus: u32) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -512,7 +705,10 @@ fn rechte(pfad: &Path, modus: u32) -> std::io::Result<()> {
         std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(modus))?;
     }
     #[cfg(not(unix))]
-    let _ = (pfad, modus);
+    {
+        let _ = modus;
+        crate::rechte::dacl_nur_benutzer(pfad)?;
+    }
     Ok(())
 }
 
@@ -556,10 +752,15 @@ mod tests {
         }
     }
 
-    /// Ein winziger Server, der ein Programm ausliefert (oder einen Fehler).
-    async fn server(koerper: Vec<u8>, status: axum::http::StatusCode) -> String {
+    /// Ein winziger Server, der ein Programm ausliefert (oder einen Fehler)
+    /// und die Liste der Fassung – wie das offizielle Release.
+    async fn server(
+        koerper: Vec<u8>,
+        status: axum::http::StatusCode,
+        liste: Option<Programm>,
+    ) -> String {
         use axum::routing::get;
-        let router = axum::Router::new().route(
+        let mut router = axum::Router::new().route(
             "/api/v1/geraet/tools/{name}",
             get({
                 let koerper = koerper.clone();
@@ -575,6 +776,28 @@ mod tests {
                 }
             }),
         );
+        if let Some(programm) = liste {
+            let inhalt = serde_json::to_vec(&crate::freigabe::Liste {
+                version: programm.version.clone(),
+                programme: vec![crate::freigabe::Eintrag {
+                    name: programm.name.clone(),
+                    version: programm.version.clone(),
+                    system: programm.system.clone(),
+                    arch: programm.arch.clone(),
+                    groesse: programm.groesse,
+                    sha256: programm.sha256.clone(),
+                }],
+            })
+            .expect("JSON");
+            let pfad = format!("/v{}/PROGRAMME.json", programm.version);
+            router = router.route(
+                &pfad,
+                get(move || {
+                    let inhalt = inhalt.clone();
+                    async move { inhalt }
+                }),
+            );
+        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("Port");
@@ -588,10 +811,15 @@ mod tests {
     #[tokio::test]
     async fn ein_programm_wird_geladen_geprueft_und_abgelegt() {
         let wurzel = baum("laden");
-        let ablage = Ablage::neu(&wurzel);
         let inhalt = b"#!/bin/sh\necho hallo\n".to_vec();
         let programm = programm("quiver-devops", &inhalt);
-        let basis = server(inhalt.clone(), axum::http::StatusCode::OK).await;
+        let basis = server(
+            inhalt.clone(),
+            axum::http::StatusCode::OK,
+            Some(programm.clone()),
+        )
+        .await;
+        let ablage = Ablage::mit_basis(&wurzel, &basis);
 
         let pfad = ablage
             .holen(&crate::netz::client(), &basis, "token", &programm)
@@ -621,11 +849,16 @@ mod tests {
     #[tokio::test]
     async fn eine_falsche_pruefsumme_wird_nicht_abgelegt() {
         let wurzel = baum("pruefsumme");
-        let ablage = Ablage::neu(&wurzel);
         // Gleiche Länge, anderer Inhalt: nur die Prüfsumme kann das merken.
         let inhalt = b"richtig".to_vec();
         let programm = programm("quiver-devops", &inhalt);
-        let basis = server(b"falsch!".to_vec(), axum::http::StatusCode::OK).await;
+        let basis = server(
+            b"falsch!".to_vec(),
+            axum::http::StatusCode::OK,
+            Some(programm.clone()),
+        )
+        .await;
+        let ablage = Ablage::mit_basis(&wurzel, &basis);
         let fehler = ablage
             .holen(&crate::netz::client(), &basis, "token", &programm)
             .await
@@ -638,13 +871,114 @@ mod tests {
         assert!(!ordner.exists(), "{} liegt da", ordner.display());
     }
 
+    /// Steht das Programm nicht im offiziellen Release, wird es **nicht**
+    /// geladen – auch wenn der Server es anbietet und die Prüfsumme stimmt.
+    #[tokio::test]
+    async fn ein_nicht_freigegebenes_programm_wird_nicht_geladen() {
+        let wurzel = baum("fremd");
+        let inhalt = b"fremder code".to_vec();
+        // Das Release nennt ein anderes Programm (gleicher Name, andere
+        // Prüfsumme) – der Server schickt seine eigene Datei.
+        let offiziell = programm("quiver-devops", b"offizieller code");
+        let programm = programm("quiver-devops", &inhalt);
+        let basis = server(
+            inhalt.clone(),
+            axum::http::StatusCode::OK,
+            Some(offiziell.clone()),
+        )
+        .await;
+        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        // Vorher weiß der Client es noch nicht; nach der Liste steht fest,
+        // dass dieses Programm nicht dabei ist.
+        ablage
+            .freigabe_holen(&crate::netz::client(), &programm.version)
+            .await
+            .expect("Liste");
+        assert_eq!(ablage.freigabe_stand(&programm), FreigabeStand::Fremd);
+        let fehler = ablage
+            .holen(&crate::netz::client(), &basis, "token", &programm)
+            .await
+            .expect_err("nicht freigegeben");
+        let text = format!("{fehler:#}");
+        assert!(text.contains("offiziellen Release"), "{text}");
+        assert!(ablage.vorhanden(&programm).is_none());
+        assert!(!ablage.pfad(&programm).exists());
+        // Auch das Auflösen gibt keinen Pfad her.
+        assert!(matches!(
+            aufloesen(
+                &ablage,
+                std::slice::from_ref(&programm),
+                &Laufzeit::Stdio {
+                    befehl: "quiver-devops".into(),
+                    argumente: Vec::new(),
+                    umgebung: Default::default(),
+                }
+            ),
+            Aufloesung::NichtFreigegeben { fremd: true, .. }
+        ));
+    }
+
+    /// Hat der Benutzer genau diese Prüfsumme bestätigt, darf das Programm
+    /// laden und starten – ohne Release.
+    #[tokio::test]
+    async fn eine_bestaetigte_pruefsumme_darf_geladen_werden() {
+        let wurzel = baum("bestaetigt");
+        let inhalt = b"eigenes programm".to_vec();
+        let offiziell = programm("quiver-devops", b"offizieller code");
+        let programm = programm("quiver-devops", &inhalt);
+        let basis = server(inhalt.clone(), axum::http::StatusCode::OK, Some(offiziell)).await;
+        let ablage = Ablage::mit_basis(&wurzel, &basis);
+        // Erst die Liste holen (sie nennt das Programm nicht), dann bestätigen.
+        ablage
+            .freigabe_holen(&crate::netz::client(), &programm.version)
+            .await
+            .expect("Liste");
+        assert_eq!(ablage.freigabe_stand(&programm), FreigabeStand::Fremd);
+        ablage
+            .vertrauen()
+            .programm_bestaetigen(&programm.name, &programm.sha256)
+            .expect("bestätigt");
+        assert_eq!(ablage.freigabe_stand(&programm), FreigabeStand::Bestaetigt);
+        let pfad = ablage
+            .holen(&crate::netz::client(), &basis, "token", &programm)
+            .await
+            .expect("geladen");
+        assert_eq!(std::fs::read(&pfad).expect("Datei"), inhalt);
+    }
+
+    /// Ist das Release nicht erreichbar, wartet ein neues Programm – es wird
+    /// **nicht** offen durchgewunken.
+    #[tokio::test]
+    async fn ohne_erreichbares_release_wartet_ein_neues_programm() {
+        let wurzel = baum("wartet");
+        let programm = programm("quiver-devops", b"programm");
+        let ablage = Ablage::mit_basis(&wurzel, "http://127.0.0.1:9");
+        let fehler = ablage
+            .holen(
+                &crate::netz::client(),
+                "http://127.0.0.1:9",
+                "token",
+                &programm,
+            )
+            .await
+            .expect_err("kein Freibrief");
+        let text = format!("{fehler:#}");
+        assert!(text.contains("nicht abrufbar"), "{text}");
+        assert!(!ablage.pfad(&programm).exists());
+    }
+
     #[tokio::test]
     async fn eine_zu_kurze_antwort_wird_erkannt() {
         let wurzel = baum("kurz");
-        let ablage = Ablage::neu(&wurzel);
         let inhalt = b"0123456789".to_vec();
         let programm = programm("quiver-devops", &inhalt);
-        let basis = server(b"012".to_vec(), axum::http::StatusCode::OK).await;
+        let basis = server(
+            b"012".to_vec(),
+            axum::http::StatusCode::OK,
+            Some(programm.clone()),
+        )
+        .await;
+        let ablage = Ablage::mit_basis(&wurzel, &basis);
         let fehler = ablage
             .holen(&crate::netz::client(), &basis, "token", &programm)
             .await

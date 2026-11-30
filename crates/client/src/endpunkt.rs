@@ -87,6 +87,12 @@ const HINWEIS_ZU: &str = "Inhalte sind gesperrt. Im Fenster unter „Agenten“ 
                          „Agenten dürfen Inhalte im Protokoll sehen“ einschalten; \
                          bis dahin gibt es nur Metadaten.";
 
+/// Der Name, unter dem gefiltert wird, wenn keine Agent-Kennung da ist.
+///
+/// Kein Freibrief: ein solcher Aufruf sieht dann **nichts** – genau wie es
+/// sein soll, wenn niemand weiß, wer fragt.
+const OHNE_AGENT: &str = "unbekannt";
+
 /// Der Agent hinter einer Anfrage (vom Token in der Wache eingesetzt).
 #[derive(Clone, Debug)]
 struct AgentKennung {
@@ -319,23 +325,33 @@ impl Endpunkt {
         agent: Option<&AgentKennung>,
     ) -> Option<CallToolResult> {
         let schalter = self.innen.stand().protokoll_fuer_agenten;
-        let agent_name = agent.map(|kennung| kennung.name.clone());
+        let agent_name = agent_filter(agent);
         match name {
             TOOL_PROTOKOLL => Some(protokoll_lesen(
                 self.innen
                     .protokoll
-                    .abfragen(&filter_aus(argumente, agent_name)),
+                    .abfragen(&filter_aus(argumente, Some(agent_name.clone()))),
                 schalter,
             )),
             TOOL_LOG => Some(log_lesen(
                 &self.innen.protokoll,
                 argumente,
                 schalter,
-                agent_name.as_deref(),
+                Some(agent_name.as_str()),
             )),
             _ => None,
         }
     }
+}
+
+/// Der Agentenname, auf den gefiltert wird.
+///
+/// Fehlt die Kennung, wird auf [`OHNE_AGENT`] gefiltert – ein Name, den kein
+/// Aufruf trägt. Lieber nichts zeigen als alles.
+fn agent_filter(agent: Option<&AgentKennung>) -> String {
+    agent
+        .map(|kennung| kennung.name.clone())
+        .unwrap_or_else(|| OHNE_AGENT.to_string())
 }
 
 /// Die Liste der Aufrufe als Antwort für einen Agenten.
@@ -836,6 +852,47 @@ impl ServerHandler for Endpunkt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ohne Agent-Kennung wird auf einen Namen gefiltert, den kein Aufruf
+    /// trägt: die Abfrage ist dann leer, nicht offen.
+    #[test]
+    fn ohne_agent_kennung_wird_nichts_gezeigt() {
+        assert_eq!(agent_filter(None), OHNE_AGENT);
+        let kennung = AgentKennung {
+            id: "a1".to_string(),
+            name: "pi".to_string(),
+        };
+        assert_eq!(agent_filter(Some(&kennung)), "pi");
+
+        let protokoll = crate::protokoll::Protokoll::neu(
+            &std::env::temp_dir().join(format!("quiver-endpunkt-filter-{}", std::process::id())),
+        );
+        let id = EintragId::neu("echo");
+        protokoll.aufruf_schreiben(crate::protokoll::Aufzeichnung {
+            eintrag: &id,
+            tool: "echo__echo",
+            agent: "pi",
+            dauer: std::time::Duration::from_millis(1),
+            status: crate::protokoll::Status::Ok,
+            fehler: None,
+            argumente: None,
+            antwort: None,
+        });
+        let filter = filter_aus(None, Some(agent_filter(None)));
+        assert!(
+            protokoll.abfragen(&filter).is_empty(),
+            "ein Aufruf ohne Kennung sieht nichts"
+        );
+        let filter = filter_aus(None, Some(agent_filter(Some(&kennung))));
+        assert_eq!(
+            protokoll.abfragen(&filter).len(),
+            1,
+            "der Agent sieht seinen Aufruf"
+        );
+        let _ = std::fs::remove_dir_all(
+            std::env::temp_dir().join(format!("quiver-endpunkt-filter-{}", std::process::id())),
+        );
+    }
 
     #[test]
     fn der_filter_liest_die_eingaben_und_begrenzt_sie() {

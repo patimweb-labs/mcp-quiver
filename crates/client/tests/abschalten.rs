@@ -104,6 +104,7 @@ impl Pruefung {
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -131,6 +132,7 @@ impl Pruefung {
             tresor: self.tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -404,7 +406,7 @@ fn demo_bin() -> String {
 
 /// Der Demo-MCP, mit PID-Ablage und Protokoll.
 fn eintrag(p: &Pruefung, id: &str, titel: &str) -> Eintrag {
-    Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu(id),
         version: "0.1.0".into(),
         titel: titel.to_string(),
@@ -434,7 +436,9 @@ fn eintrag(p: &Pruefung, id: &str, titel: &str) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(&p.profil, &eintrag);
+    eintrag
 }
 
 /// Ein Werkzeug aufrufen; das Ergebnis ist Absicht (Fehler sind erlaubt).

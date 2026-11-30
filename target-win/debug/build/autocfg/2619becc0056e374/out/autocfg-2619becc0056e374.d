@@ -1,0 +1,10 @@
+/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/debug/build/autocfg/2619becc0056e374/out/autocfg-2619becc0056e374.d: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs
+
+/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/debug/build/autocfg/2619becc0056e374/out/libautocfg-2619becc0056e374.rlib: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs
+
+/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/debug/build/autocfg/2619becc0056e374/out/libautocfg-2619becc0056e374.rmeta: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs
+
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/lib.rs:
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/error.rs:
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/rustc.rs:
+/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/autocfg-1.5.1/src/version.rs:

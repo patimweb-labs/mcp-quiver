@@ -89,6 +89,7 @@ impl Pruefung {
             tresor: std::sync::Arc::new(SpeicherTresor::neu()),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -223,7 +224,7 @@ fn feld(name: &str, quelle: Quelle) -> Feld {
 /// Werkzeug. Alle Befehle bekommen dieselbe Umgebung, die Attrappe findet
 /// ihre Datei über `${ABLAGE}`, ihr Konto über `${KONTO}`.
 fn eintrag(p: &Pruefung) -> Eintrag {
-    Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu("postfach"),
         version: "1.0.0".into(),
         titel: "Postfach".into(),
@@ -257,7 +258,9 @@ fn eintrag(p: &Pruefung) -> Eintrag {
         }),
         einrichtung: None,
         mehrfach: None,
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
+    eintrag
 }
 
 fn angemeldet(zustand: &AnmeldeZustand) -> bool {

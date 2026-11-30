@@ -116,6 +116,11 @@ pub struct Befehl {
     pub programm: String,
     pub argumente: Vec<String>,
     pub umgebung: Werte,
+    /// Derselbe Befehl **vor** dem Einsetzen der Werte: Programm und
+    /// Argumentliste, wie sie in der Bibliothek stehen, mit den Namen der
+    /// Umgebungsvariablen. Das ist der Fingerabdruck, den der Benutzer
+    /// bestätigt – das Konto wechselt, der Befehl nicht.
+    pub vorlage: Laufzeit,
 }
 
 impl Befehl {
@@ -267,10 +272,23 @@ pub fn befehl_aus_liste(
         unreachable!("die Probe ist ein Stdio-Eintrag");
     };
 
+    // Die Vorlage: der Befehl, wie er dasteht – ohne eingesetzte Werte.
+    let vorlage = match &soll.eintrag.laufzeit {
+        Laufzeit::Stdio {
+            befehl, umgebung, ..
+        } => Laufzeit::Stdio {
+            befehl: befehl.clone(),
+            argumente: liste.to_vec(),
+            umgebung: umgebung.clone(),
+        },
+        anderes => anderes.clone(),
+    };
+
     Ok(Befehl {
         programm: befehl,
         argumente,
         umgebung,
+        vorlage,
     })
 }
 
@@ -737,6 +755,11 @@ mod tests {
             programm: "/opt/quiver/outline".into(),
             argumente: vec!["einrichten".into()],
             umgebung: Werte::new(),
+            vorlage: Laufzeit::Stdio {
+                befehl: "/opt/quiver/outline".into(),
+                argumente: vec!["einrichten".into()],
+                umgebung: Werte::new(),
+            },
         };
         assert_eq!(maskieren(&befehl.zeile()), "/opt/quiver/outline einrichten");
         assert_eq!(befehl.zeile(), "/opt/quiver/outline einrichten");

@@ -96,15 +96,23 @@ browser.
 2. **Download** the package from its own server (device token) into
    `<profile>/updates/<version>/`. The client checks `Content-Length` and the
    SHA-256 from the server's answer while streaming; a mismatch deletes the file.
-3. **Check and self-test.** Unpack (ZIP/`tar.gz` with `flate2`, `.dmg` with
-   `hdiutil`/`ditto`), then run the new binary as `quiver --selbsttest`: exit 0,
-   no window, no profile. If it fails, nothing changes.
+3. **Check and self-test.** First the client looks up the package checksum
+   **directly at GitHub**
+   (`…/mcp-quiver/releases/download/v{version}/SHA256SUMS`, `https` only, no
+   redirect other than to the delivery hosts, no device token). If it differs
+   or cannot be reached, there is no update and the message says so. Then it
+   unpacks (ZIP/`tar.gz` with `flate2`, `.dmg` with `hdiutil`/`ditto`) and runs
+   the new binary as `quiver --selbsttest`: exit 0, no window, no profile. If it
+   fails, nothing changes.
 4. **Swap** according to the installation type (see the table in
    [ADR 0005](adr/0005-client-update.md)): rename the old file to `<name>.alt`,
    put the new one next to it, write a marker into the profile.
 5. **Restart.** The window says "Version X is installed", closes, and only
    after the profile has been released does the new version start. On the second
-   start without proof the old version comes back (`<name>.alt`).
+   start without proof the old version comes back (`<name>.alt`). The marker and
+   the restart request live in the profile (0600); both paths must match this
+   installation (`ziel` = own program or bundle, `sicherung` = `<ziel>.alt`).
+   Anything else is dropped and reported, never touched.
 
 The **profile is never touched**: settings, vault, device token, entries,
 access data, tool sign-ins, autostart and the downloaded tools stay exactly as

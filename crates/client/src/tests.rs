@@ -67,6 +67,7 @@ fn lokales<'a>(
         am_geraet_aus: laufend_aus(),
         ladezustand: laufend_leer(),
         ladeanteil: laufend_kein_anteil(),
+        freigabe: keine_freigabe(),
     }
 }
 
@@ -79,6 +80,13 @@ fn laufend_kein_anteil() -> &'static BTreeMap<EintragId, u8> {
 /// Kein Programm wird gerade geladen (Aufgabe 37).
 fn laufend_leer() -> &'static BTreeMap<EintragId, quiver_protocol::EintragZustand> {
     static LEER: std::sync::OnceLock<BTreeMap<EintragId, quiver_protocol::EintragZustand>> =
+        std::sync::OnceLock::new();
+    LEER.get_or_init(BTreeMap::new)
+}
+
+/// Kein Programm und kein Befehl warten auf eine Bestätigung.
+fn keine_freigabe() -> &'static BTreeMap<EintragId, FreigabeSicht> {
+    static LEER: std::sync::OnceLock<BTreeMap<EintragId, FreigabeSicht>> =
         std::sync::OnceLock::new();
     LEER.get_or_init(BTreeMap::new)
 }
@@ -705,6 +713,7 @@ fn ein_abgeschalteter_eintrag_zeigt_abgeschaltet() {
             am_geraet_aus: &aus,
             ladezustand: laufend_leer(),
             ladeanteil: laufend_kein_anteil(),
+            freigabe: keine_freigabe(),
         },
         &laeufer,
         &BTreeMap::new(),
@@ -742,6 +751,7 @@ fn die_sicherung_nimmt_die_abschaltung_mit() {
         laeufer: BTreeMap::new(),
         ladezustand: BTreeMap::new(),
         ladeanteil: BTreeMap::new(),
+        freigabe: BTreeMap::new(),
         fortschritt: Fortschritt::Ruhe,
         anmeldung: BTreeMap::new(),
         einrichtung: BTreeMap::new(),
@@ -842,6 +852,7 @@ fn eine_unbrauchbare_kennung_steht_mit_grund_in_der_sicht() {
             am_geraet_aus: &leer,
             ladezustand: laufend_leer(),
             ladeanteil: laufend_kein_anteil(),
+            freigabe: keine_freigabe(),
         },
         &BTreeMap::new(),
         &BTreeMap::new(),
@@ -884,6 +895,7 @@ fn stand_mit(soll: &Soll, aus: &BTreeSet<EintragId>) -> Stand {
         laeufer: BTreeMap::new(),
         ladezustand: BTreeMap::new(),
         ladeanteil: BTreeMap::new(),
+        freigabe: BTreeMap::new(),
         fortschritt: Fortschritt::Ruhe,
         anmeldung: BTreeMap::new(),
         einrichtung: BTreeMap::new(),
@@ -1082,6 +1094,7 @@ fn ein_fehlendes_programm_steht_in_der_sicht() {
             am_geraet_aus: &leer,
             ladezustand: laufend_leer(),
             ladeanteil: laufend_kein_anteil(),
+            freigabe: keine_freigabe(),
         },
         &BTreeMap::new(),
         &BTreeMap::new(),
@@ -1145,6 +1158,7 @@ fn ein_verteiltes_programm_haengt_am_system() {
                 am_geraet_aus: &leer,
                 ladezustand: laufend_leer(),
                 ladeanteil: laufend_kein_anteil(),
+                freigabe: keine_freigabe(),
             },
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -1206,6 +1220,7 @@ fn der_ladezustand_steht_vor_dem_laeufer() {
             am_geraet_aus: &leer,
             ladezustand: &ladezustand,
             ladeanteil: laufend_kein_anteil(),
+            freigabe: keine_freigabe(),
         },
         &laeufer,
         &BTreeMap::new(),
@@ -1223,6 +1238,7 @@ fn der_ladezustand_steht_vor_dem_laeufer() {
             am_geraet_aus: &leer,
             ladezustand: laufend_leer(),
             ladeanteil: laufend_kein_anteil(),
+            freigabe: keine_freigabe(),
         },
         &laeufer,
         &BTreeMap::new(),

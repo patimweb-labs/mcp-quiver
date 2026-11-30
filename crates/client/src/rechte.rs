@@ -19,8 +19,9 @@
 //!    Zwischendatei und ein Umbenennen, das den Symlink selbst ersetzt; beim
 //!    Nachziehen der Rechte wird ein Symlink übersprungen.
 //!
-//! Windows kennt diese Bits nicht; dort gilt die Vererbung der ACL des
-//! Benutzerprofils (siehe README, „Daten und Datenschutz“).
+//! Windows kennt diese Bits nicht; dort gilt eine DACL, die nur den aktuellen
+//! Benutzer nennt und die Vererbung ausschaltet (`setze_rechte`); beim Start
+//! prüft `rechte_warnung`, ob das noch so ist.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -289,8 +290,232 @@ fn setze_rechte(pfad: &Path, modus: u32) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn setze_rechte(pfad: &Path, _modus: u32) {
+    // Windows kennt keine Bits: dort gilt eine DACL, die nur den aktuellen
+    // Benutzer nennt und die Vererbung aus dem Elternordner ausschaltet.
+    if let Err(fehler) = windows_dacl::nur_benutzer(pfad) {
+        tracing::warn!("Rechte von {} nicht setzbar: {fehler}", pfad.display());
+    }
+}
+
+#[cfg(all(not(unix), not(windows)))]
 fn setze_rechte(_pfad: &Path, _modus: u32) {}
+
+/// Ein Programm in der Ablage schützen (Windows: DACL nur für den Benutzer).
+///
+/// Auf allen anderen Systemen setzt `werkzeuge::rechte` die Bits selbst; hier
+/// gibt es dann nichts zu tun.
+#[cfg(not(unix))]
+pub(crate) fn dacl_nur_benutzer(pfad: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows_dacl::nur_benutzer(pfad)?;
+    }
+    #[cfg(all(not(unix), not(windows)))]
+    let _ = pfad;
+    Ok(())
+}
+
+/// Eine Warnung für das Fenster, wenn der Profilordner mehr als den Benutzer
+/// schreiben lässt. `None` heißt: in Ordnung (oder kein Windows).
+pub fn rechte_warnung(ordner: &Path) -> Option<String> {
+    #[cfg(windows)]
+    {
+        match windows_dacl::nur_eigentuemer(ordner) {
+            Ok(true) => None,
+            Ok(false) => Some(
+                "Der Profilordner lässt auch andere schreiben. quiver hat die Rechte \
+                 gesetzt; prüfe, ob eine Ordnerumleitung oder ein Sicherungsprogramm \
+                 sie wieder öffnet."
+                    .to_string(),
+            ),
+            Err(fehler) => Some(format!(
+                "Die Rechte des Profilordners ließen sich nicht prüfen: {fehler}"
+            )),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = ordner;
+        None
+    }
+}
+
+/// Unter Windows: eine DACL nur für den aktuellen Benutzer, Vererbung aus.
+///
+/// `SetNamedSecurityInfoW` ist der Weg ohne externes Programm (`icacls` wäre
+/// ein fremdes Programm, das geprüft werden müsste). Was unter Windows ohne
+/// diese DACL gilt, ist die geerbte Rechtefolge des Benutzerprofils – bei
+/// Roaming-Profilen oder Ordnerumleitung auf eine Freigabe zu viel.
+#[cfg(windows)]
+mod windows_dacl {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, ERROR_SUCCESS, HANDLE};
+    use windows_sys::Win32::Security::Authorization::{
+        GetNamedSecurityInfoW, SetNamedSecurityInfoW, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{
+        AclSizeInformation, AddAccessAllowedAce, GetAce, GetAclInformation, GetLengthSid,
+        GetTokenInformation, InitializeAcl, TokenUser, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION,
+        ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID,
+        TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::SystemServices::ACCESS_ALLOWED_ACE_TYPE;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    /// Voller Zugriff für den Benutzer (Dateien und Ordner).
+    const FILE_ALL_ACCESS: u32 = 0x001F_01FF;
+
+    fn breit(pfad: &Path) -> Vec<u16> {
+        OsStr::new(pfad)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    fn fehler() -> std::io::Error {
+        std::io::Error::last_os_error()
+    }
+
+    /// Die SID des aktuellen Benutzers (in einem Puffer, den der Aufrufer hält).
+    fn benutzer_sid() -> std::io::Result<Vec<u8>> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+            return Err(fehler());
+        }
+        let mut laenge: u32 = 0;
+        unsafe {
+            GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut laenge);
+        }
+        if laenge == 0 {
+            unsafe { CloseHandle(token) };
+            return Err(fehler());
+        }
+        let mut puffer = vec![0u8; laenge as usize];
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                puffer.as_mut_ptr().cast(),
+                laenge,
+                &mut laenge,
+            )
+        } != 0;
+        unsafe { CloseHandle(token) };
+        if !ok {
+            return Err(fehler());
+        }
+        // Die SID liegt im Puffer; sie muss nur so lange leben wie der Aufruf.
+        let benutzer = unsafe { &*(puffer.as_ptr() as *const TOKEN_USER) };
+        let laenge = unsafe { GetLengthSid(benutzer.User.Sid) } as usize;
+        if laenge == 0 {
+            return Err(fehler());
+        }
+        let mut sid = vec![0u8; laenge];
+        unsafe {
+            std::ptr::copy_nonoverlapping(benutzer.User.Sid as *const u8, sid.as_mut_ptr(), laenge);
+        }
+        Ok(sid)
+    }
+
+    /// Eine DACL setzen, in der nur `sid` steht – ohne Vererbung.
+    pub fn nur_benutzer(pfad: &Path) -> std::io::Result<()> {
+        let sid = benutzer_sid()?;
+        let sid: PSID = sid.as_ptr() as PSID;
+        let acl_laenge = std::mem::size_of::<ACL>() + std::mem::size_of::<ACCESS_ALLOWED_ACE>()
+            - std::mem::size_of::<u32>()
+            + unsafe { GetLengthSid(sid) } as usize;
+        let mut acl_puffer = vec![0u8; acl_laenge];
+        let acl = acl_puffer.as_mut_ptr() as *mut ACL;
+        if unsafe { InitializeAcl(acl, acl_laenge as u32, ACL_REVISION) } == 0 {
+            return Err(fehler());
+        }
+        if unsafe { AddAccessAllowedAce(acl, ACL_REVISION, FILE_ALL_ACCESS, sid) } == 0 {
+            return Err(fehler());
+        }
+        let name = breit(pfad);
+        let status = unsafe {
+            SetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                acl,
+                std::ptr::null_mut(),
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return Err(std::io::Error::from_raw_os_error(status as i32));
+        }
+        Ok(())
+    }
+
+    /// Steht in der DACL nur der aktuelle Benutzer – und keine Vererbung?
+    pub fn nur_eigentuemer(pfad: &Path) -> std::io::Result<bool> {
+        let sid = benutzer_sid()?;
+        let sid: PSID = sid.as_ptr() as PSID;
+        let mut acl: *mut ACL = std::ptr::null_mut();
+        let mut deskriptor: *mut std::ffi::c_void = std::ptr::null_mut();
+        let name = breit(pfad);
+        let status = unsafe {
+            GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut acl,
+                std::ptr::null_mut(),
+                &mut deskriptor,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return Err(std::io::Error::from_raw_os_error(status as i32));
+        }
+        let ergebnis = unsafe { acl_nur_sid(acl, sid) };
+        unsafe { LocalFree(deskriptor) };
+        Ok(ergebnis)
+    }
+
+    /// Gehört jede erlaubende ACE in dieser DACL dem Benutzer?
+    unsafe fn acl_nur_sid(acl: *const ACL, sid: PSID) -> bool {
+        if acl.is_null() {
+            // Keine DACL: es entscheidet allein der Eigentümer.
+            return true;
+        }
+        let mut info = std::mem::zeroed::<ACL_SIZE_INFORMATION>();
+        if GetAclInformation(
+            acl,
+            (&mut info as *mut ACL_SIZE_INFORMATION).cast(),
+            std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+            AclSizeInformation,
+        ) == 0
+        {
+            return false;
+        }
+        for nummer in 0..info.AceCount {
+            let mut ace: *mut std::ffi::c_void = std::ptr::null_mut();
+            if GetAce(acl, nummer, &mut ace) == 0 || ace.is_null() {
+                return false;
+            }
+            let kopf = ace as *const ACCESS_ALLOWED_ACE;
+            if u32::from((*kopf).Header.AceType) != ACCESS_ALLOWED_ACE_TYPE {
+                // Verweigernde oder unbekannte ACEs sind keine Erlaubnis.
+                continue;
+            }
+            let ace_sid = std::ptr::addr_of!((*kopf).SidStart) as PSID;
+            if windows_sys::Win32::Security::EqualSid(ace_sid, sid) == 0 {
+                return false;
+            }
+        }
+        true
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -476,6 +701,26 @@ mod tests {
         std::fs::set_permissions(&zustand, std::fs::Permissions::from_mode(0o644)).expect("Rechte");
         profil_pruefen(&profil).expect("Rechte");
         assert_eq!(modus(&zustand), DATEI);
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    /// Unter Windows: nach dem Anlegen nennt die DACL nur den Benutzer, und
+    /// die Prüfung beim Start meldet nichts.
+    #[cfg(windows)]
+    #[test]
+    fn unter_windows_gehoert_das_profil_nur_dem_benutzer() {
+        let ordner = ordner();
+        let profil = ordner.join("profil");
+        schreiben_atomar(&profil.join("zustand.json"), b"{}").expect("schreibbar");
+        assert!(
+            windows_dacl::nur_eigentuemer(&profil).expect("prüfbar"),
+            "die DACL des Profilordners nennt nur den Benutzer"
+        );
+        assert!(
+            windows_dacl::nur_eigentuemer(&profil.join("zustand.json")).expect("prüfbar"),
+            "die DACL der Datei nennt nur den Benutzer"
+        );
+        assert_eq!(rechte_warnung(&profil), None);
         let _ = std::fs::remove_dir_all(&ordner);
     }
 

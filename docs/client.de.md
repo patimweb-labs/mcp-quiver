@@ -175,17 +175,60 @@ stimmt seine Prüfsumme nicht, lädt er es vom Server, prüft Größe und SHA-25
 und startet es neu. Werkzeuge sind damit immer auf dem Stand des Servers.
 
 Ablage im Profil: `tools/<name>/<sha256>/<programm>` — Ordner 0700, Datei 0700
-(unter Windows: nur der Benutzer, über die Rechte des Profils). Geladen wird in
+(unter Windows: eine DACL nur für den Benutzer, Vererbung aus). Geladen wird in
 eine Zwischendatei im Zielordner, Größe und Prüfsumme werden beim Schreiben
 mitgezählt, danach `fsync` und umbenennen; erst dann wird die Datei ausführbar.
 Vor **jedem** Start wird sie erneut geprüft (dieselbe Datei, kein Verweis,
-Größe und SHA-256); stimmt etwas nicht, wird sie neu geladen. Alte Fassungen
-fallen nach dem ersten erfolgreichen Start weg.
+Größe und SHA-256 **und** die Herkunft, siehe unten); stimmt etwas nicht, wird
+sie neu geladen. Alte Fassungen fallen nach dem ersten erfolgreichen Start weg.
+Das Laden läuft außerhalb der Sperre (die gilt nur für das Umbenennen), hat eine
+Frist von 120 Sekunden und bricht ab, wenn 30 Sekunden kein Byte kommt: ein
+hängender Server hält keinen anderen Eintrag an, und „Stoppen“ wirkt sofort.
 
 Ein Eintrag nennt dazu nur den **Programmnamen**, etwa `quiver-devops`.
-Verteilt werden nur die eigenen Programme (`quiver-*`); ein Eintrag mit `npx`,
-`uvx`, `docker` oder einem festen Pfad funktioniert unverändert. Für welches
-System der Server was hat:
+
+### Die zweite Quelle: das offizielle Release
+
+Die Prüfsumme im Soll sagt, *dass* die Bytes dieselben sind wie im Soll — nicht,
+*wer* sie gemacht hat. Ein gekaperter Server (oder eine TLS-Stelle mit eigener
+CA) könnte sonst eine eigene Datei mit eigener Prüfsumme nennen. Deshalb liest
+der Client die Herkunft direkt bei GitHub: je Tools-Fassung
+`…/patimweb-labs/quiver-tools/releases/download/v{version}/PROGRAMME.json`
+(ab Tools 0.3.0). Ältere Fassungen haben die Datei nicht; dort lädt er
+`SHA256SUMS` und das Archiv für dieses System
+(`quiver-tools-{version}-{system}-{arch}.tar.gz`, höchstens 128 MiB), prüft es
+gegen `SHA256SUMS` und liest `LISTE.json` daraus.
+
+Grenzen: nur `https`, Weiterleitungen nur zu `github.com`,
+`objects.githubusercontent.com` und `release-assets.githubusercontent.com`,
+Größen- und Zeitgrenzen, **kein** Geräte-Token und kein anderer Kopf. Das
+Ergebnis liegt je Fassung in `<profil>/freigabe/<fassung>.json` (0600, atomar).
+Ist GitHub nicht erreichbar, laufen bereits geprüfte und bestätigte Programme
+weiter; ein neues wartet mit „Wird beim offiziellen Release geprüft …“ (Abstand
+wachsend, höchstens alle 30 Minuten; „Erneut prüfen“ fragt sofort).
+
+Steht das Programm nicht in der Liste, sagt die Karte das — mit Name, Fassung
+und den ersten 16 Zeichen der Prüfsumme — und bietet **„Diesem Programm
+vertrauen“** an. Erst die Rückfrage, dann die Tat; bestätigt wird genau diese
+Prüfsumme, in `<profil>/vertrauen.json` (0600). Nur das Fenster kann das:
+Server und MCP-Endpunkt haben keinen Weg dorthin.
+
+**Fremde Befehle** — `npx`, `uvx`, `docker`, feste Pfade, auch Anmelde- und
+Einrichtungsbefehle — starten erst nach einer Bestätigung je Fingerabdruck aus
+Programm, Argumentliste und den *Namen* der Umgebungsvariablen (nicht ihren
+Werten). Die Karte zeigt den vollständigen Befehl. Bestätigt wird die Vorlage,
+nicht der eingesetzte Wert: das Konto wechselt, der Befehl nicht. Ändert der
+Server den Befehl, ist es ein anderer Fingerabdruck und damit eine neue Frage.
+Nach diesem Update braucht jeder bestehende fremde Befehl **einmal** diese
+Bestätigung — die Karte sagt, warum.
+
+Ehrlich, was das nicht schützt: wer **Repo und Server** übernimmt, kann eine
+eigene Fassung veröffentlichen und sie im selben Zug ins Soll schreiben (dagegen
+hilft nur eine Signatur mit einem Schlüssel außerhalb des Repos — die gibt es
+noch nicht), und wer das Profil beschreiben kann, kann Bestätigungen selbst
+schreiben (dagegen stehen die Dateirechte, nicht mehr).
+
+Für welches System der Server was hat:
 
 | System | Angabe im Abruf |
 | --- | --- |

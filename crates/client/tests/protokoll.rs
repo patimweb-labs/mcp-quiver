@@ -96,6 +96,7 @@ impl Pruefung {
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -323,7 +324,7 @@ fn feld(name: &str, quelle: Quelle, pflicht: bool) -> Feld {
 }
 
 /// Ein Eintrag, der den Demo-MCP startet. `umgebung` kommt oben drauf.
-fn eintrag(id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
+fn eintrag(p: &Pruefung, id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
     let mut alle = Werte::from([
         (
             "QUIVER_DEMO_TOOLS".to_string(),
@@ -332,7 +333,7 @@ fn eintrag(id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
         ("QUIVER_DEMO_NAME".to_string(), id.to_string()),
     ]);
     alle.extend(umgebung);
-    Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu(id),
         version: "0.1.0".into(),
         titel: format!("Titel {id}"),
@@ -348,7 +349,9 @@ fn eintrag(id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
+    eintrag
 }
 
 /// Argumente als JSON-Objekt.
@@ -382,7 +385,8 @@ async fn aufrufen(
 async fn ein_aufruf_steht_mit_agent_dauer_und_status_im_protokoll() {
     let p = Pruefung::neu().await;
     let id = EintragId::neu("echo");
-    p.einbinden(eintrag("echo", Werte::new(), Vec::new())).await;
+    p.einbinden(eintrag(&p, "echo", Werte::new(), Vec::new()))
+        .await;
     let agent = p.agent("test").await;
     p.warte_auf_laeuft(&id).await;
 
@@ -463,7 +467,8 @@ async fn ein_aufruf_steht_mit_agent_dauer_und_status_im_protokoll() {
 async fn argumente_mit_passwort_oder_api_token_sind_maskiert() {
     let p = Pruefung::neu().await;
     let id = EintragId::neu("echo");
-    p.einbinden(eintrag("echo", Werte::new(), Vec::new())).await;
+    p.einbinden(eintrag(&p, "echo", Werte::new(), Vec::new()))
+        .await;
     let agent = p.agent("test").await;
     p.warte_auf_laeuft(&id).await;
 
@@ -532,6 +537,7 @@ async fn ein_tresorwert_erscheint_in_keiner_datei_und_keiner_antwort() {
     // Der Demo-Server gibt den Geheimwert aus der Umgebung zurück und schreibt
     // ihn auf stderr — beides muss der Client maskieren.
     p.einbinden(eintrag(
+        &p,
         "echo",
         Werte::from([
             ("QUIVER_DEMO_GEHEIM".to_string(), "${TOKEN}".to_string()),
@@ -627,6 +633,7 @@ async fn stderr_zeilen_landen_je_eintrag_ohne_ansi_codes() {
     let p = Pruefung::neu().await;
     let echo = EintragId::neu("echo");
     p.einbinden(eintrag(
+        &p,
         "echo",
         Werte::from([("QUIVER_DEMO_FARBE".to_string(), "1".to_string())]),
         Vec::new(),
@@ -663,7 +670,8 @@ async fn stderr_zeilen_landen_je_eintrag_ohne_ansi_codes() {
 async fn ohne_schalter_nur_metadaten_und_die_eigenen_tools_stehen_nicht_im_protokoll() {
     let p = Pruefung::neu().await;
     let id = EintragId::neu("echo");
-    p.einbinden(eintrag("echo", Werte::new(), Vec::new())).await;
+    p.einbinden(eintrag(&p, "echo", Werte::new(), Vec::new()))
+        .await;
     let agent = p.agent("test").await;
     p.warte_auf_laeuft(&id).await;
 
@@ -765,7 +773,8 @@ async fn ohne_schalter_nur_metadaten_und_die_eigenen_tools_stehen_nicht_im_proto
 async fn die_abfrage_filtert_und_das_leeren_raeumt_auf() {
     let p = Pruefung::neu().await;
     let echo = EintragId::neu("echo");
-    p.einbinden(eintrag("echo", Werte::new(), Vec::new())).await;
+    p.einbinden(eintrag(&p, "echo", Werte::new(), Vec::new()))
+        .await;
     let agent = p.agent("pi").await;
     p.warte_auf_laeuft(&echo).await;
     aufrufen(agent.peer(), "echo__echo", json!({ "text": "hallo" }))

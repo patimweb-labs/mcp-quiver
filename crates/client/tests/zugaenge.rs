@@ -96,6 +96,7 @@ impl Pruefung {
             tresor: tresor.clone(),
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
+            freigabe_basis: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -308,7 +309,7 @@ fn mehrfach() -> Mehrfach {
 /// Ein Eintrag mit Zugangsliste. Das Programm schreibt beim Start
 /// `QUIVER_ZUGAENGE` in eine Datei – so ist nachzählbar, was das Tool sieht.
 fn eintrag(p: &Pruefung) -> Eintrag {
-    Eintrag {
+    let eintrag = Eintrag {
         id: EintragId::neu("ssh"),
         version: "1.0.0".into(),
         titel: "SSH".into(),
@@ -343,7 +344,9 @@ fn eintrag(p: &Pruefung) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: Some(mehrfach()),
-    }
+    };
+    gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
+    eintrag
 }
 
 fn werte(paare: &[(&str, &str)]) -> Werte {

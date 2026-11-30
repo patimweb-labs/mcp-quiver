@@ -93,6 +93,26 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       setzt, umgeht die Prüfung.
 
 ## Client
+- [ ] Die Dateirechte unter Windows (DACL nur für den Benutzer über
+      `SetNamedSecurityInfoW`) sind geschrieben und haben einen `cfg(windows)`-
+      Test, liefen aber noch auf keiner echten Windows-Maschine. Bis dahin ist
+      die Wirkung eine begründete Annahme, keine Messung.
+- [ ] Es gibt noch keine Signatur der Programmliste. Die zweite Quelle ist das
+      GitHub-Release; wer Repo **und** Server übernimmt, kann beides abstimmen.
+      Ein Schlüssel, der nicht im Repo liegt (minisign/Ed25519), wäre der
+      nächste Schritt und gehört in ein eigenes ADR.
+- [ ] Nach diesem Update braucht jeder bestehende fremde Befehl (`npx`, fester
+      Pfad, Anmelde-/Einrichtungsbefehl) **einmal** eine Bestätigung im Fenster.
+      Das ist gewollt, kostet aber bei vielen Werkzeugen einen Durchgang je
+      Gerät; eine Sammelbestätigung gibt es bewusst nicht.
+- [ ] „Erneut prüfen“ nach einem nicht erreichbaren GitHub fragt sofort; der
+      Abstand wächst nur im Hintergrund. Ein Betrieb hinter einer Firewall ohne
+      GitHub braucht deshalb je neuem Programm einen Klick — oder der Betreiber
+      legt die Prüfsumme vorher im Fenster fest.
+- [ ] Die Bestätigungen stehen als JSON im Profil; sie werden beim Abmelden
+      nicht geleert (die Entscheidung des Benutzers überlebt einen anderen
+      Server). Wer das anders will, braucht eine Rückfrage im Fenster.
+
 - [ ] Vorbelegung (Aufgabe 36): ein **fester** Wert wirkt erst beim nächsten
       Abgleich; der Client startet dann neu, meldet sich aber nicht neu an.
       Wer einen **Vorschlag** überschreibt, hat wieder einen Wert am Gerät, den

@@ -75,7 +75,13 @@ den Exit-Code nach `docker stop` (0, nicht 137), und räumt ihn wieder ab.
 | Dateien darin | 0600 (`zustand.json`, `oberflaeche.json`, Protokolle, Tresor, Sperrdatei) | `rechte.rs`, `profil.rs`, `protokoll.rs`, `dateitresor.rs` |
 | Schreiben | atomar (Zwischendatei, dann umbenennen); ein Symlink am Ziel wird ersetzt, nicht verfolgt | `rechte.rs` |
 | Beim Start | von Hand verstellte Rechte werden nachgezogen | `Kern::starten` → `rechte::profil_pruefen` |
-| Windows | diese Bits gibt es nicht; die Vererbung der ACL des Benutzerprofils genügt (Profil liegt in `%APPDATA%`) | README |
+| Windows | eine DACL nur für den aktuellen Benutzer, Vererbung aus (`SetNamedSecurityInfoW`, kein `icacls`); beim Start geprüft, bei fremden Schreibrechten ein Hinweis im Fenster | `rechte.rs` |
+| Programme | `tools/<name>/<sha256>/<programm>`: Ordner 0700, Datei 0700; Herkunft vor dem Laden und vor jedem Start gegen die Programmliste des offiziellen Releases (oder eine Bestätigung im Fenster) | `werkzeuge.rs`, `freigabe.rs` |
+| Bestätigungen | `freigabe/<fassung>.json` und `vertrauen.json`, 0600, atomar; nur das Fenster schreibt sie, nie Server oder MCP-Endpunkt | `freigabe.rs` |
+| Fremde Befehle | Fingerabdruck aus Programm, Argumentliste und Variablennamen; die Karte zeigt den vollständigen Befehl | `freigabe.rs`, `ansichten/tools.rs` |
+| Laden eines Programms | Netzweg außerhalb der Sperre, Frist 120 s, Abbruch nach 30 s ohne Byte, `select!` auf den Abbruch des Eintrags und das Ende des Clients | `werkzeuge.rs`, `lib.rs` |
+| Update-Marke | `ziel` und `sicherung` müssen zur eigenen Aufstellung passen; sonst Marke weg, Warnung, nichts angefasst | `update/tausch.rs`, `fenster/src/main.rs` |
+| Fremdtext | Fehlertexte des Servers auf 300 Zeichen und ohne Steuer-/Richtungszeichen; Zugangsnamen beim Import geprüft und in der Sicht gesäubert | `abgleich.rs`, `einstellungen.rs`, `lib.rs` |
 | Zwischendateien | Name `<ziel>.<pid>.<zufall>.neu`; was nach einem Absturz liegen blieb, wird beim Start entfernt, wenn es älter als eine Stunde ist | `rechte.rs` |
 
 Die Protokolle bleiben zusätzlich maskiert (siehe README, „Protokoll und

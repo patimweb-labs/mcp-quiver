@@ -9,6 +9,66 @@
 
 use std::path::Path;
 
+use quiver_domain::{Eintrag, Laufzeit, Werte};
+
+/// Einen fremden Befehl im Profil bestätigen: derselbe Schritt, den der Knopf
+/// „Diesem Befehl vertrauen“ im Fenster auslöst.
+///
+/// Ein Test, der einen Eintrag starten will, kommt nicht daran vorbei – die
+/// Bestätigung ist Absicht, kein Hindernis.
+#[allow(dead_code)]
+pub fn befehl_bestaetigen(profil: &Path, laufzeit: &Laufzeit) {
+    quiver_client::freigabe::Vertrauen::neu(profil)
+        .befehl_bestaetigen(laufzeit)
+        .expect("Befehl bestätigt");
+}
+
+/// Alle fremden Befehle eines Eintrags bestätigen: den Start, die Umgebung der
+/// Zugänge (sie kommt erst beim Start dazu) und die Befehle von Anmeldung und
+/// Einrichtung.
+#[allow(dead_code)]
+pub fn eintrag_bestaetigen(profil: &Path, eintrag: &Eintrag) {
+    let Laufzeit::Stdio {
+        befehl,
+        argumente,
+        umgebung,
+    } = &eintrag.laufzeit
+    else {
+        return;
+    };
+    let mut start_umgebung: Werte = umgebung.clone();
+    if eintrag.mehrfach.is_some() {
+        start_umgebung.insert("QUIVER_ZUGAENGE".to_string(), "[]".to_string());
+    }
+    befehl_bestaetigen(
+        profil,
+        &Laufzeit::Stdio {
+            befehl: befehl.clone(),
+            argumente: argumente.clone(),
+            umgebung: start_umgebung,
+        },
+    );
+    let mut befehle: Vec<Vec<String>> = Vec::new();
+    if let Some(anmeldung) = &eintrag.anmeldung {
+        befehle.push(anmeldung.anmelden.clone());
+        befehle.push(anmeldung.status.clone());
+        befehle.push(anmeldung.abmelden.clone());
+    }
+    if let Some(einrichtung) = &eintrag.einrichtung {
+        befehle.push(einrichtung.einrichten.clone());
+    }
+    for argumente in befehle {
+        befehl_bestaetigen(
+            profil,
+            &Laufzeit::Stdio {
+                befehl: befehl.clone(),
+                argumente,
+                umgebung: umgebung.clone(),
+            },
+        );
+    }
+}
+
 use serde_json::json;
 
 pub const ROOT_EMAIL: &str = "root@example.test";

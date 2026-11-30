@@ -233,6 +233,9 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
     let mut abbrechen = false;
     let mut schalten: Option<bool> = None;
     let mut neu_versuchen = false;
+    let mut vertrauen_anfragen = false;
+    let mut vertrauen_geben = false;
+    let mut vertrauen_abbrechen = false;
     // Abgeschaltet: die Karte ist gedämpft, die Knöpfe sind gesperrt
     // (Aufgabe 19).
     let aus = eintrag.am_geraet_aus;
@@ -352,6 +355,81 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
                 tf(sprache, "tools.kennung_unbrauchbar", &[grund]),
                 Ton::Fehler,
             );
+        }
+        // Die zweite Quelle: ein Programm, das nicht im offiziellen Release
+        // steht, oder ein fremder Befehl. Gezeigt wird, was läuft – bestätigt
+        // wird erst nach der Rückfrage.
+        if let Some(freigabe) = eintrag.freigabe.as_ref().filter(|_| !aus) {
+            ui.add_space(thema::SPACE_2);
+            let satz = match freigabe.art {
+                quiver_client::FreigabeArt::Programm => tf(
+                    sprache,
+                    "tools.freigabe_programm",
+                    &[&freigabe.name, &freigabe.version, &freigabe.sha256_kurz()],
+                ),
+                quiver_client::FreigabeArt::Befehl => tf(
+                    sprache,
+                    "tools.freigabe_befehl",
+                    &[
+                        &freigabe.befehl,
+                        &freigabe.abdruck.chars().take(16).collect::<String>(),
+                    ],
+                ),
+            };
+            bausteine::absatz(ui, &f, satz, Ton::Warnung);
+            ui.add_space(thema::SPACE_1);
+            if sicht.vertrauen_offen.as_ref() == Some(&eintrag.id) {
+                bausteine::absatz(
+                    ui,
+                    &f,
+                    t(sprache, "tools.freigabe_rueckfrage"),
+                    Ton::Warnung,
+                );
+                ui.add_space(thema::SPACE_1);
+                ui.horizontal(|ui| {
+                    if bausteine::hauptknopf_mit(
+                        ui,
+                        &f,
+                        Icon::Warnung,
+                        &t(sprache, "tools.freigabe_ja"),
+                    )
+                    .clicked()
+                    {
+                        vertrauen_geben = true;
+                    }
+                    if bausteine::knopf(
+                        ui,
+                        &f,
+                        Icon::Schliessen,
+                        &t(sprache, "tools.freigabe_nein"),
+                    )
+                    .clicked()
+                    {
+                        vertrauen_abbrechen = true;
+                    }
+                });
+            } else {
+                let beschriftung = match freigabe.art {
+                    quiver_client::FreigabeArt::Programm => {
+                        t(sprache, "tools.freigabe_programm_knopf")
+                    }
+                    quiver_client::FreigabeArt::Befehl => t(sprache, "tools.freigabe_befehl_knopf"),
+                };
+                if bausteine::knopf(ui, &f, Icon::Warnung, &beschriftung).clicked() {
+                    vertrauen_anfragen = true;
+                }
+            }
+            ui.add_space(thema::SPACE_1);
+            if bausteine::knopf(
+                ui,
+                &f,
+                Icon::Neuladen,
+                &t(sprache, "tools.erneut_versuchen"),
+            )
+            .clicked()
+            {
+                neu_versuchen = true;
+            }
         }
         // Die Anmeldung (Aufgabe 10): ein Tool kann eine Anmeldung des Users
         // brauchen. Sie wird hier im Fenster ausgelöst, nie von einem Agenten.
@@ -659,6 +737,25 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
                 .map(|zugaenge| zugaenge.einzahl.clone())
                 .unwrap_or_default(),
         };
+    }
+    if vertrauen_anfragen {
+        sicht.vertrauen_offen = Some(eintrag.id.clone());
+    }
+    if vertrauen_abbrechen {
+        sicht.vertrauen_offen = None;
+    }
+    if vertrauen_geben {
+        sicht.vertrauen_offen = None;
+        let frei = eintrag.freigabe.as_ref().map(|f| f.art);
+        if frei == Some(quiver_client::FreigabeArt::Programm) {
+            aktionen.push(Aktion::ProgrammVertrauen {
+                eintrag: eintrag.id.clone(),
+            });
+        } else if frei == Some(quiver_client::FreigabeArt::Befehl) {
+            aktionen.push(Aktion::BefehlVertrauen {
+                eintrag: eintrag.id.clone(),
+            });
+        }
     }
     if neu_versuchen {
         aktionen.push(Aktion::EintragNeuVersuchen {

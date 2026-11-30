@@ -151,6 +151,7 @@ impl Muster {
 
 fn harness(muster: Muster) -> Harness<'static, Muster> {
     Harness::builder()
+        .with_max_steps(64)
         .with_size(egui::vec2(
             (GROESSE.0 + 2 * GERUEST_RAND) as f32,
             (GROESSE.1 + 2 * GERUEST_RAND) as f32,

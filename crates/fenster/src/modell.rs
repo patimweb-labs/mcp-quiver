@@ -241,6 +241,9 @@ pub struct Sicht {
     pub offen: BTreeSet<EintragId>,
     /// Aufgeklappte Zugangslisten (je Eintrag, Aufgabe 14).
     pub zugaenge_offen: BTreeSet<EintragId>,
+    /// Für welchen Eintrag die Rückfrage „wirklich vertrauen?“ offen ist.
+    /// Bestätigt wird nie auf einen Klick: erst die Rückfrage, dann die Tat.
+    pub vertrauen_offen: Option<EintragId>,
     /// Zeigt die Seite Tools nur die aktiven Einträge (Aufgabe 19)?
     pub nur_aktive: bool,
     pub eingaben: Eingaben,
@@ -329,6 +332,7 @@ impl Sicht {
             sprache: einstellungen.sprache(),
             offen: BTreeSet::new(),
             zugaenge_offen: BTreeSet::new(),
+            vertrauen_offen: None,
             nur_aktive: false,
             eingaben: Eingaben {
                 server,

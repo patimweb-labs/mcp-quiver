@@ -269,6 +269,7 @@ fn eintrag(
         unzulaessig: None,
         nicht_installiert: None,
         nicht_fuer_system: false,
+        freigabe: None,
         ladeanteil: None,
         vorgaben: Default::default(),
     }
@@ -542,6 +543,7 @@ fn fenster(
     }
     let fenster = Fenster::neu(attrappe.clone(), sicht, None);
     Harness::builder()
+        .with_max_steps(64)
         .with_size(groesse)
         .with_step_dt(1.0 / 30.0)
         .with_context_setup(quiver_oberflaeche::einrichten)
@@ -2828,6 +2830,7 @@ fn theme_und_sprache_landen_im_profil() {
     let sicht = Sicht::neu(daten, &Einstellungen::default());
     let fenster = Fenster::neu(attrappe.clone(), sicht, Some(ordner.clone()));
     let mut h = Harness::builder()
+        .with_max_steps(64)
         .with_size(gross())
         .with_step_dt(1.0 / 30.0)
         .with_context_setup(quiver_oberflaeche::einrichten)
@@ -4323,6 +4326,110 @@ fn programm_nicht_fuer_dieses_system() {
         0,
         "die andere Meldung steht nicht daneben"
     );
+}
+
+/// Ein Programm, das nicht im offiziellen Release steht: die Karte nennt
+/// Name, Fassung und die ersten 16 Zeichen der Prüfsumme. Bestätigt wird erst
+/// nach der Rückfrage – ein Klick allein startet nichts.
+#[test]
+fn ein_programm_ausserhalb_des_releases_fragt_nach() {
+    let mut eintrag = fehlendes_programm();
+    eintrag.nicht_installiert = None;
+    let summe = "0123456789abcdef0123456789abcdef".repeat(2);
+    eintrag.freigabe = Some(quiver_client::FreigabeSicht {
+        art: quiver_client::FreigabeArt::Programm,
+        name: "quiver-devops".into(),
+        version: "9.9.9".into(),
+        sha256: summe.clone(),
+        befehl: String::new(),
+        abdruck: String::new(),
+    });
+    let mut h = fenster(
+        modell(verbunden(), vec![eintrag]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    let satz = "Dieses Programm steht nicht im offiziellen Release";
+    assert_eq!(
+        h.query_all(By::new().label_contains(satz)).count(),
+        1,
+        "die Karte sagt, warum sie nichts startet"
+    );
+    assert!(
+        h.query_all(By::new().label_contains("0123456789abcdef"))
+            .count()
+            >= 1,
+        "die kurze Prüfsumme steht auf der Karte"
+    );
+    // Erster Klick: nur die Rückfrage, keine Aktion.
+    h.get_by_role_and_label(Role::Button, "Diesem Programm vertrauen")
+        .click();
+    h.run();
+    assert!(
+        h.state().1.aktionen.borrow().is_empty(),
+        "noch nichts getan"
+    );
+    assert!(
+        h.state().0.sicht.vertrauen_offen.is_some(),
+        "die Rückfrage steht offen"
+    );
+    // „Nein“ verwirft sie.
+    h.get_by_role_and_label(Role::Button, "Nein").click();
+    h.run();
+    assert_eq!(h.state().0.sicht.vertrauen_offen, None);
+    assert!(h.state().1.aktionen.borrow().is_empty());
+    // „Ja“ bestätigt genau diese Prüfsumme.
+    h.get_by_role_and_label(Role::Button, "Diesem Programm vertrauen")
+        .click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Ja, vertrauen")
+        .click();
+    h.run();
+    assert!(
+        h.state()
+            .1
+            .aktionen
+            .borrow()
+            .iter()
+            .any(|aktion| matches!(aktion, Aktion::ProgrammVertrauen { .. })),
+        "die Bestätigung geht an den Kern: {:?}",
+        h.state().1.aktionen.borrow()
+    );
+    assert_eq!(h.state().0.sicht.vertrauen_offen, None);
+}
+
+/// Ein fremder Befehl steht **vollständig** auf der Karte, bevor bestätigt
+/// wird.
+#[test]
+fn ein_fremder_befehl_steht_vollstaendig_auf_der_karte() {
+    let mut eintrag = fehlendes_programm();
+    eintrag.nicht_installiert = None;
+    eintrag.freigabe = Some(quiver_client::FreigabeSicht {
+        art: quiver_client::FreigabeArt::Befehl,
+        name: String::new(),
+        version: String::new(),
+        sha256: String::new(),
+        befehl: "npx -y @example/mcp --profil /tmp/x".into(),
+        abdruck: "f".repeat(64),
+    });
+    let mut h = fenster(
+        modell(verbunden(), vec![eintrag]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    assert_eq!(
+        h.query_all(By::new().label_contains("npx -y @example/mcp --profil /tmp/x"))
+            .count(),
+        1,
+        "der ganze Befehl steht da"
+    );
+    assert!(h
+        .query_by_role_and_label(Role::Button, "Diesem Befehl vertrauen")
+        .is_some());
 }
 
 /// Kein Knopf besteht je nur aus einem Zeichen — auch nicht im schmalen

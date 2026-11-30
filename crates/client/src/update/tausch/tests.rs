@@ -307,36 +307,128 @@ fn die_marke_zaehlt_und_gibt_die_alte_fassung_zurueck() {
     let profil = ordner.join("profil");
     let programm = ordner.join(programmname());
     std::fs::write(&programm, b"neu").expect("neu");
-    let sicherung = ordner.join(format!("{}.alt", programmname()));
+    let sicherung = sicherung_pfad(&programm);
     std::fs::write(&sicherung, b"alt").expect("alt");
     marke_schreiben(&profil, &programm, &sicherung).expect("Marke");
 
     // Der erste Start: die neue Fassung läuft weiter, die Marke bleibt.
-    assert_eq!(rueckfall(&profil), None);
+    assert_eq!(rueckfall(&profil, &programm), None);
     assert!(profil.join(MARKE).exists());
     assert_eq!(std::fs::read(&programm).expect("neu"), b"neu");
 
     // Der zweite Start ohne Beweis: die alte Fassung kommt zurück.
-    assert_eq!(rueckfall(&profil), Some(programm.clone()));
+    assert_eq!(rueckfall(&profil, &programm), Some(programm.clone()));
     assert_eq!(std::fs::read(&programm).expect("alt"), b"alt");
     assert!(!profil.join(MARKE).exists(), "die Marke ist verbraucht");
 
     // Nach einem Beweis bleibt nichts liegen.
+    std::fs::write(&programm, b"neu").expect("neu");
+    std::fs::write(&sicherung, b"alt").expect("alt");
     marke_schreiben(&profil, &programm, &sicherung).expect("Marke");
-    bestaetigen(&profil);
+    bestaetigen(&profil, &programm);
     assert!(!profil.join(MARKE).exists());
     assert!(!sicherung.exists(), "die Sicherung ist weg");
     let _ = std::fs::remove_dir_all(&ordner);
 }
 
+/// Eine Marke, die woandershin zeigt, wird nicht angefasst: kein Löschen,
+/// kein Überschreiben, kein Start. Liegen bleibt sie auch nicht.
 #[test]
-fn ein_fremder_neustart_wird_einmal_uebernommen() {
+fn eine_marke_mit_fremden_pfaden_wird_verworfen() {
+    let ordner = testordner();
+    let profil = ordner.join("profil");
+    let eigen = ordner.join("eigen").join(programmname());
+    std::fs::create_dir_all(eigen.parent().expect("Ordner")).expect("Ordner");
+    std::fs::write(&eigen, b"eigen").expect("eigen");
+
+    // Ein Opfer, das ein Angreifer (oder eine alte Installation) im Profil
+    // nennt, und eine „Sicherung“ daneben.
+    let opfer = ordner.join("opfer.txt");
+    std::fs::write(&opfer, b"unangetastet").expect("Opfer");
+    let boese = ordner.join("boese");
+    std::fs::write(&boese, b"boese").expect("boese");
+    let marke = Marke {
+        ziel: opfer.clone(),
+        sicherung: boese.clone(),
+        versuche: 1,
+    };
+    std::fs::create_dir_all(&profil).expect("Profil");
+    std::fs::write(
+        profil.join(MARKE),
+        serde_json::to_vec(&marke).expect("JSON"),
+    )
+    .expect("Marke");
+
+    assert_eq!(rueckfall(&profil, &eigen), None);
+    assert_eq!(std::fs::read(&opfer).expect("Opfer"), b"unangetastet");
+    assert!(boese.exists(), "die angebliche Sicherung bleibt liegen");
+    assert!(!profil.join(MARKE).exists(), "die Marke ist weg");
+
+    // Auch die Bestätigung löscht keine fremde Datei.
+    std::fs::write(
+        profil.join(MARKE),
+        serde_json::to_vec(&marke).expect("JSON"),
+    )
+    .expect("Marke");
+    bestaetigen(&profil, &eigen);
+    assert!(boese.exists(), "die fremde Datei bleibt liegen");
+    assert_eq!(std::fs::read(&opfer).expect("Opfer"), b"unangetastet");
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+#[test]
+fn ein_fremder_neustart_wird_verworfen() {
+    let ordner = testordner();
+    let profil = ordner.join("profil");
+    let eigen = ordner.join(programmname());
+    let fremd = ordner.join("woanders").join("quiver");
+    neustart_vormerken(&profil, &fremd).expect("Neustart");
+    assert_eq!(neustart_uebernehmen(&profil, &eigen), None);
+    assert_eq!(
+        neustart_uebernehmen(&profil, &eigen),
+        None,
+        "die Bitte ist verworfen und weg"
+    );
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+#[test]
+fn ein_eigener_neustart_wird_einmal_uebernommen() {
     let ordner = testordner();
     let profil = ordner.join("profil");
     let programm = ordner.join(programmname());
     neustart_vormerken(&profil, &programm).expect("Neustart");
-    assert_eq!(neustart_uebernehmen(&profil), Some(programm));
-    assert_eq!(neustart_uebernehmen(&profil), None, "nur einmal");
+    assert_eq!(
+        neustart_uebernehmen(&profil, &programm),
+        Some(programm.clone())
+    );
+    assert_eq!(neustart_uebernehmen(&profil, &programm), None, "nur einmal");
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+/// Die Marke der eigenen Installation ist die eigene: Ziel = Programm,
+/// Sicherung = `<Programm>.alt`.
+#[test]
+fn die_eigene_marke_passt_zu_dieser_installation() {
+    let ordner = testordner();
+    let programm = ordner.join(programmname());
+    let passend = Marke {
+        ziel: programm.clone(),
+        sicherung: sicherung_pfad(&programm),
+        versuche: 0,
+    };
+    assert!(pfade_passen(&passend, &programm));
+    // Eine andere Sicherung ist nicht die eigene.
+    let andere = Marke {
+        sicherung: ordner.join("beliebig"),
+        ..passend.clone()
+    };
+    assert!(!pfade_passen(&andere, &programm));
+    let woanders = Marke {
+        ziel: ordner.join("woanders"),
+        ..passend
+    };
+    assert!(!pfade_passen(&woanders, &programm));
     let _ = std::fs::remove_dir_all(&ordner);
 }
 
