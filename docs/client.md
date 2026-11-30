@@ -5,7 +5,7 @@ Deutsch: [client.de.md](client.de.md)
 `quiver` is the program on the device: it installs and runs the tools, keeps
 the credentials and is the one endpoint every agent talks to. This page
 describes what the window does, where the files are and what stays private.
-Installation per platform is in the [README](../README.md#installation).
+Installation per platform is in the [installation guide](installation.md).
 
 **Inhalt** · [Start and tray](#start-and-tray) · [Signing in](#signing-in) ·
 [Agents](#agents) · [The tools page](#the-tools-page) ·

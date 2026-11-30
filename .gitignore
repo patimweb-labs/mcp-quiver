@@ -9,3 +9,4 @@ dist/
 demo/
 target-pi/
 .DS_Store
+target-*/
