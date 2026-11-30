@@ -122,7 +122,6 @@ CREATE TABLE IF NOT EXISTS oidc_zustand (
     ip            TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS oidc_zustand_gueltig ON oidc_zustand (gueltig_bis);
-CREATE INDEX IF NOT EXISTS oidc_zustand_ip ON oidc_zustand (ip);
 CREATE TABLE IF NOT EXISTS bestaetigungen (
     token_hash    TEXT PRIMARY KEY,
     cookie_hash   TEXT NOT NULL,
@@ -357,6 +356,12 @@ fn migrieren(conn: &Connection) -> anyhow::Result<()> {
             [],
         )?;
     }
+    // Der Index erst, wenn es die Spalte sicher gibt: im Schema oben schlüge
+    // er auf einer älteren Datenbank fehl, bevor die Spalte angehängt ist.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS oidc_zustand_ip ON oidc_zustand (ip)",
+        [],
+    )?;
     // Härtung: die Prüfspur wird zu einer Kette. Was schon da ist, bekommt
     // seine Hashes einmal nachgerechnet – sonst wäre jede alte Zeile ein
     // Bruch.
@@ -2609,6 +2614,37 @@ mod tests {
     /// Gruppen. Er wird gelesen (Vorgabe: keine Rolle), eine Rolle lässt sich
     /// danach setzen – und eine `root`-Rolle, die von Hand in die Ablage kam,
     /// entfernt die Migration: Root kommt nie über eine Mitgliedschaft.
+    /// Eine Datenbank, wie sie Server 0.5.0 hinterlässt (echtes Schema, mit
+    /// Daten), muss die neue Fassung öffnen können – nicht nur eine frische.
+    #[test]
+    fn eine_datenbank_von_0_5_0_wird_migriert() {
+        let ordner = ordner("schema-0-5-0");
+        let pfad = ordner.join("quiver.db");
+        {
+            let conn = Connection::open(&pfad).unwrap();
+            conn.execute_batch(include_str!("../tests/daten/schema-0.5.0.sql"))
+                .unwrap();
+            conn.execute(
+                "INSERT INTO pruefspur (zeit, art, akteur, text) \
+                 VALUES ('2026-11-26T09:00:00Z', 'anmeldung', 'admin', 'alt')",
+                [],
+            )
+            .unwrap();
+        }
+        let conn = oeffnen(&pfad).expect("die 0.5.0-Datenbank öffnet");
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |zeile| zeile.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert!(spalte_existiert(&conn, "oidc_zustand", "ip").unwrap());
+        assert!(spalte_existiert(&conn, "pruefspur", "kette").unwrap());
+        pruefspur_pruefen(&conn).expect("die alte Spur ist nachgerechnet");
+        drop(conn);
+        // Ein zweiter Start ändert nichts mehr.
+        oeffnen(&pfad).expect("erneut");
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
     #[test]
     fn migration_aus_altdaten_ohne_gruppenrolle() {
         let ordner = ordner("rollen-migration");
