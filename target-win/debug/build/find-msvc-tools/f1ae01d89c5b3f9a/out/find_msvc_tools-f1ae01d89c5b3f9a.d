@@ -1,9 +1,0 @@
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/debug/build/find-msvc-tools/f1ae01d89c5b3f9a/out/find_msvc_tools-f1ae01d89c5b3f9a.d: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/find_tools.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/tool.rs
-
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/debug/build/find-msvc-tools/f1ae01d89c5b3f9a/out/libfind_msvc_tools-f1ae01d89c5b3f9a.rlib: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/find_tools.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/tool.rs
-
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/debug/build/find-msvc-tools/f1ae01d89c5b3f9a/out/libfind_msvc_tools-f1ae01d89c5b3f9a.rmeta: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/find_tools.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/tool.rs
-
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/lib.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/find_tools.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.15/src/tool.rs:

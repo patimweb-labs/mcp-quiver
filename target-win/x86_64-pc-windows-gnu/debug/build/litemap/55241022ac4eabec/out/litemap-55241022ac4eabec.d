@@ -1,8 +1,0 @@
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/x86_64-pc-windows-gnu/debug/build/litemap/55241022ac4eabec/out/litemap-55241022ac4eabec.d: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/map.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/store/mod.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/store/slice_impl.rs
-
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/x86_64-pc-windows-gnu/debug/build/litemap/55241022ac4eabec/out/liblitemap-55241022ac4eabec.rmeta: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/map.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/store/mod.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/store/slice_impl.rs
-
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/lib.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/map.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/store/mod.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3/src/store/slice_impl.rs:

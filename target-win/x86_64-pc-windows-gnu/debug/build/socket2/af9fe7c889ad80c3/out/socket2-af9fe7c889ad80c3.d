@@ -1,9 +1,0 @@
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/x86_64-pc-windows-gnu/debug/build/socket2/af9fe7c889ad80c3/out/socket2-af9fe7c889ad80c3.d: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sockaddr.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/socket.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sockref.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sys/windows.rs
-
-/Users/patrickweppelmann/Documents/Workspace/mcp-quiver-tools/target-win/x86_64-pc-windows-gnu/debug/build/socket2/af9fe7c889ad80c3/out/libsocket2-af9fe7c889ad80c3.rmeta: /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/lib.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sockaddr.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/socket.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sockref.rs /Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sys/windows.rs
-
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/lib.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sockaddr.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/socket.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sockref.rs:
-/Users/patrickweppelmann/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/socket2-0.6.5/src/sys/windows.rs:

@@ -6,7 +6,7 @@ English: [client.md](client.md)
 verwahrt die Zugangsdaten und ist der eine Endpunkt, mit dem jeder Agent
 spricht. Diese Seite beschreibt, was das Fenster tut, wo die Dateien liegen und
 was privat bleibt. Die Installation je Plattform steht in der
-[README](../README.de.md#installation).
+[Installationsanleitung](installation.de.md).
 
 **Inhalt** · [Start und Tray](#start-und-tray) · [Anmelden](#anmelden) ·
 [Agenten](#agenten) · [Die Tools-Seite](#die-tools-seite) ·
