@@ -324,12 +324,8 @@
     "en": "Add to .vscode/mcp.json or the user mcp.json:"
   },
   "agenten.ort.hermes": {
-    "de": "Im Terminal ausführen – die Rückfrage nach Anmeldung mit y beantworten:",
-    "en": "Run in a terminal – answer y when asked about authentication:"
-  },
-  "agenten.ort.hermes_token": {
-    "de": "Bei „API key / Bearer token“ einfügen (Hermes legt es in ~/.hermes/.env ab):",
-    "en": "Paste at “API key / Bearer token” (Hermes stores it in ~/.hermes/.env):"
+    "de": "Im Terminal ausführen – die Rückfragen mit y beantworten:",
+    "en": "Run in a terminal – answer y to the questions:"
   },
   "agenten.ort.hermes_test": {
     "de": "Danach prüfen:",
