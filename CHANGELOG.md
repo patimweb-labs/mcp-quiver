@@ -8,6 +8,47 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.8.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.7.0...v0.8.0) (2026-12-01)
+
+
+### Neu
+
+* API v2 mit englischen Namen, Booleans und camelCase ([df519b2](https://github.com/patimweb-labs/mcp-quiver/commit/df519b24ce37cdf5e7767081ecbd14c78943d6ff))
+* API v2 mit englischen Wegen, Wahrheitswerte als echte Booleans ([c382269](https://github.com/patimweb-labs/mcp-quiver/commit/c382269bd6a9d9c8f9f156792d14108844eb4d0c))
+
+
+### Behoben
+
+* das Präfix ist ein Pfadabschnitt, kein Textanfang ([14789a7](https://github.com/patimweb-labs/mcp-quiver/commit/14789a76daaf0e7b86cef6799176a20c6bb83702))
+* Gerätestand in der Verwaltung rechnet mit den Programmen des Geräts ([227c9cf](https://github.com/patimweb-labs/mcp-quiver/commit/227c9cf042af62bf8e05de319a7f8a59046833cd))
+* Gerätestand in der Verwaltung rechnet mit den Programmen des Geräts ([7da3774](https://github.com/patimweb-labs/mcp-quiver/commit/7da37744a219999bfdfb2ffba6caaa7da10f3332))
+* Profil-Umzug fällt auf die alten Namen zurück, statt leer anzufangen ([1a59517](https://github.com/patimweb-labs/mcp-quiver/commit/1a595174c26dc1b825c8e8f5537c910e85980891))
+
+
+### Umgebaut
+
+* **admin:** Verwaltung auf API v2 mit englischem Vertrag ([1e8da9e](https://github.com/patimweb-labs/mcp-quiver/commit/1e8da9e95123276530d8531b6f1c39db5468cdaf))
+* Client und Fenster sprechen v2, Dateien camelCase und Bool ([d1e1778](https://github.com/patimweb-labs/mcp-quiver/commit/d1e1778571d4cce56ac467626ab00b9856445b9b))
+* die Art eines Prüfspur-Eintrags heißt in v2 englisch ([c0237de](https://github.com/patimweb-labs/mcp-quiver/commit/c0237deec566af69ba3369a0e3c12a34bf95662d))
+* die v2-Wege stehen an einer Stelle im Vertrag ([a29b4c0](https://github.com/patimweb-labs/mcp-quiver/commit/a29b4c0b239d54bd75f319b7b71408beb9cff11f))
+* englische JSON-Namen mit deutschem Alias, v1 übersetzt an der Grenze ([ce37a40](https://github.com/patimweb-labs/mcp-quiver/commit/ce37a4096155d492e56c993f5677e1bb4a35fdec))
+* englische Namen für Dateien, Formate und Umgebungsvariablen ([aee2b10](https://github.com/patimweb-labs/mcp-quiver/commit/aee2b10a1409bdcbee158d3e10a4b6518752c72a))
+* englische Namen für Dateien, Formate und Umgebungsvariablen ([5edcd09](https://github.com/patimweb-labs/mcp-quiver/commit/5edcd09c810efa59481de15bb23ba7a12168e4d3))
+
+
+### Dokumentation
+
+* Namenskonvention, API v2 und die Dateischlüssel ([4d49f78](https://github.com/patimweb-labs/mcp-quiver/commit/4d49f785f3741302daddc1fa7168515db8f8e066))
+* README als Produktseite, Details nach docs/ ([33e6f1e](https://github.com/patimweb-labs/mcp-quiver/commit/33e6f1e3fb351402d300c6924c19cc778e8af789))
+* README als Produktseite, Details nach docs/ ([7f5c379](https://github.com/patimweb-labs/mcp-quiver/commit/7f5c37993baf52823ab341bd8480c63cd67b171c))
+
+
+### Bau und Pakete
+
+* quiver-tools 0.5.1 (Diagramm-Modell wie im Schema) ([4f9502e](https://github.com/patimweb-labs/mcp-quiver/commit/4f9502e3c71206b63731a940febe45d91032a407))
+* Server-Abbild mit quiver-tools 0.5.0 ([9c3fd74](https://github.com/patimweb-labs/mcp-quiver/commit/9c3fd74e1a47cf72257081915b1672c34c4f5f54))
+* Server-Abbild mit quiver-tools 0.5.1 ([b61c089](https://github.com/patimweb-labs/mcp-quiver/commit/b61c08939f4ce5f6d53f005e386897165501fd0e))
+
 ## [0.7.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.6.2...v0.7.0) (2026-11-30)
 
 
