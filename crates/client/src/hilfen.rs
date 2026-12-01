@@ -74,6 +74,14 @@ impl Abbruch {
         self.innen.zu.load(Ordering::SeqCst)
     }
 
+    /// Sind das zwei Griffe auf **dieselbe** Freigabe?
+    ///
+    /// Gebraucht, wenn ein Hintergrundlauf prüft, ob der Eintrag im Modell
+    /// noch seiner ist (Aufgabe 40): ein neuer Lauf hat einen neuen Griff.
+    pub fn ist_derselbe(&self, andere: &Abbruch) -> bool {
+        Arc::ptr_eq(&self.innen, &andere.innen)
+    }
+
     pub async fn warten(&self) {
         loop {
             let warten = self.innen.meldung.notified();

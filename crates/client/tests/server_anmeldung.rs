@@ -492,6 +492,33 @@ impl Pruefung {
         }
     }
 
+    /// Ein Verwaltungsaufruf auf einem Weg, den es nur in v2 gibt
+    /// (Aufgabe 40): voller Pfad, Sitzung mit Cookie.
+    async fn admin_v2(&self, methode: &str, pfad: &str, rumpf: Option<Value>) -> Value {
+        let mut anfrage = self
+            .http
+            .request(
+                methode.parse().expect("Methode"),
+                format!("{}{pfad}", self.basis),
+            )
+            .header("cookie", &self.cookie)
+            .header("origin", &self.basis)
+            .header("x-quiver", "1")
+            .header("content-type", "application/json");
+        if let Some(rumpf) = rumpf {
+            anfrage = anfrage.body(serde_json::to_vec(&rumpf).expect("JSON"));
+        }
+        let antwort = anfrage.send().await.expect("Server erreichbar");
+        let status = antwort.status();
+        let text = antwort.text().await.expect("Rumpf");
+        assert!(status.is_success(), "Admin {pfad}: {status} {text}");
+        if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).expect("Antwort ist JSON")
+        }
+    }
+
     async fn gruppe_anlegen(&self) {
         let eintrag = Eintrag {
             id: EintragId::neu("echo"),
@@ -622,6 +649,166 @@ impl Drop for Pruefung {
 }
 
 // ------------------------------------------------------------------- Tests
+
+/// Aufgabe 40: der umgekehrte Weg. Das Gerät fragt an, der Admin bestätigt mit
+/// der Gruppe, das Gerät bekommt sein Token und sein Soll.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn freigabe_der_admin_bestaetigt_und_das_geraet_bekommt_sein_soll() {
+    let p = Pruefung::ohne_entra().await;
+    p.gruppe_anlegen().await;
+    let wegen = p.anmeldewege().await;
+    assert!(!wegen.entra, "kein Entra: {wegen:?}");
+    assert!(wegen.code, "die Einmal-Codes bleiben");
+    assert!(wegen.approval, "der Freigabe-Weg wird gemeldet: {wegen:?}");
+
+    p.kern
+        .anfrage_stellen(&p.basis, "Freigaberechner")
+        .await
+        .expect("Anfrage stellen");
+    let stand = p
+        .warte_auf("wartet auf Freigabe", |m| {
+            matches!(m.verbindung, Verbindung::WartetAufFreigabe { .. })
+        })
+        .await;
+    let Verbindung::WartetAufFreigabe {
+        code,
+        expires_at,
+        interval,
+        ..
+    } = &stand.verbindung
+    else {
+        panic!("nicht im Freigabe-Zustand: {:?}", stand.verbindung);
+    };
+    assert_eq!(code.len(), 9, "Code in der Form XXXX-XXXX");
+    assert!(*expires_at > 0, "Countdown hat eine Frist");
+    assert_eq!(*interval, 5, "der Server nennt den Mindestabstand");
+    // Das Poll-Token steht nicht im Modell (und damit in keiner Datei).
+    assert!(
+        !serde_json::to_string(&stand)
+            .expect("JSON")
+            .contains("pollToken"),
+        "das Geheimnis steht nicht im Modell"
+    );
+
+    // Der Admin sieht die Anfrage und bestätigt sie mit der Gruppe.
+    let liste = p
+        .admin_v2("GET", "/api/v2/admin/approval-requests", None)
+        .await;
+    let liste = liste.as_array().expect("Liste");
+    assert_eq!(liste.len(), 1, "{liste:?}");
+    assert_eq!(liste[0]["userCode"], code.as_str());
+    assert_eq!(liste[0]["deviceName"], "Freigaberechner");
+    let id = liste[0]["id"].as_str().expect("Kennung");
+    p.admin_v2(
+        "POST",
+        &format!("/api/v2/admin/approval-requests/{id}/approve"),
+        Some(json!({ "groups": ["team"] })),
+    )
+    .await;
+
+    // Danach läuft es wie nach dem Einlösen eines Einmal-Codes.
+    let stand = p
+        .warte_auf("verbunden", |m| {
+            matches!(m.verbindung, Verbindung::Verbunden { .. })
+        })
+        .await;
+    match &stand.verbindung {
+        Verbindung::Verbunden { geraet, .. } => assert_eq!(geraet, "Freigaberechner"),
+        andere => panic!("nicht verbunden: {andere:?}"),
+    }
+    assert!(
+        p.tresor.lesen("geraet-token").expect("Tresor").is_some(),
+        "das Token liegt im Tresor"
+    );
+    let geraete = p.geraete().await;
+    assert_eq!(geraete.len(), 1, "{geraete:?}");
+    assert_eq!(geraete[0]["geraet"]["name"], "Freigaberechner");
+    assert_eq!(
+        geraete[0]["geraet"]["gruppen"],
+        json!(["team"]),
+        "die Gruppen aus der Bestätigung"
+    );
+    // Das Soll der Gruppe kommt mit dem nächsten Abgleich.
+    let stand = p
+        .warte_auf("das Soll der Gruppe", |m| !m.eintraege.is_empty())
+        .await;
+    assert_eq!(
+        stand.eintraege.len(),
+        1,
+        "das Soll der Gruppe steht: {:?}",
+        stand.eintraege
+    );
+    p.kern.beenden().await;
+}
+
+/// Lehnt der Admin ab, sagt das Fenster es klar – und „Erneut anfragen“ ist
+/// wieder möglich (die Seite steht auf Anmeldefehler, nicht auf „verbunden“).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn freigabe_abgelehnt_wird_klar_gemeldet() {
+    let p = Pruefung::ohne_entra().await;
+    p.anmeldewege().await;
+    p.kern
+        .anfrage_stellen(&p.basis, "Rechner")
+        .await
+        .expect("Anfrage stellen");
+    p.warte_auf("wartet auf Freigabe", |m| {
+        matches!(m.verbindung, Verbindung::WartetAufFreigabe { .. })
+    })
+    .await;
+    let liste = p
+        .admin_v2("GET", "/api/v2/admin/approval-requests", None)
+        .await;
+    let id = liste[0]["id"].as_str().expect("Kennung").to_string();
+    p.admin_v2(
+        "POST",
+        &format!("/api/v2/admin/approval-requests/{id}/deny"),
+        None,
+    )
+    .await;
+
+    let stand = p
+        .warte_auf("abgelehnt", |m| {
+            matches!(m.verbindung, Verbindung::AnmeldeFehler { .. })
+        })
+        .await;
+    match &stand.verbindung {
+        Verbindung::AnmeldeFehler { text, .. } => {
+            assert!(text.contains("abgelehnt"), "{text}");
+            assert!(text.contains("erneut anfragen"), "{text}");
+        }
+        andere => panic!("kein Anmeldefehler: {andere:?}"),
+    }
+    assert!(p.tresor.lesen("geraet-token").expect("Tresor").is_none());
+    p.kern.beenden().await;
+}
+
+/// „Abbrechen“ beendet die Anfrage; es bleibt bei „nicht eingebunden“, und ein
+/// alter Lauf schreibt nichts mehr.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn freigabe_abbrechen_beendet_die_anfrage() {
+    let p = Pruefung::ohne_entra().await;
+    p.anmeldewege().await;
+    p.kern
+        .anfrage_stellen(&p.basis, "Rechner")
+        .await
+        .expect("Anfrage stellen");
+    p.warte_auf("wartet auf Freigabe", |m| {
+        matches!(m.verbindung, Verbindung::WartetAufFreigabe { .. })
+    })
+    .await;
+    p.kern.anfrage_abbrechen();
+    assert!(matches!(
+        p.kern.modell().borrow().verbindung,
+        Verbindung::NichtEingebunden
+    ));
+    // Auch nach dem Mindestabstand bleibt es dabei: der Lauf ist beendet.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert!(matches!(
+        p.kern.modell().borrow().verbindung,
+        Verbindung::NichtEingebunden
+    ));
+    p.kern.beenden().await;
+}
 
 /// Ohne Entra: die Seite bietet den Code-Weg, und der Code bindet ein.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

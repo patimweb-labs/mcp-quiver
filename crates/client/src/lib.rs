@@ -179,6 +179,16 @@ pub enum Verbindung {
     /// Der Browser ist offen; der Lauscher wartet auf genau eine Antwort.
     /// `adresse` ist die Anmeldeseite des Servers (für „Browser erneut öffnen“).
     WartetAufBrowser { server: String, adresse: String },
+    /// Eine Anmeldung ist beim Server angefragt (Aufgabe 40): das Fenster
+    /// zeigt den Code, einen Countdown bis `expires_at` (Unix-Sekunden) und
+    /// wartet auf die Bestätigung durch den Admin. Das Poll-Token steht
+    /// **nicht** hier – es lebt nur im Speicher und wird nie geschrieben.
+    WartetAufFreigabe {
+        server: String,
+        code: String,
+        expires_at: u64,
+        interval: u64,
+    },
     /// Verbunden; `geraet` ist der Anzeigename des eigenen Geräts.
     Verbunden { server: String, geraet: String },
     /// Verbindung weg – was nach der Anmeldung lief, läuft weiter.
@@ -200,6 +210,7 @@ impl Verbindung {
             Verbindung::NichtEingebunden => None,
             Verbindung::Verbindet { server }
             | Verbindung::WartetAufBrowser { server, .. }
+            | Verbindung::WartetAufFreigabe { server, .. }
             | Verbindung::Verbunden { server, .. }
             | Verbindung::Getrennt { server, .. }
             | Verbindung::NeuAnmelden { server, .. }
@@ -353,6 +364,9 @@ pub struct Anmeldewege {
     pub entra: bool,
     /// Einmal-Code: ohne Entra der Weg dieses Servers.
     pub code: bool,
+    /// Ohne Entra zusätzlich: „Anmeldung beim Admin anfragen“ (Aufgabe 40).
+    #[serde(default)]
+    pub approval: bool,
 }
 
 /// Was der Client gerade tut – die Anzeige am Kopf der Werkzeugseite
@@ -580,6 +594,10 @@ struct Stand {
     anmeldewege: Option<Anmeldewege>,
     /// Bricht eine laufende Browser-Anmeldung ab (Aufgabe 22).
     anmeldung_abbruch: Option<Abbruch>,
+    /// Eine laufende Freigabe-Anfrage (Aufgabe 40): der Abbruch. Das geheime
+    /// Poll-Token lebt nur im Hintergrundlauf – es steht in keiner Datei, in
+    /// keinem Log und in keiner Antwort an Agenten.
+    freigabe_anfrage: Option<Abbruch>,
     lokale_werte: BTreeMap<EintragId, Werte>,
     /// Geheimwerte im Speicher (Quelle bleibt der Tresor).
     geheim: BTreeMap<EintragId, Werte>,
@@ -3492,6 +3510,7 @@ impl Kern {
             benutzer: gespeichert.benutzer.clone(),
             anmeldewege: None,
             anmeldung_abbruch: None,
+            freigabe_anfrage: None,
             lokale_werte: gespeichert
                 .lokale_werte
                 .iter()
@@ -3723,6 +3742,7 @@ impl Kern {
                 server: server.clone(),
                 entra: arten.entra,
                 code: !arten.entra,
+                approval: arten.approval,
             });
             if !matches!(stand.verbindung, Verbindung::Verbunden { .. }) {
                 stand.verbindung = Verbindung::NichtEingebunden;
@@ -3795,6 +3815,180 @@ impl Kern {
         }
     }
 
+    /// Eine Anmeldung beim Admin anfragen (Aufgabe 40).
+    ///
+    /// Nur ohne Entra und nur, wenn der Server den Weg in
+    /// `sign-in-methods` genannt hat. Der Client zeigt danach den kurzen
+    /// Code; im Hintergrund fragt er den Stand ab, hält den Mindestabstand
+    /// ein und übernimmt das Geräte-Token, sobald der Admin bestätigt hat.
+    ///
+    /// Das `pollToken` lebt **nur** im Arbeitsspeicher: es steht in keiner
+    /// Datei, in keinem Log und in keiner Antwort an Agenten.
+    pub async fn anfrage_stellen(&self, server: &str, name: &str) -> anyhow::Result<()> {
+        let server = server_adresse(server)?;
+        if !self
+            .innen
+            .stand()
+            .anmeldewege
+            .as_ref()
+            .is_some_and(|wege| wege.server == server && wege.approval)
+        {
+            anyhow::bail!("Dieser Server meldet keinen Freigabe-Weg; bitte „Weiter“ erneut wählen");
+        }
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            anyhow::bail!("Der Gerätename fehlt");
+        }
+        // Eine schon laufende Anfrage (etwa ein alter Lauf) beenden.
+        if let Some(alt) = self.innen.stand().freigabe_anfrage.take() {
+            alt.abbrechen();
+        }
+        let antwort = abgleich::freigabe_anfragen(&self.innen.http, &server, &name).await?;
+        let abbruch = Abbruch::neu();
+        {
+            let mut stand = self.innen.stand();
+            let jetzt = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|dauer| dauer.as_secs())
+                .unwrap_or(0);
+            stand.freigabe_anfrage = Some(abbruch.clone());
+            stand.verbindung = Verbindung::WartetAufFreigabe {
+                server: server.clone(),
+                code: antwort.user_code.clone(),
+                expires_at: jetzt.saturating_add(antwort.expires_in),
+                interval: antwort.interval,
+            };
+        }
+        self.innen.speichern();
+        self.innen.modell_schicken();
+
+        let kern = self.clone();
+        tokio::spawn(async move {
+            kern.freigabe_warten(server, antwort, abbruch).await;
+        });
+        Ok(())
+    }
+
+    /// Die laufende Anfrage abbrechen (Knopf „Abbrechen“).
+    pub fn anfrage_abbrechen(&self) {
+        if let Some(abbruch) = self.innen.stand().freigabe_anfrage.take() {
+            abbruch.abbrechen();
+        }
+        let mut stand = self.innen.stand();
+        if matches!(stand.verbindung, Verbindung::WartetAufFreigabe { .. }) {
+            stand.verbindung = Verbindung::NichtEingebunden;
+        }
+        drop(stand);
+        self.innen.speichern();
+        self.innen.modell_schicken();
+    }
+
+    /// Den Stand der Anfrage abfragen, bis entschieden ist.
+    ///
+    /// Der Mindestabstand des Servers wird eingehalten (auch ein `slowDown`
+    /// verlängert ihn). Bei `approved` geht es weiter wie nach dem Einlösen
+    /// eines Einmal-Codes; `denied` und `expired` werden klar gemeldet.
+    async fn freigabe_warten(
+        &self,
+        server: String,
+        antwort: quiver_protocol::ApprovalRequestCreated,
+        abbruch: Abbruch,
+    ) {
+        let frist =
+            tokio::time::Instant::now() + std::time::Duration::from_secs(antwort.expires_in.max(1));
+        let mut abstand = std::time::Duration::from_secs(antwort.interval.max(1));
+        loop {
+            tokio::select! {
+                _ = abbruch.warten() => return,
+                _ = tokio::time::sleep(abstand) => {}
+            }
+            // Zwischen Warten und Antwort kann abgebrochen worden sein (etwa
+            // durch „Abbrechen“ oder Abmelden): dann schreibt niemand mehr.
+            if abbruch.ist_abgebrochen() {
+                return;
+            }
+            if tokio::time::Instant::now() >= frist {
+                self.freigabe_beenden(
+                    &server,
+                    "Die Anfrage ist abgelaufen. Bitte erneut anfragen.",
+                    &abbruch,
+                );
+                return;
+            }
+            match abgleich::freigabe_abfragen(&self.innen.http, &server, &antwort.poll_token).await
+            {
+                Ok(quiver_protocol::ApprovalPollAnswer::Pending) => {}
+                Ok(quiver_protocol::ApprovalPollAnswer::SlowDown { retry_after }) => {
+                    abstand = std::time::Duration::from_secs(retry_after.max(1));
+                }
+                Ok(quiver_protocol::ApprovalPollAnswer::Approved { anmeldung }) => {
+                    self.freigabe_loeschen(&abbruch);
+                    if let Err(fehler) = self.anmelden_uebernehmen(&server, anmeldung) {
+                        self.freigabe_beenden(
+                            &server,
+                            &format!("Die Anmeldung ließ sich nicht speichern: {fehler:#}"),
+                            &abbruch,
+                        );
+                    }
+                    return;
+                }
+                Ok(quiver_protocol::ApprovalPollAnswer::Denied) => {
+                    self.freigabe_beenden(
+                        &server,
+                        "Der Admin hat die Anfrage abgelehnt. Bitte erneut anfragen.",
+                        &abbruch,
+                    );
+                    return;
+                }
+                Ok(quiver_protocol::ApprovalPollAnswer::Expired) => {
+                    self.freigabe_beenden(
+                        &server,
+                        "Die Anfrage ist abgelaufen. Bitte erneut anfragen.",
+                        &abbruch,
+                    );
+                    return;
+                }
+                Err(fehler) => {
+                    self.freigabe_beenden(
+                        &server,
+                        &format!("Server nicht erreichbar: {fehler:#}"),
+                        &abbruch,
+                    );
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Die Anfrage aus dem Speicher nehmen, wenn sie noch dieselbe ist.
+    fn freigabe_loeschen(&self, abbruch: &Abbruch) {
+        let mut stand = self.innen.stand();
+        if stand
+            .freigabe_anfrage
+            .as_ref()
+            .is_some_and(|lauf| lauf.ist_derselbe(abbruch))
+        {
+            stand.freigabe_anfrage = None;
+        }
+    }
+
+    /// Eine Anfrage mit klarem Text beenden (`denied`, `expired`, Netzfehler).
+    fn freigabe_beenden(&self, server: &str, text: &str, abbruch: &Abbruch) {
+        if abbruch.ist_abgebrochen() {
+            return;
+        }
+        self.freigabe_loeschen(abbruch);
+        let mut stand = self.innen.stand();
+        stand.anmelde_grund = None;
+        stand.verbindung = Verbindung::AnmeldeFehler {
+            server: server.to_string(),
+            text: text.to_string(),
+        };
+        drop(stand);
+        self.innen.speichern();
+        self.innen.modell_schicken();
+    }
+
     /// Ein gescheitertes Anmelden in den Zustand schreiben: verständlicher
     /// Text, richtiger Umgang mit Token und Angaben.
     async fn anmeldefehler_setzen(self: &Kern, server: &str, fehler: &anyhow::Error) {
@@ -3855,6 +4049,8 @@ impl Kern {
             stand.abgelehnt = false;
             stand.anmelde_grund = None;
             stand.server_url = Some(server.clone());
+            // Eine bestätigte Anfrage hat sich erledigt.
+            stand.freigabe_anfrage = None;
             stand.geraet = Some(antwort.geraet);
             stand.token = Some(antwort.token);
             stand.benutzer = antwort.benutzer;
@@ -3967,6 +4163,12 @@ impl Kern {
     /// Gerät trotzdem abgemeldet.
     pub async fn abmelden(&self) -> anyhow::Result<()> {
         tracing::info!("Abmelden im Fenster");
+        // Eine laufende Freigabe-Anfrage endet mit dem Abmelden; sonst könnte
+        // ihr Hintergrundlauf später ein Token in ein abgemeldetes Profil
+        // schreiben.
+        if let Some(abbruch) = self.innen.stand().freigabe_anfrage.take() {
+            abbruch.abbrechen();
+        }
         let (server, token) = self.innen.zugang();
         let mut server_fehler = None;
         if let (Some(server), Some(token)) = (server, token) {

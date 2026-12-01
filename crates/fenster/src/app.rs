@@ -73,6 +73,11 @@ pub enum Aktion {
     AnmeldenMicrosoft { server: String },
     /// Eine laufende Browser-Anmeldung abbrechen (Knopf „Abbrechen“).
     AnmeldungAbbrechen,
+    /// Ohne Entra: eine Anmeldung beim Admin anfragen (Aufgabe 40). Der Client
+    /// zeigt danach den Code und wartet auf die Bestätigung.
+    AnfrageStellen { server: String },
+    /// Die laufende Anfrage abbrechen (Knopf „Abbrechen“).
+    AnfrageAbbrechen,
     /// Die Anmeldeseite erneut im Standardbrowser öffnen.
     BrowserOeffnen(String),
     /// Gerät mit Server-Adresse und Einmal-Code einbinden.

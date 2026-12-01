@@ -692,6 +692,7 @@ fn wege_setzen(h: &mut Harness<'static, Stand>, server: &str, entra: bool, code:
         server: server.to_string(),
         entra,
         code,
+        approval: !entra && code,
     };
     let (fenster, attrappe) = h.state_mut();
     {
@@ -852,6 +853,190 @@ fn im_browser_gibt_es_erneut_oeffnen_und_abbrechen() {
         .contains(&Aktion::AnmeldungAbbrechen));
 }
 
+/// Eine abgelehnte oder abgelaufene Anfrage bietet „Erneut anfragen“ an.
+#[test]
+fn freigabe_abgelehnt_bietet_erneut_anfragen() {
+    let mut h = verbindungsfenster(Verbindung::AnmeldeFehler {
+        server: "https://quiver.example".into(),
+        text: "Der Admin hat die Anfrage abgelehnt. Bitte erneut anfragen.".into(),
+    });
+    wege_setzen(&mut h, "https://quiver.example", false, true);
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Erneut anfragen")
+        .click();
+    h.run();
+    assert!(h
+        .state()
+        .1
+        .aktionen
+        .borrow()
+        .contains(&Aktion::AnfrageStellen {
+            server: "https://quiver.example".into(),
+        }));
+
+    // Ohne Freigabe-Weg (etwa mit Entra) gibt es den Knopf nicht.
+    let mut h = verbindungsfenster(Verbindung::AnmeldeFehler {
+        server: "https://quiver.example".into(),
+        text: "Der Admin hat die Anfrage abgelehnt. Bitte erneut anfragen.".into(),
+    });
+    wege_setzen(&mut h, "https://quiver.example", true, false);
+    h.run();
+    assert!(h
+        .query_by_role_and_label(Role::Button, "Erneut anfragen")
+        .is_none());
+}
+
+/// Aufgabe 40: ohne Entra steht **neben** dem Code-Feld der Knopf, mit dem das
+/// Gerät eine Anmeldung anfragt.
+#[test]
+fn ohne_entra_gibt_es_den_anfrage_knopf() {
+    let mut h = verbindungsfenster(Verbindung::NichtEingebunden);
+    wege_setzen(&mut h, "http://127.0.0.1:8080", false, true);
+    h.run();
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Gerät einbinden")
+            .is_some(),
+        "der Code-Weg bleibt"
+    );
+    h.get_by_role_and_label(Role::Button, "Anmeldung beim Admin anfragen")
+        .click();
+    h.run();
+    assert!(h
+        .state()
+        .1
+        .aktionen
+        .borrow()
+        .contains(&Aktion::AnfrageStellen {
+            server: "http://127.0.0.1:8080".into(),
+        }));
+}
+
+/// Mit Entra gibt es den Weg nicht – und ohne `approval` im Modell auch nicht.
+#[test]
+fn mit_entra_kein_anfrage_knopf() {
+    let mut h = verbindungsfenster(Verbindung::NichtEingebunden);
+    wege_setzen(&mut h, "https://quiver.example", true, false);
+    h.run();
+    assert!(h
+        .query_by_role_and_label(Role::Button, "Anmeldung beim Admin anfragen")
+        .is_none());
+
+    // Code-Weg ohne Freigabe (älterer Server): auch kein Knopf.
+    let mut h = verbindungsfenster(Verbindung::NichtEingebunden);
+    let (fenster, attrappe) = h.state_mut();
+    let wege = Anmeldewege {
+        server: "https://quiver.example".into(),
+        entra: false,
+        code: true,
+        approval: false,
+    };
+    attrappe.modell.borrow_mut().anmeldewege = Some(wege.clone());
+    fenster.sicht.modell.anmeldewege = Some(wege);
+    fenster.sicht.modell.server_url = Some("https://quiver.example".into());
+    h.run();
+    assert!(h
+        .query_by_role_and_label(Role::Button, "Anmeldung beim Admin anfragen")
+        .is_none());
+}
+
+/// Steht der Code da? Groß, kopierbar, mit Countdown und „Abbrechen“.
+#[test]
+fn freigabe_zeigt_code_countdown_und_abbrechen() {
+    let jetzt = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("Zeit")
+        .as_secs();
+    let mut h = verbindungsfenster(Verbindung::WartetAufFreigabe {
+        server: "https://quiver.example".into(),
+        code: "K7QM-3XPA".into(),
+        expires_at: jetzt + 600,
+        interval: 5,
+    });
+    h.run_steps(2);
+    assert!(
+        hat_text(&h, "K7QM-3XPA"),
+        "der Code steht groß da: {:?}",
+        texte_im_fenster(&h)
+    );
+    assert!(hat_text(&h, "Wartet auf Bestätigung"));
+    assert!(hat_text(
+        &h,
+        "Bitte den Admin bitten, diesen Code zu bestätigen."
+    ));
+    assert!(
+        hat_text(&h, "Gilt noch "),
+        "der Countdown fehlt: {:?}",
+        texte_im_fenster(&h)
+    );
+    h.get_by_role_and_label(Role::Button, "Abbrechen").click();
+    h.run_steps(2);
+    assert!(h
+        .state()
+        .1
+        .aktionen
+        .borrow()
+        .contains(&Aktion::AnfrageAbbrechen));
+}
+
+/// Der Countdown rechnet richtig – und die Frist endet.
+#[test]
+fn freigabe_countdown_und_ablauf() {
+    use quiver_fenster::logik::freigabe_rest;
+    assert_eq!(freigabe_rest(1_000, 400), Some((10, 0)));
+    assert_eq!(freigabe_rest(1_000, 999), Some((0, 1)));
+    assert_eq!(freigabe_rest(1_000, 1_000), None, "genau jetzt ist vorbei");
+    assert_eq!(freigabe_rest(1_000, 1_001), None);
+}
+
+/// Der neue Zustand steht in allen drei Themes und ragt nirgends hinaus.
+#[test]
+fn freigabe_in_allen_themes() {
+    let jetzt = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("Zeit")
+        .as_secs();
+    for thema in Thema::ALLE {
+        for breite in [420.0, 560.0, 900.0] {
+            let mut h = fenster(
+                modell(
+                    Verbindung::WartetAufFreigabe {
+                        server: "https://quiver.example".into(),
+                        code: "K7QM-3XPA".into(),
+                        expires_at: jetzt + 600,
+                        interval: 5,
+                    },
+                    Vec::new(),
+                ),
+                Some(Seite::Verbindung),
+                thema,
+                (breite, 640.0),
+            );
+            h.run_steps(2);
+            nichts_ragt_heraus(&h, breite, &format!("freigabe/{}", thema.name()));
+            assert!(hat_text(&h, "K7QM-3XPA"));
+        }
+    }
+}
+
+/// Alle Beschriftungen im Fenster (für aussagekräftige Fehlermeldungen).
+fn texte_im_fenster(h: &Harness<'static, Stand>) -> Vec<String> {
+    // Der Text einer Beschriftung steht als `label`; ein `TextRun` (etwa der
+    // wählbare Code) trägt ihn als `value`.
+    h.root()
+        .children_recursive()
+        .flat_map(|knoten| {
+            let node = knoten.accesskit_node();
+            [node.label(), node.value()]
+        })
+        .flatten()
+        .collect()
+}
+
+/// Steht ein Text (ganz oder als Teil) im Fenster?
+fn hat_text(h: &Harness<'static, Stand>, teil: &str) -> bool {
+    texte_im_fenster(h).iter().any(|text| text.contains(teil))
+}
+
 #[test]
 fn angemeldet_als_und_abmelden_mit_rueckfrage() {
     let mut modell = modell(
@@ -952,6 +1137,7 @@ fn neu_anmelden_bietet_erneut_anmelden_und_steht_im_tray() {
         server: "https://quiver.example".into(),
         entra: true,
         code: false,
+        approval: false,
     });
     let mut h = fenster(
         modell.clone(),
@@ -2363,6 +2549,7 @@ fn bildschirmfoto_der_server_anmeldung() {
                 server: "https://quiver.firma.de".into(),
                 entra: true,
                 code: false,
+                approval: false,
             });
             let mut h = fenster(daten, Some(Seite::Verbindung), thema, groesse.masse);
             zur_ruhe(&mut h);
@@ -2381,6 +2568,7 @@ fn bildschirmfoto_der_server_anmeldung() {
                 server: "https://quiver.firma.de".into(),
                 entra: true,
                 code: false,
+                approval: false,
             });
             let mut h = fenster(daten, Some(Seite::Verbindung), thema, groesse.masse);
             zur_ruhe(&mut h);

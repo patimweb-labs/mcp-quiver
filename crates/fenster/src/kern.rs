@@ -141,6 +141,13 @@ impl KernZugang for EchterKern {
                     kern.anmeldung_abbrechen();
                     Ok(())
                 }
+                Aktion::AnfrageStellen { server } => {
+                    kern.anfrage_stellen(&server, &logik::geraetename()).await
+                }
+                Aktion::AnfrageAbbrechen => {
+                    kern.anfrage_abbrechen();
+                    Ok(())
+                }
                 // Den Browser öffnet das Fenster selbst (siehe `Fenster::bild`).
                 Aktion::BrowserOeffnen(_) => Ok(()),
                 Aktion::Einbinden { server, code } => {

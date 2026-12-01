@@ -398,6 +398,7 @@ pub fn tray_zeile(modell: &Modell, sprache: Sprache) -> String {
         Verbindung::NichtEingebunden => t(sprache, "tray.nicht_verbunden"),
         Verbindung::Verbindet { .. } => t(sprache, "tray.verbindet"),
         Verbindung::WartetAufBrowser { .. } => t(sprache, "tray.im_browser"),
+        Verbindung::WartetAufFreigabe { .. } => t(sprache, "verbindung.freigabe_kurz"),
         Verbindung::NeuAnmelden { .. } => t(sprache, "tray.neu_anmelden"),
         Verbindung::AnmeldeFehler { .. } => t(sprache, "tray.anmeldefehler"),
         Verbindung::Getrennt { .. } => t(sprache, "tray.getrennt"),
@@ -503,6 +504,10 @@ pub fn verbindung_status(sprache: Sprache, verbindung: &Verbindung) -> (Ton, Str
             Ton::Warnung,
             tf(sprache, "verbindung.im_browser", &[server]),
         ),
+        // Aufgabe 40: der Code steht auf der Seite, hier nur der kurze Stand.
+        Verbindung::WartetAufFreigabe { .. } => {
+            (Ton::Warnung, t(sprache, "verbindung.freigabe_kurz"))
+        }
         Verbindung::Verbunden { server, .. } => {
             (Ton::Gut, tf(sprache, "verbindung.verbunden", &[server]))
         }
@@ -518,6 +523,15 @@ pub fn verbindung_status(sprache: Sprache, verbindung: &Verbindung) -> (Ton, Str
             (Ton::Fehler, t(sprache, "verbindung.anmeldefehler_titel"))
         }
     }
+}
+
+/// Wie lange eine Freigabe-Anfrage noch gilt: Minuten und Sekunden.
+///
+/// `None` heißt: abgelaufen. Reine Rechnung, damit der Countdown prüfbar ist
+/// (Aufgabe 40).
+pub fn freigabe_rest(expires_at: u64, jetzt: u64) -> Option<(u64, u64)> {
+    let rest = expires_at.checked_sub(jetzt)?;
+    (rest > 0).then_some((rest / 60, rest % 60))
 }
 
 /// Der Satz zu einem maschinenlesbaren Ablehnungsgrund (Aufgabe 20/22).
