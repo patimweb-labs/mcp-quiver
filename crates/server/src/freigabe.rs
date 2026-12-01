@@ -279,6 +279,10 @@ pub(crate) async fn abfragen(
         Ok(antwort)
     })
     .await?;
+    // Ein neues Gerät: die Verwaltung soll es sofort sehen.
+    if matches!(antwort, ApprovalPollAnswer::Approved { .. }) {
+        zustand.melde_aenderung();
+    }
     Ok(Json(antwort))
 }
 
