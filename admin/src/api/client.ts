@@ -13,6 +13,7 @@
 // Beobachter an – die Ansichten müssen 401 nicht selbst behandeln.
 
 import { etag } from "../logik/etag";
+import { nachDeutsch, nachEnglisch } from "./uebersetzung";
 
 import type {
   Anmeldearten,
@@ -49,7 +50,7 @@ import type {
   ZuordnungAendern,
 } from "./typen";
 
-export const API_BASIS = "/api/v1";
+export const API_BASIS = "/api/v2";
 /** Der Browser-Weg der Anmeldung; liegt auf derselben Wurzel wie die Seite. */
 export const AUTH_BASIS = "/auth";
 
@@ -114,7 +115,10 @@ interface Anfrage {
 /** Die Meldung des Servers aus einer Fehlerantwort, sonst `null`. */
 async function server_text(antwort: Response): Promise<string | null> {
   try {
-    const rumpf = (await antwort.json()) as { fehler?: unknown };
+    const rumpf = (await antwort.json()) as { error?: unknown; fehler?: unknown };
+    if (typeof rumpf.error === "string" && rumpf.error.length > 0) {
+      return rumpf.error;
+    }
     if (typeof rumpf.fehler === "string" && rumpf.fehler.length > 0) {
       return rumpf.fehler;
     }
@@ -127,7 +131,9 @@ async function server_text(antwort: Response): Promise<string | null> {
 async function anfrage<T>(pfad: string, optionen: Anfrage = {}): Promise<T> {
   const methode = optionen.methode ?? "GET";
   const rumpf =
-    optionen.rumpf === undefined ? undefined : JSON.stringify(optionen.rumpf);
+    optionen.rumpf === undefined
+      ? undefined
+      : JSON.stringify(nachEnglisch(optionen.rumpf));
 
   let antwort: Response;
   try {
@@ -161,7 +167,7 @@ async function anfrage<T>(pfad: string, optionen: Anfrage = {}): Promise<T> {
   }
 
   if (antwort.status === 204) return undefined as T;
-  return (await antwort.json()) as T;
+  return nachDeutsch(await antwort.json()) as T;
 }
 
 const pfad = (teil: string): string => encodeURIComponent(teil);
@@ -177,7 +183,7 @@ const pfad = (teil: string): string => encodeURIComponent(teil);
  */
 export async function stand(): Promise<AuthStand | null> {
   try {
-    return await anfrage<AuthStand>(`${AUTH_BASIS}/stand`, {
+    return await anfrage<AuthStand>(`${AUTH_BASIS}/status`, {
       ohneRueckfall: true,
     });
   } catch (fehler) {
@@ -186,16 +192,16 @@ export async function stand(): Promise<AuthStand | null> {
   }
 }
 
-/** `GET /api/v1/anmeldearten` → `{ entra, root }` (Aufgabe 20). */
+/** `GET /api/v1/sign-in-methods` → `{ entra, root }` (Aufgabe 20). */
 export function anmeldearten(): Promise<Anmeldearten> {
-  return anfrage<Anmeldearten>(`${API_BASIS}/anmeldearten`, {
+  return anfrage<Anmeldearten>(`${API_BASIS}/sign-in-methods`, {
     ohneRueckfall: true,
   });
 }
 
 /** `POST /auth/einrichten {email, passwort, code?}` → `Ich` und Cookie. */
 export function einrichten(daten: Einrichten): Promise<Ich> {
-  return anfrage<Ich>(`${AUTH_BASIS}/einrichten`, {
+  return anfrage<Ich>(`${AUTH_BASIS}/setup`, {
     methode: "POST",
     rumpf: daten,
     ohneRueckfall: true,
@@ -211,20 +217,20 @@ export function anmelden(email: string, passwort: string): Promise<Ich> {
   });
 }
 
-/** `GET /api/v1/auth/ich` → wer ist angemeldet? `null` heißt: niemand. */
+/** `GET /api/v1/auth/me` → wer ist angemeldet? `null` heißt: niemand. */
 export async function ich(): Promise<Ich | null> {
   try {
-    return await anfrage<Ich>(`${API_BASIS}/auth/ich`, { ohneRueckfall: true });
+    return await anfrage<Ich>(`${API_BASIS}/auth/me`, { ohneRueckfall: true });
   } catch (fehler) {
     if (fehler instanceof ApiFehler && fehler.status === 401) return null;
     throw fehler;
   }
 }
 
-/** `POST /api/v1/auth/abmelden` → 204; die Sitzung ist auch am Server weg. */
+/** `POST /api/v1/auth/sign-out` → 204; die Sitzung ist auch am Server weg. */
 export async function abmelden(): Promise<void> {
   try {
-    await anfrage<void>(`${API_BASIS}/auth/abmelden`, {
+    await anfrage<void>(`${API_BASIS}/auth/sign-out`, {
       methode: "POST",
       ohneRueckfall: true,
     });
@@ -254,7 +260,9 @@ class Staende {
   private karte = new Map<string, string>();
 
   merken(art: string, id: string, wert: unknown): void {
-    this.karte.set(`${art}:${id}`, etag(wert));
+    // Der Server rechnet das ETag über die englische v2-Form; die innere
+    // deutsche Sicht wird dafür zurückübersetzt.
+    this.karte.set(`${art}:${id}`, etag(nachEnglisch(wert)));
   }
 
   /** Kopf für eine Änderung; leer, wenn der Stand unbekannt ist (neu). */
@@ -270,13 +278,13 @@ export class Client {
   // ------------------------------------------------------------ Überblick
 
   ueberblick(): Promise<Ueberblick> {
-    return anfrage<Ueberblick>(`${API_BASIS}/admin/ueberblick`);
+    return anfrage<Ueberblick>(`${API_BASIS}/admin/overview`);
   }
 
   // ------------------------------------------------------------ Einträge
 
   async eintraege(): Promise<Eintrag[]> {
-    const liste = await anfrage<Eintrag[]>(`${API_BASIS}/admin/eintraege`);
+    const liste = await anfrage<Eintrag[]>(`${API_BASIS}/admin/entries`);
     for (const eintrag of liste) {
       this.staende.merken("eintrag", eintrag.id, eintrag);
     }
@@ -285,7 +293,7 @@ export class Client {
 
   async eintragSetzen(eintrag: Eintrag): Promise<Eintrag> {
     const gespeichert = await anfrage<Eintrag>(
-      `${API_BASIS}/admin/eintraege/${pfad(eintrag.id)}`,
+      `${API_BASIS}/admin/entries/${pfad(eintrag.id)}`,
       {
         methode: "PUT",
         rumpf: eintrag,
@@ -297,14 +305,14 @@ export class Client {
   }
 
   eintragLoeschen(id: EintragId): Promise<void> {
-    return anfrage<void>(`${API_BASIS}/admin/eintraege/${pfad(id)}`, {
+    return anfrage<void>(`${API_BASIS}/admin/entries/${pfad(id)}`, {
       methode: "DELETE",
     });
   }
 
   /** server.json als geprüftes JSON-Objekt (der Server liest es aus). */
   eintragImportieren(serverJson: unknown): Promise<Eintrag> {
-    return anfrage<Eintrag>(`${API_BASIS}/admin/eintraege/import`, {
+    return anfrage<Eintrag>(`${API_BASIS}/admin/entries/import`, {
       methode: "POST",
       rumpf: serverJson,
     });
@@ -313,7 +321,7 @@ export class Client {
   // --------------------------------------------------------------- Sätze
 
   async saetze(): Promise<Satz[]> {
-    const liste = await anfrage<Satz[]>(`${API_BASIS}/admin/saetze`);
+    const liste = await anfrage<Satz[]>(`${API_BASIS}/admin/sets`);
     for (const satz of liste) {
       this.staende.merken("satz", satz.id, satz);
     }
@@ -322,7 +330,7 @@ export class Client {
 
   async satzSetzen(satz: Satz): Promise<Satz> {
     const gespeichert = await anfrage<Satz>(
-      `${API_BASIS}/admin/saetze/${pfad(satz.id)}`,
+      `${API_BASIS}/admin/sets/${pfad(satz.id)}`,
       {
         methode: "PUT",
         rumpf: satz,
@@ -334,7 +342,7 @@ export class Client {
   }
 
   satzLoeschen(id: SatzId): Promise<void> {
-    return anfrage<void>(`${API_BASIS}/admin/saetze/${pfad(id)}`, {
+    return anfrage<void>(`${API_BASIS}/admin/sets/${pfad(id)}`, {
       methode: "DELETE",
     });
   }
@@ -342,13 +350,13 @@ export class Client {
   // ------------------------------------------------- Entra-Ausweis
 
   /**
-   * `GET /admin/entra-schluessel`: Geheimnis, Zertifikat oder keins, mit
+   * `GET /admin/entra-certificate`: Geheimnis, Zertifikat oder keins, mit
    * Ablauf und Warnung (Aufgabe 23). Ältere Server kennen den Weg nicht
    * (404); dann gibt es `null`.
    */
   async entraAusweis(): Promise<EntraAusweis | null> {
     try {
-      return await anfrage<EntraAusweis>(`${API_BASIS}/admin/entra-schluessel`);
+      return await anfrage<EntraAusweis>(`${API_BASIS}/admin/entra-certificate`);
     } catch (fehler) {
       if (fehler instanceof ApiFehler && fehler.status === 404) return null;
       throw fehler;
@@ -358,7 +366,7 @@ export class Client {
   // ------------------------------------------------------------- Gruppen
 
   async gruppen(): Promise<Gruppe[]> {
-    const liste = await anfrage<Gruppe[]>(`${API_BASIS}/admin/gruppen`);
+    const liste = await anfrage<Gruppe[]>(`${API_BASIS}/admin/groups`);
     for (const gruppe of liste) {
       this.staende.merken("gruppe", gruppe.id, gruppe);
     }
@@ -367,7 +375,7 @@ export class Client {
 
   async gruppeSetzen(gruppe: Gruppe): Promise<Gruppe> {
     const gespeichert = await anfrage<Gruppe>(
-      `${API_BASIS}/admin/gruppen/${pfad(gruppe.id)}`,
+      `${API_BASIS}/admin/groups/${pfad(gruppe.id)}`,
       {
         methode: "PUT",
         rumpf: gruppe,
@@ -379,20 +387,20 @@ export class Client {
   }
 
   gruppeLoeschen(id: GruppeId): Promise<void> {
-    return anfrage<void>(`${API_BASIS}/admin/gruppen/${pfad(id)}`, {
+    return anfrage<void>(`${API_BASIS}/admin/groups/${pfad(id)}`, {
       methode: "DELETE",
     });
   }
 
   /** Gesehene und gelöschte Entra-Gruppen (Aufgabe 23). */
   entraGruppen(): Promise<EntraGruppe[]> {
-    return anfrage<EntraGruppe[]>(`${API_BASIS}/admin/entra-gruppen`);
+    return anfrage<EntraGruppe[]>(`${API_BASIS}/admin/entra-groups`);
   }
 
   /** Eine gelöschte Entra-Gruppe wieder aufnehmen (ohne Sätze). */
   entraGruppeAufnehmen(id: string): Promise<EntraGruppe> {
     return anfrage<EntraGruppe>(
-      `${API_BASIS}/admin/entra-gruppen/${pfad(id)}`,
+      `${API_BASIS}/admin/entra-groups/${pfad(id)}`,
       { methode: "PUT", rumpf: { aufnehmen: true } },
     );
   }
@@ -413,11 +421,11 @@ export class Client {
    * (nur root am Server).
    */
   async programme(): Promise<Programm[]> {
-    return anfrage<Programm[]>(`${API_BASIS}/admin/programme`);
+    return anfrage<Programm[]>(`${API_BASIS}/admin/programs`);
   }
 
   async geraete(): Promise<GeraetStand[]> {
-    const liste = await anfrage<GeraetStand[]>(`${API_BASIS}/admin/geraete`);
+    const liste = await anfrage<GeraetStand[]>(`${API_BASIS}/admin/devices`);
     // Der Vergleichswert ist der Gerätestand (Name, Gruppen, Sperre), nicht die
     // Anzeige drumherum (Revision, Verbindung ändern sich laufend).
     for (const stand of liste) {
@@ -431,7 +439,7 @@ export class Client {
     aenderung: GeraetAendern,
   ): Promise<GeraetStand> {
     const stand = await anfrage<GeraetStand>(
-      `${API_BASIS}/admin/geraete/${pfad(id)}`,
+      `${API_BASIS}/admin/devices/${pfad(id)}`,
       {
         methode: "PUT",
         rumpf: aenderung,
@@ -443,7 +451,7 @@ export class Client {
   }
 
   geraetLoeschen(id: string): Promise<void> {
-    return anfrage<void>(`${API_BASIS}/admin/geraete/${pfad(id)}`, {
+    return anfrage<void>(`${API_BASIS}/admin/devices/${pfad(id)}`, {
       methode: "DELETE",
     });
   }
@@ -459,7 +467,7 @@ export class Client {
   // -------------------------------------------------------------- Benutzer
 
   benutzer(): Promise<BenutzerSicht[]> {
-    return anfrage<BenutzerSicht[]>(`${API_BASIS}/admin/benutzer`);
+    return anfrage<BenutzerSicht[]>(`${API_BASIS}/admin/users`);
   }
 
   /** Rolle ändern, sperren oder entsperren; nur die gesetzten Felder wirken. */
@@ -467,14 +475,14 @@ export class Client {
     oid: string,
     aenderung: BenutzerAendern,
   ): Promise<BenutzerSicht> {
-    return anfrage<BenutzerSicht>(`${API_BASIS}/admin/benutzer/${pfad(oid)}`, {
+    return anfrage<BenutzerSicht>(`${API_BASIS}/admin/users/${pfad(oid)}`, {
       methode: "PUT",
       rumpf: aenderung,
     });
   }
 
   benutzerLoeschen(oid: string): Promise<void> {
-    return anfrage<void>(`${API_BASIS}/admin/benutzer/${pfad(oid)}`, {
+    return anfrage<void>(`${API_BASIS}/admin/users/${pfad(oid)}`, {
       methode: "DELETE",
     });
   }
@@ -482,17 +490,17 @@ export class Client {
   /** Refresh-Token sofort einlösen und die Gruppen neu bestimmen. */
   benutzerPruefen(oid: string): Promise<BenutzerSicht> {
     return anfrage<BenutzerSicht>(
-      `${API_BASIS}/admin/benutzer/${pfad(oid)}/pruefen`,
+      `${API_BASIS}/admin/users/${pfad(oid)}/check`,
       { methode: "POST" },
     );
   }
 
   // ------------------------------------------- Gruppen von Hand (Aufgabe 33)
 
-  /** `GET /admin/benutzer/{oid}/gruppen` – mit Herkunft. */
+  /** `GET /admin/users/{oid}/gruppen` – mit Herkunft. */
   benutzerGruppen(oid: string): Promise<BenutzerGruppe[]> {
     return anfrage<BenutzerGruppe[]>(
-      `${API_BASIS}/admin/benutzer/${pfad(oid)}/gruppen`,
+      `${API_BASIS}/admin/users/${pfad(oid)}/groups`,
     );
   }
 
@@ -510,15 +518,15 @@ export class Client {
     const rumpf: ZuordnungAendern = { vorhanden };
     if (selbstBestaetigt) rumpf.selbst_bestaetigt = true;
     return anfrage<BenutzerGruppe[]>(
-      `${API_BASIS}/admin/benutzer/${pfad(oid)}/gruppen/${pfad(gruppe)}`,
+      `${API_BASIS}/admin/users/${pfad(oid)}/groups/${pfad(gruppe)}`,
       { methode: "PUT", rumpf },
     );
   }
 
-  /** `GET /admin/gruppen/{id}/mitglieder` – mit Herkunft. */
+  /** `GET /admin/groups/{id}/members` – mit Herkunft. */
   gruppeMitglieder(gruppe: GruppeId): Promise<Gruppenmitglied[]> {
     return anfrage<Gruppenmitglied[]>(
-      `${API_BASIS}/admin/gruppen/${pfad(gruppe)}/mitglieder`,
+      `${API_BASIS}/admin/groups/${pfad(gruppe)}/members`,
     );
   }
 
@@ -532,7 +540,7 @@ export class Client {
     const rumpf: ZuordnungAendern = { vorhanden };
     if (selbstBestaetigt) rumpf.selbst_bestaetigt = true;
     return anfrage<Gruppenmitglied[]>(
-      `${API_BASIS}/admin/gruppen/${pfad(gruppe)}/mitglieder/${pfad(oid)}`,
+      `${API_BASIS}/admin/groups/${pfad(gruppe)}/members/${pfad(oid)}`,
       { methode: "PUT", rumpf },
     );
   }
@@ -542,46 +550,46 @@ export class Client {
   /** Anzeigename einer gesehenen Entra-Gruppe (die Id bleibt der Schlüssel). */
   entraGruppeSetzen(id: string, anzeigename: string | null): Promise<EntraGruppe> {
     return anfrage<EntraGruppe>(
-      `${API_BASIS}/admin/entra-gruppen/${pfad(id)}`,
+      `${API_BASIS}/admin/entra-groups/${pfad(id)}`,
       { methode: "PUT", rumpf: { anzeigename } },
     );
   }
 
   // -------------------------------------------- Die eigene Sicht (Aufgabe 24)
 
-  /** `GET /mir/profil`: eigenes Profil, eigene Gruppen, Zähler. */
+  /** `GET /me/profile`: eigenes Profil, eigene Gruppen, Zähler. */
   meinProfil(): Promise<MeinProfil> {
-    return anfrage<MeinProfil>(`${API_BASIS}/mir/profil`);
+    return anfrage<MeinProfil>(`${API_BASIS}/me/profile`);
   }
 
-  /** `GET /mir/tools`: die eigenen Tools – nur Titel und Beschreibung. */
+  /** `GET /me/tools`: die eigenen Tools – nur Titel und Beschreibung. */
   meineTools(): Promise<MeinTool[]> {
-    return anfrage<MeinTool[]>(`${API_BASIS}/mir/tools`);
+    return anfrage<MeinTool[]>(`${API_BASIS}/me/tools`);
   }
 
-  /** `GET /mir/geraete`: die eigenen Geräte. */
+  /** `GET /me/devices`: die eigenen Geräte. */
   meineGeraete(): Promise<MeinGeraet[]> {
-    return anfrage<MeinGeraet[]>(`${API_BASIS}/mir/geraete`);
+    return anfrage<MeinGeraet[]>(`${API_BASIS}/me/devices`);
   }
 
-  /** `PUT /mir/geraete/{id}`: das eigene Gerät umbenennen. */
+  /** `PUT /me/devices/{id}`: das eigene Gerät umbenennen. */
   meinGeraetSetzen(id: string, name: string): Promise<MeinGeraet> {
     const rumpf: MeinGeraetAendern = { name };
-    return anfrage<MeinGeraet>(`${API_BASIS}/mir/geraete/${pfad(id)}`, {
+    return anfrage<MeinGeraet>(`${API_BASIS}/me/devices/${pfad(id)}`, {
       methode: "PUT",
       rumpf,
     });
   }
 
-  /** `DELETE /mir/geraete/{id}`: das eigene Gerät abmelden. */
+  /** `DELETE /me/devices/{id}`: das eigene Gerät abmelden. */
   meinGeraetAbmelden(id: string): Promise<void> {
-    return anfrage<void>(`${API_BASIS}/mir/geraete/${pfad(id)}`, {
+    return anfrage<void>(`${API_BASIS}/me/devices/${pfad(id)}`, {
       methode: "DELETE",
     });
   }
 
   /**
-   * `PUT /admin/gruppen/{id}/rolle` (Aufgabe 24): die Rolle für alle
+   * `PUT /admin/groups/{id}/role` (Aufgabe 24): die Rolle für alle
    * Mitglieder. Ohne `selbstBestaetigt` antwortet der Server mit 409 und der
    * Zahl der Betroffenen in der Meldung.
    */
@@ -592,7 +600,7 @@ export class Client {
   ): Promise<Gruppe> {
     const rumpf: GruppenRolleAendern = { rolle };
     if (selbstBestaetigt) rumpf.selbst_bestaetigt = true;
-    return anfrage<Gruppe>(`${API_BASIS}/admin/gruppen/${pfad(gruppe)}/rolle`, {
+    return anfrage<Gruppe>(`${API_BASIS}/admin/groups/${pfad(gruppe)}/role`, {
       methode: "PUT",
       rumpf,
     });
@@ -603,12 +611,12 @@ export class Client {
   /** Die letzten `limit` Einträge, neueste zuerst. */
   pruefspur(limit: number): Promise<PruefspurEintrag[]> {
     return anfrage<PruefspurEintrag[]>(
-      `${API_BASIS}/admin/pruefspur?limit=${encodeURIComponent(String(limit))}`,
+      `${API_BASIS}/admin/audit?limit=${encodeURIComponent(String(limit))}`,
     );
   }
 
   /** Hängen die Zeilen der Prüfspur aneinander? */
   pruefspurStand(): Promise<PruefspurStand> {
-    return anfrage<PruefspurStand>(`${API_BASIS}/admin/pruefspur/stand`);
+    return anfrage<PruefspurStand>(`${API_BASIS}/admin/audit/status`);
   }
 }

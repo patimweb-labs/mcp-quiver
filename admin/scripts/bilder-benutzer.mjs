@@ -169,7 +169,7 @@ async function geraetAnmelden(context, basis, geraeteName) {
   const { verifier, challenge } = pkce();
   const zielPort = 41234;
   const start =
-    `${basis}/auth/geraet/start?challenge=${challenge}` +
+    `${basis}/auth/device/start?challenge=${challenge}` +
     `&port=${zielPort}&zustand=bilder&name=${encodeURIComponent(geraeteName)}`;
   const seite = await context.request.get(start, { maxRedirects: 20 });
   if (!seite.ok()) {
@@ -182,7 +182,7 @@ async function geraetAnmelden(context, basis, geraeteName) {
     throw new Error("Bestätigungsseite ohne token/csrf");
   }
   const bestaetigt = await context.request.post(
-    `${basis}/auth/geraet/bestaetigen`,
+    `${basis}/auth/device/confirm`,
     {
       form: { token, csrf },
       headers: { Origin: basis },
@@ -193,7 +193,7 @@ async function geraetAnmelden(context, basis, geraeteName) {
   const code = new URL(ziel).searchParams.get("code");
   if (!code) throw new Error(`kein Code im Rücksprung: ${ziel}`);
   const tausch = await context.request.post(
-    `${basis}/api/v1/auth/geraet/tausch`,
+    `${basis}/api/v2/auth/device/exchange`,
     { data: { code, verifier } },
   );
   if (!tausch.ok()) {
@@ -284,7 +284,7 @@ async function main() {
   let vorbereitung;
   try {
     // Root anlegen (Loopback: ohne Code) und eine Entra-Gruppe zuordnen.
-    const eingerichtet = await anfrage(server.basis, "/auth/einrichten", {
+    const eingerichtet = await anfrage(server.basis, "/auth/setup", {
       methode: "POST",
       kopf: { Origin: server.basis },
       rumpf: { email: ROOT_EMAIL, passwort: ROOT_PASSWORT },
@@ -300,7 +300,7 @@ async function main() {
     for (const eintrag of BIBLIOTHEK) {
       const gesetzt = await anfrage(
         server.basis,
-        `/api/v1/admin/eintraege/${eintrag.id}`,
+        `/api/v2/admin/entries/${eintrag.id}`,
         {
           methode: "PUT",
           cookie,
@@ -314,7 +314,7 @@ async function main() {
         );
       }
     }
-    const satz = await anfrage(server.basis, "/api/v1/admin/saetze/basis", {
+    const satz = await anfrage(server.basis, "/api/v2/admin/sets/basis", {
       methode: "PUT",
       cookie,
       kopf: { Origin: server.basis },
@@ -328,7 +328,7 @@ async function main() {
       throw new Error(`Satz: ${satz.status} ${satz.text}`);
     }
 
-    const gruppe = await anfrage(server.basis, "/api/v1/admin/gruppen/team", {
+    const gruppe = await anfrage(server.basis, "/api/v2/admin/groups/team", {
       methode: "PUT",
       cookie,
       kopf: { Origin: server.basis },
@@ -344,7 +344,7 @@ async function main() {
     }
     // Eine dritte, freie Gruppe: sie steht im Dialog „Gruppen hinzufügen“ als
     // Auswahl bereit (Aufgabe 33), ohne zugeordnet zu sein.
-    const betrieb = await anfrage(server.basis, "/api/v1/admin/gruppen/betrieb", {
+    const betrieb = await anfrage(server.basis, "/api/v2/admin/groups/betrieb", {
       methode: "PUT",
       cookie,
       kopf: { Origin: server.basis },
@@ -363,7 +363,7 @@ async function main() {
     // Eine zweite, rein lokale Gruppe — so zeigt das Bild beide Arten.
     const lokal = await anfrage(
       server.basis,
-      "/api/v1/admin/gruppen/entwicklung",
+      "/api/v2/admin/groups/entwicklung",
       {
         methode: "PUT",
         cookie,
@@ -398,7 +398,7 @@ async function main() {
 
     await anfrage(
       server.basis,
-      `/api/v1/admin/entra-gruppen/${nachbau.gruppe}`,
+      `/api/v2/admin/entra-groups/${nachbau.gruppe}`,
       {
         methode: "PUT",
         cookie,
@@ -406,13 +406,13 @@ async function main() {
         rumpf: { anzeigename: "Alle Mitarbeiter mit verwalteten Geräten" },
       },
     );
-    await anfrage(server.basis, `/api/v1/admin/benutzer/${ALEX.oid}`, {
+    await anfrage(server.basis, `/api/v2/admin/users/${ALEX.oid}`, {
       methode: "PUT",
       cookie,
       kopf: { Origin: server.basis },
       rumpf: { rolle: "admin" },
     });
-    await anfrage(server.basis, `/api/v1/admin/benutzer/${BEN.oid}`, {
+    await anfrage(server.basis, `/api/v2/admin/users/${BEN.oid}`, {
       methode: "PUT",
       cookie,
       kopf: { Origin: server.basis },
@@ -423,7 +423,7 @@ async function main() {
     // Ben bleibt gesperrt und ohne. So zeigen die Bilder beide Herkünfte.
     const zuordnung = await anfrage(
       server.basis,
-      `/api/v1/admin/benutzer/${ALEX.oid}/gruppen/entwicklung`,
+      `/api/v2/admin/users/${ALEX.oid}/groups/entwicklung`,
       {
         methode: "PUT",
         cookie,
@@ -438,7 +438,7 @@ async function main() {
     // Prüfspur füllen: Anmeldungen, Nachprüfungen und ein Fehlschlag. Der
     // Nachbau muss wieder Anna ausstellen – das neue ID-Token muss dieselbe
     // Identität haben wie das gespeicherte Refresh-Token.
-    await anfrage(server.basis, "/api/v1/auth/root", {
+    await anfrage(server.basis, "/api/v2/auth/root", {
       methode: "POST",
       kopf: { Origin: server.basis },
       rumpf: { email: ROOT_EMAIL, passwort: ROOT_PASSWORT },
@@ -447,14 +447,14 @@ async function main() {
     for (let i = 0; i < 11; i += 1) {
       const geprueft = await anfrage(
         server.basis,
-        `/api/v1/admin/benutzer/${ALEX.oid}/pruefen`,
+        `/api/v2/admin/users/${ALEX.oid}/check`,
         { methode: "POST", cookie, kopf: { Origin: server.basis } },
       );
       if (geprueft.status !== 200) {
         throw new Error(`Prüfung ${i}: ${geprueft.status} ${geprueft.text}`);
       }
     }
-    await anfrage(server.basis, "/api/v1/auth/root", {
+    await anfrage(server.basis, "/api/v2/auth/root", {
       methode: "POST",
       kopf: { Origin: server.basis },
       rumpf: { email: ROOT_EMAIL, passwort: "falsches-passwort-123" },

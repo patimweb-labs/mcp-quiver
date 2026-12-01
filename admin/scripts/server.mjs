@@ -64,7 +64,7 @@ export function serverBin() {
 }
 
 /**
- * Den echten Server starten und auf `/auth/stand` warten.
+ * Den echten Server starten und auf `/auth/status` warten.
  *
  * `umgebung` wird zusätzlich zur Umgebung gesetzt; `QUIVER_OEFFENTLICH` und
  * `QUIVER_DATEN` setzt diese Hilfe selbst.
@@ -109,12 +109,12 @@ export async function serverStarten({ umgebung = {}, dist } = {}) {
         if (beendet) {
           throw new Error(`Server ist beendet:\n${ausgabe.join("")}`);
         }
-        const antwort = await fetch(`${basis}/auth/stand`, {
+        const antwort = await fetch(`${basis}/auth/status`, {
           headers: { Accept: "application/json" },
         });
         return antwort.ok;
       },
-      { was: "Server antwortet auf /auth/stand", ms: 30000 },
+      { was: "Server antwortet auf /auth/status", ms: 30000 },
     );
   } catch (fehler) {
     await stoppen();
@@ -139,11 +139,33 @@ export async function anfrage(basis, pfad, { methode = "GET", rumpf, cookie, kop
   const text = await antwort.text();
   let json = null;
   try {
-    json = text ? JSON.parse(text) : null;
+    json = text ? alsDeutsch(JSON.parse(text)) : null;
   } catch {
     // kein JSON
   }
   return { status: antwort.status, json, text, headers: antwort.headers };
+}
+
+/**
+ * Die wenigen Strukturschlüssel, die die Prüfskripte lesen, in die deutsche
+ * Form bringen – dieselbe Grenze wie `src/api/uebersetzung.ts`.
+ */
+function alsDeutsch(wert) {
+  const namen = {
+    device: "geraet",
+    title: "titel",
+    entraName: "name_entra",
+    groups: "gruppen",
+    locked: "gesperrt",
+    role: "rolle",
+  };
+  if (Array.isArray(wert)) return wert.map(alsDeutsch);
+  if (wert === null || typeof wert !== "object") return wert;
+  const aus = {};
+  for (const [name, inhalt] of Object.entries(wert)) {
+    aus[namen[name] ?? name] = alsDeutsch(inhalt);
+  }
+  return aus;
 }
 
 /** Die Sitzung aus einer Antwort (nur der Name=Wert-Teil). */
