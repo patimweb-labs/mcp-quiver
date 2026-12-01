@@ -243,11 +243,27 @@ impl Endpunkt {
     }
 
     /// Diese Sitzung ist benutzt worden – sie läuft nicht mehr ab (Paket 3).
-    fn benutzt(&self) {
+    ///
+    /// Wurde sie nach [`crate::SITZUNG_FRIST`] ohne Nutzung abgeräumt, der
+    /// Agent ruft aber weiter über dieselbe MCP-Sitzung auf, meldet sie sich
+    /// hier wieder an. Sonst zeigte das Fenster ihn nie mehr als verbunden,
+    /// und Änderungen der Werkzeugliste erreichten ihn nicht mehr.
+    fn benutzt(&self, context: &RequestContext<RoleServer>) {
         let mut sitzungen = self.sitzungen();
         if let Some(sitzung) = sitzungen.get_mut(&self.schluessel) {
             sitzung.zuletzt = Instant::now();
+            return;
         }
+        sitzungen.insert(
+            self.schluessel,
+            Sitzung {
+                agent: agent_aus(context).map(|kennung| kennung.id),
+                peer: context.peer.clone(),
+                zuletzt: Instant::now(),
+            },
+        );
+        drop(sitzungen);
+        self.innen.modell_schicken();
     }
 
     /// Einen Aufruf belegen; `None` heißt ausgelastet.
@@ -650,9 +666,9 @@ impl ServerHandler for Endpunkt {
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        self.benutzt();
+        self.benutzt(&context);
         let mut werkzeuge = self.innen.werkzeuge();
         werkzeuge.extend(eigene_werkzeuge());
         werkzeuge.sort_by(|a, b| a.name.cmp(&b.name));
@@ -664,7 +680,7 @@ impl ServerHandler for Endpunkt {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
-        self.benutzt();
+        self.benutzt(&context);
         let name = request.name.to_string();
         let kennung = agent_aus(&context);
         let agent = kennung
