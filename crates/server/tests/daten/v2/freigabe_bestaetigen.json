@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "id": "<freigabe-id-2>",
+    "userCode": "<freigabecode-2>",
+    "deviceName": "Zweitgeraet",
+    "system": "linux",
+    "arch": "x64",
+    "clientVersion": "0.8.2",
+    "ip": "unbekannt",
+    "createdAt": "<zeit>",
+    "expiresAt": "<zeit>",
+    "status": "approved"
+  }
+}

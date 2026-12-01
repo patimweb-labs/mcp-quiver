@@ -191,6 +191,21 @@ pub const ROUTEN: &[Route] = &[
         "/api/v1/admin/gruppen/{id}/mitglieder/{oid}",
         Recht::BenutzerVerwalten,
     ),
+    // Aufgabe 40: die Geräteanmeldung per Bestätigung. Diese Wege gibt es
+    // **nur** in v2; deshalb stehen sie mit ihrem v2-Pfad in der Tabelle.
+    offen("POST", "/api/v2/device/approval-requests"),
+    offen("POST", "/api/v2/device/approval-requests/poll"),
+    recht("GET", "/api/v2/admin/approval-requests", Recht::Verwalten),
+    recht(
+        "POST",
+        "/api/v2/admin/approval-requests/{id}/approve",
+        Recht::Verwalten,
+    ),
+    recht(
+        "POST",
+        "/api/v2/admin/approval-requests/{id}/deny",
+        Recht::Verwalten,
+    ),
     recht("GET", "/api/v1/admin/pruefspur", Recht::PruefspurSehen),
     // Ist die Kette der Prüfspur unverändert? (Härtung)
     recht(
@@ -358,8 +373,8 @@ mod tests {
                 route.pfad
             );
             assert!(
-                route.pfad.starts_with("/api/v1/"),
-                "{} {}: Pfad ohne /api/v1",
+                route.pfad.starts_with("/api/v1/") || route.pfad.starts_with("/api/v2/"),
+                "{} {}: Pfad ohne /api/v1 oder /api/v2",
                 route.methode,
                 route.pfad
             );
@@ -397,7 +412,8 @@ mod tests {
                 );
             }
             // Ein Mitarbeiter kommt an keine Verwaltungsroute.
-            if route.pfad.starts_with("/api/v1/admin/") {
+            if route.pfad.starts_with("/api/v1/admin/") || route.pfad.starts_with("/api/v2/admin/")
+            {
                 assert!(
                     !erlaubt(Rolle::Benutzer, route.zugriff),
                     "{} {} ist für Mitarbeiter offen",

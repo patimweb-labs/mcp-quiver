@@ -48,7 +48,9 @@ pub const UNBEGRENZT: &str = "unbegrenzt";
 ///     Mitgliedschaft.
 /// 8 = Härtung: jede Zeile der Prüfspur trägt den Hash der vorherigen
 ///     (`kette`); der Bestand wird bei der Migration einmal nachgerechnet.
-pub const SCHEMA_VERSION: i64 = 8;
+/// 9 = Aufgabe 40: `approval_requests` – Geräteanmeldungen, die ein Admin
+///     bestätigt (nur ohne Entra).
+pub const SCHEMA_VERSION: i64 = 9;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS eintraege (id TEXT PRIMARY KEY, json TEXT NOT NULL);
@@ -174,6 +176,28 @@ CREATE TABLE IF NOT EXISTS benutzer_gruppen (
     PRIMARY KEY (oid, gruppe)
 );
 CREATE INDEX IF NOT EXISTS benutzer_gruppen_gruppe ON benutzer_gruppen (gruppe);
+-- Geräteanmeldungen, die ein Admin bestätigt (Aufgabe 40). Der `user_code`
+-- dient nur dem Vergleich durch Menschen und ist kein Geheimnis; gespeichert
+-- wird vom `poll_token` nur der Hash. Die Zeile lebt höchstens zehn Minuten.
+CREATE TABLE IF NOT EXISTS approval_requests (
+    id             TEXT PRIMARY KEY,
+    user_code      TEXT NOT NULL,
+    poll_hash      TEXT NOT NULL UNIQUE,
+    device_name    TEXT NOT NULL,
+    system         TEXT NOT NULL,
+    arch           TEXT NOT NULL,
+    client_version TEXT NOT NULL,
+    ip             TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    expires_at     TEXT NOT NULL,
+    last_poll      TEXT,
+    status         TEXT NOT NULL DEFAULT 'pending',
+    groups_json    TEXT NOT NULL DEFAULT '[]',
+    decided_at     TEXT,
+    delivered_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS approval_requests_status ON approval_requests (status, expires_at);
+CREATE INDEX IF NOT EXISTS approval_requests_code ON approval_requests (user_code);
 "#;
 
 /// Datenbank öffnen, sichern (nur bei einer Datei), migrieren, prüfen.
@@ -883,6 +907,270 @@ pub fn lege_code_an(
     conn.execute(
         "INSERT INTO codes (code, gruppen_json, gueltig_bis) VALUES (?1, ?2, ?3)",
         params![code, gruppen_json, gueltig_bis],
+    )?;
+    Ok(())
+}
+
+// ---------------------------------------- Geräteanmeldung (Aufgabe 40)
+
+/// Eine Zeile aus `approval_requests`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnmeldeAnfrage {
+    pub id: String,
+    pub user_code: String,
+    pub poll_hash: String,
+    pub device_name: String,
+    pub system: String,
+    pub arch: String,
+    pub client_version: String,
+    pub ip: String,
+    pub erstellt: String,
+    pub ablauf: String,
+    /// Letzte angenommene Abfrage (RFC 3339), sonst `None`.
+    pub letzte_abfrage: Option<String>,
+    /// `pending`, `approved`, `denied` oder `delivered`.
+    pub stand: String,
+    pub gruppen: Vec<GruppeId>,
+}
+
+/// Was das Abfragen einer Geräteanmeldung ergeben hat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnfrageStand {
+    /// Kein solches Geheimnis (oder schon verbraucht).
+    Unbekannt,
+    /// Zu schnell gefragt; so viele Sekunden warten.
+    ZuSchnell(i64),
+    /// Der Admin hat noch nicht entschieden.
+    Offen,
+    /// Abgelehnt.
+    Abgelehnt,
+    /// Abgelaufen (die Frist ist vorbei).
+    Abgelaufen,
+    /// Bestätigt: die Gruppen, in die das Gerät kommt.
+    Bestaetigt(Vec<GruppeId>),
+}
+
+const ANFRAGE_SPALTEN: &str = "id, user_code, poll_hash, device_name, system, arch, \
+     client_version, ip, created_at, expires_at, last_poll, status, groups_json";
+
+fn anfrage_aus(zeile: &rusqlite::Row<'_>) -> rusqlite::Result<AnmeldeAnfrage> {
+    let gruppen_json: String = zeile.get(12)?;
+    Ok(AnmeldeAnfrage {
+        id: zeile.get(0)?,
+        user_code: zeile.get(1)?,
+        poll_hash: zeile.get(2)?,
+        device_name: zeile.get(3)?,
+        system: zeile.get(4)?,
+        arch: zeile.get(5)?,
+        client_version: zeile.get(6)?,
+        ip: zeile.get(7)?,
+        erstellt: zeile.get(8)?,
+        ablauf: zeile.get(9)?,
+        letzte_abfrage: zeile.get(10)?,
+        stand: zeile.get(11)?,
+        gruppen: serde_json::from_str(&gruppen_json).unwrap_or_default(),
+    })
+}
+
+/// Abgelaufen ist, was seine Frist hinter sich hat – oder dessen Zeit sich
+/// nicht lesen lässt (dann lieber zu früh als ewig offen).
+fn anfrage_abgelaufen(anfrage: &AnmeldeAnfrage, jetzt: OffsetDateTime) -> bool {
+    match hilfen::zeit_lesen(&anfrage.ablauf) {
+        Some(bis) => jetzt >= bis,
+        None => true,
+    }
+}
+
+/// Abgelaufene Anfragen entfernen; gibt zurück, wie viele weg sind.
+///
+/// Das läuft vor jedem Anlegen: die Tabelle bleibt so klein, und eine
+/// abgelaufene Anfrage ist für das Gerät ohnehin `expired` (unbekanntes
+/// Geheimnis).
+pub fn anfragen_aufraeumen(conn: &Connection, jetzt: OffsetDateTime) -> anyhow::Result<usize> {
+    Ok(conn.execute(
+        "DELETE FROM approval_requests WHERE expires_at <= ?1",
+        params![hilfen::als_text(jetzt)],
+    )?)
+}
+
+/// Wie viele Anfragen sind offen (noch nicht entschieden oder entschieden,
+/// aber das Token ist noch nicht abgeholt)?
+pub fn anfragen_offen(conn: &Connection, jetzt: OffsetDateTime) -> anyhow::Result<u32> {
+    let n: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM approval_requests \
+         WHERE status IN ('pending', 'approved') AND expires_at > ?1",
+        params![hilfen::als_text(jetzt)],
+        |zeile| zeile.get(0),
+    )?;
+    Ok(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// Die offenen Anfragen für die Verwaltung (älteste zuerst).
+pub fn anfragen_liste(
+    conn: &Connection,
+    jetzt: OffsetDateTime,
+    hoechstens: usize,
+) -> anyhow::Result<Vec<AnmeldeAnfrage>> {
+    let sql = format!(
+        "SELECT {ANFRAGE_SPALTEN} FROM approval_requests \
+         WHERE status = 'pending' AND expires_at > ?1 ORDER BY created_at LIMIT ?2"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let zeilen = stmt.query_map(
+        params![
+            hilfen::als_text(jetzt),
+            i64::try_from(hoechstens).unwrap_or(i64::MAX)
+        ],
+        anfrage_aus,
+    )?;
+    let mut aus = Vec::new();
+    for zeile in zeilen {
+        aus.push(zeile?);
+    }
+    Ok(aus)
+}
+
+/// Ist dieser Code unter den offenen Anfragen noch frei?
+pub fn anfrage_code_frei(
+    conn: &Connection,
+    code: &str,
+    jetzt: OffsetDateTime,
+) -> anyhow::Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM approval_requests WHERE user_code = ?1 AND expires_at > ?2",
+            params![code, hilfen::als_text(jetzt)],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_none())
+}
+
+/// Eine Anfrage anlegen.
+pub fn anfrage_anlegen(conn: &Connection, anfrage: &AnmeldeAnfrage) -> anyhow::Result<()> {
+    let gruppen = serde_json::to_string(&anfrage.gruppen)?;
+    conn.execute(
+        "INSERT INTO approval_requests (id, user_code, poll_hash, device_name, system, arch, \
+         client_version, ip, created_at, expires_at, last_poll, status, groups_json) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL, 'pending', ?11)",
+        params![
+            anfrage.id,
+            anfrage.user_code,
+            anfrage.poll_hash,
+            anfrage.device_name,
+            anfrage.system,
+            anfrage.arch,
+            anfrage.client_version,
+            anfrage.ip,
+            anfrage.erstellt,
+            anfrage.ablauf,
+            gruppen
+        ],
+    )?;
+    Ok(())
+}
+
+/// Eine Anfrage über ihr Geheimnis holen.
+pub fn anfrage_per_hash(conn: &Connection, hash: &str) -> anyhow::Result<Option<AnmeldeAnfrage>> {
+    let sql = format!("SELECT {ANFRAGE_SPALTEN} FROM approval_requests WHERE poll_hash = ?1");
+    Ok(conn
+        .query_row(&sql, params![hash], anfrage_aus)
+        .optional()?)
+}
+
+fn anfrage_per_id(conn: &Connection, id: &str) -> anyhow::Result<Option<AnmeldeAnfrage>> {
+    let sql = format!("SELECT {ANFRAGE_SPALTEN} FROM approval_requests WHERE id = ?1");
+    Ok(conn.query_row(&sql, params![id], anfrage_aus).optional()?)
+}
+
+/// Den Stand einer Anfrage abfragen und die Abfrage vermerken.
+///
+/// Der Mindestabstand (`abstand` Sekunden) zählt nur zwischen **angenommenen**
+/// Abfragen: wer zu schnell fragt, verschiebt den Takt nicht.
+pub fn anfrage_abfragen(
+    conn: &Connection,
+    hash: &str,
+    jetzt: OffsetDateTime,
+    abstand: i64,
+) -> anyhow::Result<AnfrageStand> {
+    let Some(anfrage) = anfrage_per_hash(conn, hash)? else {
+        return Ok(AnfrageStand::Unbekannt);
+    };
+    if anfrage.stand == "delivered" || anfrage_abgelaufen(&anfrage, jetzt) {
+        return Ok(AnfrageStand::Abgelaufen);
+    }
+    if let Some(letzte) = anfrage
+        .letzte_abfrage
+        .as_deref()
+        .and_then(hilfen::zeit_lesen)
+    {
+        let rest = abstand - (jetzt - letzte).whole_seconds();
+        if rest > 0 {
+            return Ok(AnfrageStand::ZuSchnell(rest));
+        }
+    }
+    conn.execute(
+        "UPDATE approval_requests SET last_poll = ?2 WHERE id = ?1",
+        params![anfrage.id, hilfen::als_text(jetzt)],
+    )?;
+    Ok(match anfrage.stand.as_str() {
+        "approved" => AnfrageStand::Bestaetigt(anfrage.gruppen),
+        "denied" => AnfrageStand::Abgelehnt,
+        // `delivered` und alles Unbekannte sind oben schon abgefangen.
+        _ => AnfrageStand::Offen,
+    })
+}
+
+/// Eine Anfrage bestätigen; `None` heißt: es gibt sie nicht (mehr) oder sie
+/// ist nicht mehr offen.
+pub fn anfrage_bestaetigen(
+    conn: &Connection,
+    id: &str,
+    gruppen: &[GruppeId],
+    jetzt: OffsetDateTime,
+) -> anyhow::Result<Option<AnmeldeAnfrage>> {
+    let Some(anfrage) = anfrage_per_id(conn, id)? else {
+        return Ok(None);
+    };
+    if anfrage.stand != "pending" || anfrage_abgelaufen(&anfrage, jetzt) {
+        return Ok(None);
+    }
+    conn.execute(
+        "UPDATE approval_requests SET status = 'approved', groups_json = ?2, decided_at = ?3 \
+         WHERE id = ?1",
+        params![id, serde_json::to_string(gruppen)?, hilfen::als_text(jetzt)],
+    )?;
+    anfrage_per_id(conn, id)
+}
+
+/// Eine Anfrage ablehnen.
+pub fn anfrage_ablehnen(
+    conn: &Connection,
+    id: &str,
+    jetzt: OffsetDateTime,
+) -> anyhow::Result<Option<AnmeldeAnfrage>> {
+    let Some(anfrage) = anfrage_per_id(conn, id)? else {
+        return Ok(None);
+    };
+    if anfrage.stand != "pending" || anfrage_abgelaufen(&anfrage, jetzt) {
+        return Ok(None);
+    }
+    conn.execute(
+        "UPDATE approval_requests SET status = 'denied', decided_at = ?2 WHERE id = ?1",
+        params![id, hilfen::als_text(jetzt)],
+    )?;
+    anfrage_per_id(conn, id)
+}
+
+/// Das Token ist abgeholt: die Anfrage ist verbraucht.
+pub fn anfrage_verbrauchen(
+    conn: &Connection,
+    id: &str,
+    jetzt: OffsetDateTime,
+) -> anyhow::Result<()> {
+    conn.execute(
+        "UPDATE approval_requests SET status = 'delivered', delivered_at = ?2 WHERE id = ?1",
+        params![id, hilfen::als_text(jetzt)],
     )?;
     Ok(())
 }

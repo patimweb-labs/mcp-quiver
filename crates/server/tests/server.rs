@@ -1598,6 +1598,48 @@ async fn jede_aendernde_verwaltungsroute_schreibt_in_die_pruefspur() {
                 assert_eq!(status, StatusCode::NOT_FOUND, "{methode} {pfad}");
                 continue;
             }
+            // Aufgabe 40: eine Anfrage stellen und dann entscheiden. Beide
+            // Wege gibt es nur in v2, deshalb mit vollem Pfad.
+            (methode @ ("POST" | "GET"), pfad) if pfad.contains("/approval-requests/{id}/") => {
+                let antwort = p
+                    .router
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .method("POST")
+                            .uri(quiver_protocol::v2::DEVICE_APPROVAL_REQUEST)
+                            .header("host", HOST)
+                            .header("content-type", "application/json")
+                            .body(Body::from(
+                                serde_json::to_vec(&json!({
+                                    "deviceName": "Rechner",
+                                    "system": "linux",
+                                    "arch": "x64",
+                                    "clientVersion": "0.8.2"
+                                }))
+                                .expect("JSON"),
+                            ))
+                            .expect("Anfrage"),
+                    )
+                    .await
+                    .expect("Antwort");
+                assert_eq!(antwort.status(), StatusCode::OK, "Anfrage stellen");
+                let (_, liste) = admin_voll(
+                    &p,
+                    "GET",
+                    quiver_protocol::v2::ADMIN_APPROVAL_REQUESTS,
+                    None,
+                )
+                .await;
+                let id = liste[0]["id"].as_str().expect("Kennung").to_string();
+                let weg = pfad.replace("{id}", &id);
+                let rumpf = if pfad.ends_with("/approve") {
+                    Some(json!({ "groups": [] }))
+                } else {
+                    None
+                };
+                admin_voll(&p, methode, &weg, rumpf).await.0
+            }
             (andere, pfad) => panic!("kein Aufruf für {andere} {pfad} hinterlegt"),
         };
         assert!(

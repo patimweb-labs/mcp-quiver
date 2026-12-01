@@ -28,6 +28,10 @@ pub const AUTH_ME: &str = "/api/v2/auth/me";
 /// Sitzung beenden.
 pub const AUTH_SIGN_OUT: &str = "/api/v2/auth/sign-out";
 
+/// Eine Geräteanmeldung zur Bestätigung durch den Admin anfragen.
+pub const DEVICE_APPROVAL_REQUEST: &str = "/api/v2/device/approval-requests";
+/// Den Stand einer Anfrage abfragen.
+pub const DEVICE_APPROVAL_POLL: &str = "/api/v2/device/approval-requests/poll";
 /// Der Soll-Zustand des Geräts.
 pub const DEVICE_DESIRED: &str = "/api/v2/device/desired";
 /// Ein Programm für das Gerät.
@@ -78,6 +82,12 @@ pub const ADMIN_DEVICES: &str = "/api/v2/admin/devices";
 pub const ADMIN_DEVICE: &str = "/api/v2/admin/devices/{id}";
 /// Einmal-Codes.
 pub const ADMIN_CODES: &str = "/api/v2/admin/codes";
+/// Offene Geräteanmeldungen (nur ohne Entra).
+pub const ADMIN_APPROVAL_REQUESTS: &str = "/api/v2/admin/approval-requests";
+/// Eine Geräteanmeldung bestätigen.
+pub const ADMIN_APPROVAL_APPROVE: &str = "/api/v2/admin/approval-requests/{id}/approve";
+/// Eine Geräteanmeldung ablehnen.
+pub const ADMIN_APPROVAL_DENY: &str = "/api/v2/admin/approval-requests/{id}/deny";
 /// Überblick.
 pub const ADMIN_OVERVIEW: &str = "/api/v2/admin/overview";
 /// Stand der Update-Prüfung.

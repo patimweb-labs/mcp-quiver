@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "userCode": "<freigabecode>",
+    "pollToken": "<polltoken>",
+    "expiresIn": 600,
+    "interval": 5
+  }
+}

@@ -716,6 +716,112 @@ pub struct Anmeldearten {
     pub entra: bool,
     /// Ein Root-Benutzer ist gesetzt (E-Mail und Passwort).
     pub root: bool,
+    /// Das Gerät kann eine Anmeldung anfragen, die ein Admin bestätigt
+    /// (Aufgabe 40). Nur ohne Entra; ein älterer Server kennt das Feld nicht
+    /// und meldet damit `false`.
+    #[serde(default)]
+    pub approval: bool,
+}
+
+// ------------------------------------------------- Geräteanmeldung (Aufgabe 40)
+//
+// Der umgekehrte Weg zum Einmal-Code, ähnlich RFC 8628: das Gerät fragt eine
+// Anmeldung an, zeigt einen kurzen Code an, ein Admin bestätigt sie mit den
+// Gruppen. Es gibt diesen Weg **nur ohne Entra** – mit Entra antworten die
+// Wege 404.
+
+/// `POST /api/v2/device/approval-requests`: was das Gerät über sich sagt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalRequest {
+    /// Anzeigename des Geräts (Rechnername).
+    #[serde(rename = "deviceName")]
+    pub device_name: String,
+    /// `windows`, `macos` oder `linux`.
+    pub system: String,
+    /// `x64` oder `arm64`.
+    pub arch: String,
+    /// Die Fassung des Clients, nur zur Anzeige in der Verwaltung.
+    #[serde(rename = "clientVersion")]
+    pub client_version: String,
+}
+
+/// Antwort auf die Anfrage: der kurze Code zum Vorlesen und das geheime
+/// Token zum Abfragen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalRequestCreated {
+    /// Kurz und abtippbar, z. B. `K7QM-3XPA`. Kein Geheimnis.
+    #[serde(rename = "userCode")]
+    pub user_code: String,
+    /// Geheim; der Server speichert nur seinen Hash.
+    #[serde(rename = "pollToken")]
+    pub poll_token: String,
+    /// So lange gilt die Anfrage (Sekunden).
+    #[serde(rename = "expiresIn")]
+    pub expires_in: u64,
+    /// Mindestabstand zwischen zwei Abfragen (Sekunden).
+    pub interval: u64,
+}
+
+/// `POST /api/v2/device/approval-requests/poll`: das Geheimnis aus der Anfrage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalPoll {
+    #[serde(rename = "pollToken")]
+    pub poll_token: String,
+}
+
+/// Der Stand einer Anfrage. Getaggt über `status`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ApprovalPollAnswer {
+    /// Der Admin hat noch nicht entschieden.
+    Pending,
+    /// Zu schnell gefragt; `retryAfter` Sekunden warten.
+    SlowDown {
+        #[serde(rename = "retryAfter")]
+        retry_after: u64,
+    },
+    /// Bestätigt: das Geräte-Token, genau einmal.
+    Approved {
+        #[serde(flatten)]
+        anmeldung: AnmeldenAntwort,
+    },
+    /// Der Admin hat abgelehnt.
+    Denied,
+    /// Abgelaufen, unbekannt oder schon verbraucht.
+    Expired,
+}
+
+/// Eine offene Geräteanmeldung, wie sie die Verwaltung sieht.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalRequestInfo {
+    /// Kennung der Anfrage (für Bestätigen und Ablehnen).
+    pub id: String,
+    /// Der kurze Code zum Vergleichen; kein Geheimnis.
+    #[serde(rename = "userCode")]
+    pub user_code: String,
+    #[serde(rename = "deviceName")]
+    pub device_name: String,
+    pub system: String,
+    pub arch: String,
+    #[serde(rename = "clientVersion")]
+    pub client_version: String,
+    /// Die Adresse des Aufrufers (`X-Forwarded-For` nur von vertrauten Proxies).
+    pub ip: String,
+    /// RFC 3339.
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// RFC 3339.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// `pending`, `approved`, `denied` oder `delivered`.
+    pub status: String,
+}
+
+/// `POST …/approve`: die Gruppen, in die das Gerät kommt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalDecision {
+    #[serde(rename = "groups", default)]
+    pub groups: Vec<GruppeId>,
 }
 
 // ---------------------------------------------------------------- Updates

@@ -35,6 +35,7 @@ pub use config::datenordner;
 mod einrichtung;
 pub mod entra_schluessel;
 mod fehler;
+mod freigabe;
 mod geraet;
 mod graph;
 mod grenzen;
@@ -82,9 +83,11 @@ pub use config::{
 };
 pub use entra_schluessel::{EntraSchluessel, ZertifikatStand};
 pub use fehler::{Ergebnis, FehlerAntwort};
+pub use freigabe::{ANFRAGE_ABSTAND_SEKUNDEN, ANFRAGE_MAX_OFFEN, ANFRAGE_SEKUNDEN};
 pub use host::GESUND;
 pub use krypto::Schluessel;
 pub use programme::nur_fremde;
+pub use speicher::SCHEMA_VERSION;
 pub use zustand::{STROEME_GESAMT, STROEME_JE_GERAET};
 
 /// Rumpfgrenze für alle Wege außer Einträgen.
@@ -375,8 +378,17 @@ fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> 
         .route(
             fassung.weg("/updates/paket/{name}", "/updates/package/{name}"),
             get(updates::paket),
-        )
-        .method_not_allowed_fallback(methode_falsch);
+        );
+    // Aufgabe 40: der umgekehrte Weg zum Einmal-Code gibt es **nur** in v2 –
+    // und nur ohne Entra (die Handler antworten sonst mit 404).
+    let geraete = if fassung == Fassung::V2 {
+        geraete
+            .route("/approval-requests", post(freigabe::anfragen))
+            .route("/approval-requests/poll", post(freigabe::abfragen))
+    } else {
+        geraete
+    };
+    let geraete = geraete.method_not_allowed_fallback(methode_falsch);
 
     let angemeldet = Router::new()
         .route(fassung.weg("/auth/ich", "/auth/me"), get(benutzer::ich))
@@ -508,7 +520,21 @@ fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> 
         .route(
             fassung.weg("/pruefspur/stand", "/audit/status"),
             get(benutzer::pruefspur_stand),
-        )
+        );
+    // Aufgabe 40: Geräteanmeldungen bestätigen oder ablehnen – nur v2, nur
+    // ohne Entra.
+    let verwaltung = if fassung == Fassung::V2 {
+        verwaltung
+            .route("/approval-requests", get(freigabe::liste))
+            .route(
+                "/approval-requests/{id}/approve",
+                post(freigabe::bestaetigen),
+            )
+            .route("/approval-requests/{id}/deny", post(freigabe::ablehnen))
+    } else {
+        verwaltung
+    };
+    let verwaltung = verwaltung
         .method_not_allowed_fallback(methode_falsch)
         // Die Spur liest den Benutzer, den die eine Wache (unten, über der
         // ganzen API) in die Anfrage gelegt hat.
