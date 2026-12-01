@@ -834,3 +834,34 @@ fn die_werkzeug_fassung_wird_zahl_fuer_zahl_verglichen() {
     assert!(fassung_mindestens("2.0.0", "1.2.3"));
     assert!(!fassung_mindestens("1.2.2", "1.2.3"));
 }
+
+/// Jede Feldart hat einen kleingeschriebenen englischen Namen und liest ihren
+/// alten Namen. 0.8.0 hat `Url` großgeschrieben und damit `"url"` abgelehnt.
+#[test]
+fn feldarten_haben_kleingeschriebene_namen_und_lesen_alte() {
+    let faelle = [
+        (FeldArt::Text, "text", &["text"][..]),
+        (FeldArt::Passwort, "password", &["passwort"][..]),
+        (FeldArt::Zahl, "number", &["zahl"][..]),
+        (FeldArt::Schalter, "switch", &["schalter"][..]),
+        (FeldArt::Url, "url", &["Url"][..]),
+        (FeldArt::Ordner, "folder", &["ordner"][..]),
+    ];
+    for (art, neu, alte) in faelle {
+        assert_eq!(serde_json::to_value(&art).unwrap(), serde_json::json!(neu));
+        for name in std::iter::once(&neu).chain(alte) {
+            let gelesen: FeldArt = serde_json::from_value(serde_json::json!(name)).unwrap();
+            assert_eq!(gelesen, art, "{name}");
+        }
+    }
+    let auswahl = FeldArt::Auswahl {
+        optionen: vec![FeldOption {
+            wert: "a".into(),
+            anzeige: "A".into(),
+        }],
+    };
+    assert_eq!(
+        serde_json::to_value(&auswahl).unwrap(),
+        serde_json::json!({"choice": {"options": [{"value": "a", "label": "A"}]}})
+    );
+}
