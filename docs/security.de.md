@@ -66,6 +66,42 @@ Härtungswert des Servers steht in [haertung.md](haertung.md).
   [intune.de.md](intune.de.md). Keine Analyse, kein Ruf nach Hause.
 - **Der Server spricht nur mit Microsoft, wenn Entra eingerichtet ist.**
 
+## Der offene Anfrage-Endpunkt
+
+Ohne Entra darf ein Gerät eine Anmeldung anfragen, die ein Admin bestätigt
+([api.de.md](api.de.md#geräteanmeldung-per-bestätigung-nur-v2)). Der
+Anfrage-Weg ist **offen** – ein noch nicht gebundenes Gerät hat kein Token –,
+deshalb ist er eingezäunt:
+
+- **Drossel je IP**: die ersten 30 Anfragen sind frei, danach wächst die
+  Wartezeit (dieselbe Kurve wie beim Anmelde-Start). Ein Fremder kann die
+  Verwaltung nicht von einer Adresse aus fluten.
+- **Höchstens 50 offene Anfragen** insgesamt. Darüber antwortet der Server mit
+  `429` und schreibt eine Zeile in die Prüfspur (kein Gerät wird gebunden,
+  nichts ändert sich).
+- **Zehn Minuten je Anfrage**; abgelaufene Zeilen räumt die nächste Anfrage
+  weg. Ein Abfragen mit unbekanntem Token antwortet `expired` – dieselbe
+  Antwort wie bei einer abgelaufenen, damit sich ein Token nicht durchprobieren
+  lässt.
+- **Größengrenzen für jedes Feld** (Gerätename ≤ 80 Zeichen ohne Steuerzeichen,
+  Client-Fassung ≤ 64, `system`/`arch` aus den bekannten Listen). Die Verwaltung
+  zeigt alle nur als Text, nie als Markup.
+- **Das `pollToken` ist das Geheimnis**, 32 zufällige Byte; gespeichert wird nur
+  sein SHA-256. Es wird **einmal** ausgeliefert: mit der ersten
+  `approved`-Antwort ist die Anfrage verbraucht, das Geräte-Token entsteht, und
+  jedes weitere Abfragen mit demselben Token antwortet `expired`. Der
+  Mindestabstand ist fünf Sekunden (sonst `slowDown` mit `retryAfter`), und ein
+  Abfragen ist **eine** Datenbankarbeit – zwei gleichzeitige Abfragen können
+  nicht beide ein Token bekommen.
+- **Der `userCode` ist kein Geheimnis.** Acht Zeichen aus einem Alphabet ohne
+  `0/O/1/I`, eindeutig unter den offenen Anfragen, nur zum Vergleich durch
+  Menschen. Wer ihn kennt, kann trotzdem nichts bestätigen; dafür braucht es
+  eine Admin-Sitzung mit dem Recht `verwalten`, `Origin`, `X-CSRF` und die
+  Prüfspur – dieselben Rechte wie bei `/admin/codes`.
+- **Die Prüfspur** nennt Code, Gerätename, IP und Ergebnis bei jeder
+  Bestätigung und Ablehnung (und beim `429` oben). Das `pollToken` steht nie in
+  der Spur, in keinem Log und in keiner Antwort an einen Agenten.
+
 ## Daten des Servers
 
 Der Datenordner enthält `quiver.db` (mit WAL und SHM), den Schlüssel

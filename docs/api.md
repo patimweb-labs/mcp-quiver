@@ -71,6 +71,33 @@ Bearer …`), `session` = session cookie, `right` = required right.
 The SSE event is called `soll` in v1 and `desired` in v2. Its payload is the
 revision.
 
+### Device sign-in by approval (v2 only)
+
+Without Entra a device may ask for a sign-in that an admin approves — the
+reverse of the one-time code, similar to the device flow (RFC 8628). These
+paths exist **only in v2**, and they answer `404` on a server with Entra (just
+like `/admin/codes`).
+
+| Method | v2 | Who |
+| --- | --- | --- |
+| POST | `/device/approval-requests` — `{deviceName, system, arch, clientVersion}` → `{userCode, pollToken, expiresIn, interval}` | open (throttled) |
+| POST | `/device/approval-requests/poll` — `{pollToken}` → `pending` \| `slowDown` \| `approved` \| `denied` \| `expired` | open |
+| GET | `/admin/approval-requests` → open requests | admin (manage) |
+| POST | `/admin/approval-requests/{id}/approve` — `{groups: [...]}` | admin (manage) |
+| POST | `/admin/approval-requests/{id}/deny` | admin (manage) |
+
+`userCode` looks like `K7QM-3XPA` (alphabet without `0/O/1/I`) and is **not** a
+secret: it is what a human compares. `pollToken` is 32 random bytes; the server
+stores only its hash, and it is delivered in the answer exactly once — the
+second poll with the same token answers `expired`. `approved` carries the same
+payload as `POST /sign-in` (`device`, `token`, optional `user`). `slowDown`
+carries `retryAfter` (seconds). The device honours `interval`.
+
+Limits: ten minutes per request, at most 50 open requests, a per-IP throttle on
+the open path, and length limits on every field (name ≤ 80, version ≤ 64,
+`system`/`arch` must be known values). See
+[security.md](security.md#the-open-approval-endpoint).
+
 ### Sign-in and own session
 
 | Method | v1 | v2 | Who |

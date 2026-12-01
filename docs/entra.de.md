@@ -10,7 +10,11 @@ Zwei Dinge haben in quiver mit Entra zu tun. Sie sind **getrennt**, jedes hat se
 | Rechte | Anmelden, Profil, E-Mail, optional Gruppennamen | Microsoft Graph im Namen des Benutzers |
 | Anleitung | hier | [quiver-tools: docs/m365/entra-app.md](https://github.com/patimweb-labs/quiver-tools/blob/main/docs/m365/entra-app.md) |
 
-Ohne Entra läuft quiver auch: Dann gibt es nur den Root-Benutzer und Einmal-Codes für Geräte.
+Ohne Entra läuft quiver auch: Dann gibt es nur den Root-Benutzer, und Geräte
+binden sich entweder mit einem Einmal-Code aus der Verwaltung ein oder über
+eine Anfrage, die der Admin unter *Geräte → Anfragen* bestätigt. Beide Wege
+gibt es **nur** ohne Entra; mit Entra meldet sich der Client über den Browser
+an.
 
 ## Was du brauchst
 
