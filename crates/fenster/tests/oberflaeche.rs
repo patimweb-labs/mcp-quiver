@@ -1690,11 +1690,11 @@ fn andere_art_hat_ein_namensfeld_und_meldet_doppelte() {
         .contains(&Aktion::AgentKoppeln {
             name: "mein-agent".into()
         }));
-    assert!(matches!(
-        &h.state().0.sicht.dialog,
-        Dialog::Token { name, .. } if name == "mein-agent"
-    ));
-    let json = quiver_fenster::logik::schnipsel_json(ENDPUNKT);
+    let token = match &h.state().0.sicht.dialog {
+        Dialog::Token { name, token } if name == "mein-agent" => token.clone(),
+        anderes => panic!("Token-Dialog erwartet, ist {anderes:?}"),
+    };
+    let json = quiver_fenster::logik::schnipsel_json(ENDPUNKT, &token);
     assert!(h.query_by_label(&json).is_some(), "allgemeines JSON fehlt");
 }
 

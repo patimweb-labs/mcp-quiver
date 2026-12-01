@@ -531,7 +531,7 @@ bekommt im Client feste Grenzen; sie stehen an einer Stelle und sind getestet:
 | gespeicherter Stand | Zwischendatei mit PID und Zufall, `fsync` für Datei und Ordner; unlesbar → `.kaputt-<zeit>` und Hinweis im Fenster; eine Sperrdatei verhindert den zweiten Kern auf demselben Profil |
 | zweite Instanz | Sperrdatei im Profil (der Port darin ist nur zum Zeigen, frei gewählt); je Verbindung 500 ms, höchstens 8 |
 | Einrichtung | Frist 15 Minuten, „Abbrechen“ beendet den Prozess, beim Beenden wird aufgeräumt |
-| Agent koppeln | kein Befehl trägt das Token als Argument (die Shell liest es verdeckt ein); die Zwischenablage wird nach 60 s geleert, solange sie den Wert noch enthält |
+| Agent koppeln | jeder Schnipsel ist fertig zum Einfügen und trägt das Token (die Agenten speichern es ohnehin im Klartext; es gilt nur auf Loopback); die Zwischenablage wird nach 60 s geleert, solange sie den Wert noch enthält |
 | Import | Datei ≤ 8 MB, geprüfte Kennungen und Mengen, der Rest „übersprungen“; die Maße des Schlüssel-Ableiters aus der Datei werden begrenzt |
 
 **Bewusste Grenze:** Ein Tool läuft mit dem Konto des Benutzers. Es bekommt
