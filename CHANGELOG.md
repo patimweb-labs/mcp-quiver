@@ -8,6 +8,18 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.8.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.8.0...v0.8.1) (2026-12-01)
+
+
+### Behoben
+
+* **domain:** Feldart „url“ wieder kleingeschrieben ([0959f2e](https://github.com/patimweb-labs/mcp-quiver/commit/0959f2ed2dcbf93c87ab74ed9cad5eda3a712245))
+* **domain:** Feldart „url“ wieder kleingeschrieben ([a5893c5](https://github.com/patimweb-labs/mcp-quiver/commit/a5893c562f023735b3bba77ea6c0c73c5c8ff16a))
+* **fenster:** alle Agenten-Schnipsel fertig zum Einfügen ([8dfbb1a](https://github.com/patimweb-labs/mcp-quiver/commit/8dfbb1a335295f940b5e9040258768ddcc8a24f4))
+* **fenster:** alle Agenten-Schnipsel fertig zum Einfügen ([08e22bf](https://github.com/patimweb-labs/mcp-quiver/commit/08e22bf22795d8775c45f6da32d05de5c83ffaea))
+* **fenster:** pi-Einrichtung als ein Befehl mit Token ([3217fd8](https://github.com/patimweb-labs/mcp-quiver/commit/3217fd8ac889bca5c801ae3e30eb6b7ebc24e4b1))
+* **fenster:** pi-Einrichtung als ein Befehl mit Token ([f5c1d40](https://github.com/patimweb-labs/mcp-quiver/commit/f5c1d4035a89f0d837960a95213c4b8e8b652959))
+
 ## [0.8.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.7.0...v0.8.0) (2026-12-01)
 
 
