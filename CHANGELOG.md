@@ -8,6 +8,17 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.8.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.8.1...v0.8.2) (2026-12-01)
+
+
+### Behoben
+
+* **client:** Agent gilt nach 10 Minuten Ruhe beim nächsten Aufruf wieder als verbunden ([7d29f71](https://github.com/patimweb-labs/mcp-quiver/commit/7d29f71bb9de18896e4d9b40820dea508b5a5bc5))
+* **client:** Agent nach Ruhepause wieder als verbunden ([a37dd96](https://github.com/patimweb-labs/mcp-quiver/commit/a37dd96a46f025ad231b56d1ec4b9b94cd42faea))
+* **client:** Fehlerkörper des MCP-Endpunkts als `error` ([43dafc5](https://github.com/patimweb-labs/mcp-quiver/commit/43dafc53e2de492aa11102639cf272857edb87ca))
+* **fenster:** Claude-Code-Befehl mit -s user ([d7d0e17](https://github.com/patimweb-labs/mcp-quiver/commit/d7d0e17221bce525de223c9288915eb3371f5900))
+* **fenster:** Hermes-Befehl setzt das Token selbst ([a607594](https://github.com/patimweb-labs/mcp-quiver/commit/a607594fd8ae02dcfbf77393c09afc5310340b4a))
+
 ## [0.8.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.8.0...v0.8.1) (2026-12-01)
 
 
