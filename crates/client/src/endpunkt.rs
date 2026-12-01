@@ -184,7 +184,7 @@ fn herkunft_ablehnen(kopf: &HeaderMap, adresse: std::net::SocketAddr) -> Option<
             return Some(
                 (
                     StatusCode::FORBIDDEN,
-                    Json(json!({ "fehler": "Nur Anfragen von diesem Rechner sind erlaubt" })),
+                    Json(json!({ "error": "Nur Anfragen von diesem Rechner sind erlaubt" })),
                 )
                     .into_response(),
             );
@@ -196,7 +196,7 @@ fn herkunft_ablehnen(kopf: &HeaderMap, adresse: std::net::SocketAddr) -> Option<
             return Some(
                 (
                     StatusCode::FORBIDDEN,
-                    Json(json!({ "fehler": "Unbekannter Host" })),
+                    Json(json!({ "error": "Unbekannter Host" })),
                 )
                     .into_response(),
             );
@@ -218,7 +218,7 @@ fn bearer(kopf: &HeaderMap) -> Option<String> {
 fn nicht_angemeldet() -> Response {
     (
         StatusCode::UNAUTHORIZED,
-        Json(json!({ "fehler": "Token fehlt oder passt nicht" })),
+        Json(json!({ "error": "Token fehlt oder passt nicht" })),
     )
         .into_response()
 }
