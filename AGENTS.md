@@ -119,6 +119,10 @@ sprechwerk (dort ADR 0015). Regeln folgen mit dem Logo als ADR.
 
 ## 9. Projektspezifisch
 
+- **Namenskonvention:** JSON camelCase (`desiredRevision`, `localValues`,
+  `disabledOnDevice`); Wahrheitswerte als `true`/`false`, nie `"an"`/`"aus"`.
+  Ausnahme sind allein die Richtliniennamen in `policy.json`/ADMX
+  (`ServerUrl`, `UpdateOffer`, …), weil sie Intune spiegeln.
 - **Name, Zweck, Zielgruppe:** mcp-quiver — zentrale MCP-Bibliothek mit Client je
   Gerät; Teams und Firmen mit Entra ID und mehreren Agenten (pi, Hermes, weitere).
 - **Besonderheiten:**

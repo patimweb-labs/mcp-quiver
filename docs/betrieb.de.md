@@ -171,7 +171,7 @@ Token.
    eine Gruppe „Entra-Gruppe <erste 8 Zeichen>" an, ohne Sätze – sie gewährt
    also nichts, bis ein Admin in der Verwaltung einen Satz zuweist. Danach
    gehören Titel und Sätze dem Admin; Entra ersetzt nur die Mitglieder. Wer in
-   keiner Gruppe ist, bekommt keine Tools. Mit `QUIVER_ENTRA_GROUP_NAMES=an`
+   keiner Gruppe ist, bekommt keine Tools. Mit `QUIVER_ENTRA_GROUP_NAMES=true`
    holt der Server zusätzlich den Anzeigenamen der Gruppe über Graph
    (Lese-Berechtigung `GroupMember.Read.All`; die App braucht die Zustimmung des
    Mandanten). Der Name ersetzt den automatischen Titel, solange der Admin
@@ -261,12 +261,12 @@ Mit leerer Angabe (`QUIVER_TOOLS_VERSION=`) baut es ohne Programme und sagt es.
 | `QUIVER_ENTRA_KEY_FILE` | Privater Schlüssel für `private_key_jwt` (Vorgabe `<data>/entra-schluessel.pem`) |
 | `QUIVER_SETUP` | `mit-code` (Vorgabe) oder `ohne-code` (nur mit Loopback-Basis-URL) |
 | `QUIVER_ENTRA_AUTHORITY` | Andere Authority, nur Loopback (Tests) |
-| `QUIVER_ENTRA_GROUP_NAMES` | `an` holt Gruppennamen über Graph; Vorgabe `aus`, jeder andere Wert verhindert den Start |
+| `QUIVER_ENTRA_GROUP_NAMES` | `true` holt Gruppennamen über Graph; Vorgabe `false` (alte Werte `an`/`aus` werden weiter gelesen), jeder andere Wert verhindert den Start |
 | `QUIVER_ENTRA_GRAPH` | Basis-URL für Graph, nur Loopback (Tests); im Betrieb fest `https://graph.microsoft.com` |
 | `QUIVER_PROXIES` | CIDR-Liste, denen `X-Forwarded-For` geglaubt wird |
 | `QUIVER_PROGRAMS` | Ordner mit den zu verteilenden Programmen, durch `:` getrennt (Vorgabe `/opt/quiver/tools`); Ordner, die der Dienst beschreiben kann, werden nicht ausgeliefert |
 | `QUIVER_LEGACY_DEVICES` | `gesperrt` (Vorgabe, sobald Entra eingerichtet ist, sonst `erlaubt`) für Geräte ohne Benutzer |
-| `QUIVER_UPDATES` | `an` (Vorgabe) oder `aus`: darf der Server die GitHub-Veröffentlichungen nach einer neuen Version fragen — und deren Pakete an die Geräte ausliefern? Höchstens alle sechs Stunden, ohne Kennung, ohne Nutzdaten. Siehe [updates.de.md](updates.de.md) |
+| `QUIVER_UPDATES` | `true` (Vorgabe) oder `false` (alte Werte `an`/`aus` werden weiter gelesen): darf der Server die GitHub-Veröffentlichungen nach einer neuen Version fragen — und deren Pakete an die Geräte ausliefern? Höchstens alle sechs Stunden, ohne Kennung, ohne Nutzdaten. Siehe [updates.de.md](updates.de.md) |
 | `QUIVER_UPDATE_SOURCE` | nur Loopback (Tests): Basis der Abfrage der Veröffentlichung; im Betrieb fest das Repository des Projekts |
 
 > **Migration 0.7 → 0.8.** Die alten Variablennamen (`QUIVER_ADRESSE`,
@@ -340,7 +340,7 @@ Behandle das Log dieses Fensters wie ein Geheimnis.
 | `docker exec … quiver-server` geht nicht | Den absoluten Pfad oder den Namen im `PATH` nehmen (`/usr/local/bin/quiver-server`); eine Shell gibt es nicht. |
 | Ein Gerät bekommt keine Tools | Die Gruppe hat keinen Satz, der Satz ist leer, oder der Eintrag ist abgeschaltet. Verwaltung → Gruppen/Sätze/Bibliothek prüfen. |
 | Entra-Anmeldung scheitert (`AADSTS…`) | Siehe Tabelle in [entra.de.md](entra.de.md#wenn-es-klemmt). |
-| Gruppennamen bleiben „Entra-Gruppe …" | `QUIVER_ENTRA_GROUP_NAMES=an` und die Zustimmung für `GroupMember.Read.All` sind beides nötig. |
+| Gruppennamen bleiben „Entra-Gruppe …" | `QUIVER_ENTRA_GROUP_NAMES=true` und die Zustimmung für `GroupMember.Read.All` sind beides nötig. |
 | Zertifikatswarnung ab 30 Tagen vor Ablauf | Mit `entra-schluessel --erneuern` erneuern, hochladen, dann `--umschalten`; siehe [entra.de.md](entra.de.md). |
 | `docker stop` endet mit 137 | SIGTERM hat den Prozess nicht erreicht; das Abbild endet mit 0. Prüfen, ob die Laufzeit den Container abgeschossen hat. |
 | Gesundheitsprüfung schlägt fehl | `quiver-server gesund` muss über Loopback antworten; Port und Prozess prüfen. |

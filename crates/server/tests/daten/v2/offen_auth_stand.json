@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "configured": true,
+    "setup": null,
+    "codeRequired": false,
+    "entra": false
+  }
+}

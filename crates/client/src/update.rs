@@ -23,7 +23,7 @@ use anyhow::Context;
 use quiver_domain::updates::{
     self, version_lesen, version_neuer, PaketArt, TEXT_MIT_VERWALTUNG, TEXT_OHNE_VERWALTUNG,
 };
-use quiver_protocol::{UpdateAngebot, UpdatePaket, PRAEFIX};
+use quiver_protocol::{v2, UpdateAngebot, UpdatePaket};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -155,7 +155,8 @@ pub async fn angebot_holen(
     system: &quiver_domain::System,
 ) -> anyhow::Result<UpdateAngebot> {
     let adresse = format!(
-        "{server}{PRAEFIX}/geraet/updates?version={}&system={}&arch={}",
+        "{server}{}?version={}&system={}&arch={}",
+        v2::DEVICE_UPDATES,
         url_teil(version),
         url_teil(&system.system),
         url_teil(&system.arch)
@@ -318,8 +319,8 @@ pub async fn paket_holen(
         return Ok(ziel);
     }
     let adresse = format!(
-        "{server}{PRAEFIX}/geraet/updates/paket/{}?system={}&arch={}",
-        paket.name,
+        "{server}{}?system={}&arch={}",
+        v2::DEVICE_UPDATE_PACKAGE.replace("{name}", &paket.name),
         url_teil(&system.system),
         url_teil(&system.arch)
     );

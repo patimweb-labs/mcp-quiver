@@ -117,7 +117,7 @@ async function main() {
 
     // 2. Einrichten (Loopback: ohne Code) und eine Gruppe mit der
     //    Entra-Id anlegen – sonst bekommt der Benutzer keine Tools.
-    const eingerichtet = await anfrage(server.basis, "/auth/einrichten", {
+    const eingerichtet = await anfrage(server.basis, "/auth/setup", {
       methode: "POST",
       kopf: { Origin: server.basis },
       rumpf: { email: ROOT_EMAIL, passwort: ROOT_PASSWORT },
@@ -126,7 +126,7 @@ async function main() {
       throw new Error(`Einrichten: ${eingerichtet.status} ${eingerichtet.text}`);
     }
     const cookie = sitzungscookie(eingerichtet);
-    const gruppe = await anfrage(server.basis, "/api/v1/admin/gruppen/team", {
+    const gruppe = await anfrage(server.basis, "/api/v2/admin/groups/team", {
       methode: "PUT",
       cookie,
       kopf: { Origin: server.basis },
@@ -152,7 +152,7 @@ async function main() {
     seite.on("pageerror", (fehler) => konsole.push(String(fehler)));
 
     const { verifier, challenge } = pkce();
-    const start = `${server.basis}/auth/geraet/start?challenge=${challenge}` +
+    const start = `${server.basis}/auth/device/start?challenge=${challenge}` +
       `&port=${ziel.port}&zustand=pruefung-1&name=Pr%C3%BCfrechner`;
 
     const bestaetigung = seite.waitForResponse(
@@ -194,7 +194,7 @@ async function main() {
     // Referrer-Policy im echten Browser passt.
     const kopfzeilen = [];
     seite.on("request", (anfrage) => {
-      if (anfrage.url().endsWith("/auth/geraet/bestaetigen")) {
+      if (anfrage.url().endsWith("/auth/device/confirm")) {
         kopfzeilen.push(anfrage.headers());
       }
     });
@@ -225,7 +225,7 @@ async function main() {
     }
 
     // 4. Der Code ist echt: der Tausch liefert ein Geräte-Token.
-    const tausch = await anfrage(server.basis, "/api/v1/auth/geraet/tausch", {
+    const tausch = await anfrage(server.basis, "/api/v2/auth/device/exchange", {
       methode: "POST",
       rumpf: { code, verifier },
     });

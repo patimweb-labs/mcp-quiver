@@ -31,11 +31,13 @@
 //! assert_eq!(importieren(&exportieren(&eintrag)).unwrap(), eintrag);
 //! ```
 
-use quiver_domain::{Eintrag, EintragId, Feld, Herkunft, Laufzeit, Quelle, Werte};
+use quiver_domain::{Eintrag, EintragId, Feld, Herkunft, Laufzeit, Quelle, Wert, Werte};
 use serde_json::{json, Map, Value};
 
 /// Namensraum, unter dem quiver den vollständigen Eintrag in `server.json` ablegt.
-pub const META_SCHLUESSEL: &str = "io.github.patimweb-labs.quiver/eintrag";
+pub const META_SCHLUESSEL: &str = "io.github.patimweb-labs.quiver/entry";
+/// Der alte deutsche Namensraum; er wird weiter gelesen.
+pub const META_SCHLUESSEL_ALT: &str = "io.github.patimweb-labs.quiver/eintrag";
 
 /// Namensraum, unter dem quiver seine eigenen Einträge in der Registry anmeldet.
 const NAMENSRAUM: &str = "io.github.patimweb-labs.quiver";
@@ -71,7 +73,10 @@ pub fn importieren(server_json: &Value) -> Result<Eintrag, ImportFehler> {
     if let Some(meta) = obj
         .get("_meta")
         .and_then(Value::as_object)
-        .and_then(|m| m.get(META_SCHLUESSEL))
+        .and_then(|m| {
+            m.get(META_SCHLUESSEL)
+                .or_else(|| m.get(META_SCHLUESSEL_ALT))
+        })
         .filter(|m| !m.is_null())
     {
         return serde_json::from_value(meta.clone()).map_err(ImportFehler::MetaUngueltig);
@@ -306,11 +311,11 @@ fn felder_aus_variablen(variablen: Vec<&Value>) -> (Vec<Feld>, Werte) {
                 Quelle::Client
             },
             pflicht: v.get("isRequired").and_then(Value::as_bool).unwrap_or(true),
-            standard: text(v.get("default")),
+            standard: text(v.get("default")).map(Wert::Text),
             link: None,
             ..Default::default()
         });
-        werte.insert(name.to_string(), format!("${{{name}}}"));
+        werte.insert(name.to_string(), Wert::Text(format!("${{{name}}}")));
     }
     (felder, werte)
 }
@@ -379,7 +384,7 @@ fn stdio_zerlegen<'a>(
 ) -> Option<(&'static str, String, String, &'a [String])> {
     match befehl {
         "npx" => {
-            let rest = if argumente.first().map(String::as_str) == Some("-y") {
+            let rest = if argumente.first().map(|wert| wert.as_str()) == Some("-y") {
                 &argumente[1..]
             } else {
                 argumente
@@ -396,12 +401,12 @@ fn stdio_zerlegen<'a>(
         "docker" => {
             let mut rest = argumente;
             for weg in ["run", "-i", "--rm"] {
-                if rest.first().map(String::as_str) != Some(weg) {
+                if rest.first().map(|wert| wert.as_str()) != Some(weg) {
                     return None;
                 }
                 rest = &rest[1..];
             }
-            while rest.first().map(String::as_str) == Some("-e") {
+            while rest.first().map(|wert| wert.as_str()) == Some("-e") {
                 rest = rest.get(2..)?;
             }
             let (bild, rest) = rest.split_first()?;
@@ -428,8 +433,17 @@ fn variable_json(name: &str, feld: Option<&Feld>) -> Value {
         "description": feld.map(|f| f.beschreibung.clone()).unwrap_or_default(),
         "isRequired": feld.is_none_or(|f| f.pflicht),
         "isSecret": feld.is_some_and(|f| f.quelle == Quelle::Geheim),
-        "default": feld.and_then(|f| f.standard.clone()),
+        "default": feld.and_then(|f| f.standard.as_ref().map(default_json)),
     })
+}
+
+/// Der Standard eines Felds in der Registry-Form: ein Wahrheitswert bleibt
+/// `true`/`false`, ein Text wird Text.
+fn default_json(wert: &Wert) -> Value {
+    match wert {
+        Wert::Bool(wahr) => Value::Bool(*wahr),
+        Wert::Text(text) => Value::String(text.clone()),
+    }
 }
 
 fn kopfzeile_json(name: &str, feld: Option<&Feld>) -> Value {

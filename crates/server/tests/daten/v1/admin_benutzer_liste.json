@@ -1,0 +1,41 @@
+{
+  "body": [
+    {
+      "email": "test@example.test",
+      "entra": [],
+      "geraete": 0,
+      "gesperrt": false,
+      "gruppen": [],
+      "name": "Test Person",
+      "oid": "11111111-2222-3333-4444-555555555555",
+      "rolle": "benutzer",
+      "token_stand": "gueltig",
+      "zuletzt": null
+    },
+    {
+      "email": "test@example.test",
+      "entra": [],
+      "geraete": 0,
+      "gesperrt": false,
+      "gruppen": [],
+      "name": "Test Person",
+      "oid": "66666666-7777-8888-9999-000000000000",
+      "rolle": "benutzer",
+      "token_stand": "gueltig",
+      "zuletzt": null
+    },
+    {
+      "email": "root@example.test",
+      "entra": [],
+      "geraete": 0,
+      "gesperrt": false,
+      "gruppen": [],
+      "name": "Root",
+      "oid": "root",
+      "rolle": "root",
+      "token_stand": "neu_anmelden",
+      "zuletzt": "<zeit>"
+    }
+  ],
+  "status": 200
+}

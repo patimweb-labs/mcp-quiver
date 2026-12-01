@@ -1,0 +1,6 @@
+{
+  "status": 404,
+  "body": {
+    "error": "dieser Server nutzt kein Entra; es gibt nichts nachzuprüfen"
+  }
+}

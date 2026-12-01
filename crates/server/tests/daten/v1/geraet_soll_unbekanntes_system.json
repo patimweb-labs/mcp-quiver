@@ -1,0 +1,6 @@
+{
+  "body": {
+    "fehler": "system und arch sind unbekannt (windows|macos|linux, x64|arm64)"
+  },
+  "status": 400
+}

@@ -1154,7 +1154,7 @@ mod tests {
             argumente: argumente.iter().map(|a| a.to_string()).collect(),
             umgebung: umgebung
                 .iter()
-                .map(|name| (name.to_string(), "wert".to_string()))
+                .map(|name| (name.to_string(), quiver_domain::Wert::Text("wert".into())))
                 .collect(),
         };
         let original = befehl("npx", &["-y", "@example/mcp"], &["TOKEN", "PFAD"]);

@@ -1,0 +1,6 @@
+{
+  "status": 403,
+  "body": {
+    "error": "kein Zugang: diesem Benutzer ist keine Gruppe zugeordnet. Bitte die Verwaltung um Aufnahme in eine Gruppe bitten."
+  }
+}

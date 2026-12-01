@@ -47,13 +47,21 @@
 use quiver_domain::{EintragId, Geraet, GeraetId, GruppeId};
 use serde::{Deserialize, Serialize};
 
+pub mod v2;
+
 /// Rolle eines Benutzers (`quiver_domain::Rolle`); hier weitergereicht, damit
 /// der Vertrag eine Adresse hat. Die Rechte stehen in `quiver_domain::Recht`.
 pub use quiver_domain::Rolle;
 
 pub const PRAEFIX: &str = "/api/v1";
+/// Das Präfix der englischen Fassung. Beide Fassungen sind derselbe Vertrag;
+/// v1 bleibt für bereits ausgerollte Clients unverändert.
+pub const PRAEFIX_V2: &str = "/api/v2";
 /// Name des SSE-Ereignisses, wenn sich der Soll-Zustand eines Geräts ändert.
+/// v1 nennt es `soll`, v2 `desired`.
 pub const EREIGNIS_SOLL: &str = "soll";
+/// Name desselben Ereignisses in v2.
+pub const EREIGNIS_DESIRED: &str = "desired";
 
 /// Gerät einbinden mit einem Einmal-Code aus der Admin-Oberfläche.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,27 +73,33 @@ pub struct Anmelden {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnmeldenAntwort {
+    #[serde(rename = "device", alias = "geraet")]
     pub geraet: Geraet,
     /// Geheimes Geräte-Token. Der Server speichert nur seinen Hash.
     pub token: String,
     /// Anzeigename des angemeldeten Benutzers (E-Mail oder Name), nur für
     /// „Angemeldet als …“. Kein Schlüssel, kein Geheimnis; fehlt bei
     /// Altgeräten ohne Benutzer und bei älteren Servern.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "user",
+        alias = "benutzer",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub benutzer: Option<String>,
 }
 
 /// Einmal-Code anlegen; das Gerät landet beim Einbinden in diesen Gruppen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CodeAnlegen {
-    #[serde(default)]
+    #[serde(rename = "groups", alias = "gruppen", default)]
     pub gruppen: Vec<GruppeId>,
     /// Gültigkeit in Minuten (Standard 60).
-    #[serde(default)]
+    #[serde(rename = "minutes", alias = "minuten", default)]
     pub minuten: Option<u32>,
     /// Ohne Ablauf: der Code gilt, bis ein Gerät ihn einlöst (einmalig
     /// bleibt er trotzdem). `minuten` wird dann nicht beachtet.
-    #[serde(default)]
+    #[serde(rename = "unlimited", alias = "unbegrenzt", default)]
     pub unbegrenzt: bool,
 }
 
@@ -94,13 +108,16 @@ pub struct Code {
     /// Kurz und abtippbar, z. B. `K7QM-3XPA`.
     pub code: String,
     /// RFC 3339; `None` heißt: ohne Ablauf.
+    #[serde(rename = "validUntil", alias = "gueltig_bis")]
     pub gueltig_bis: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GeraetAendern {
     pub name: String,
+    #[serde(rename = "groups", alias = "gruppen")]
     pub gruppen: Vec<GruppeId>,
+    #[serde(rename = "locked", alias = "gesperrt")]
     pub gesperrt: bool,
 }
 
@@ -110,71 +127,158 @@ pub struct GeraetAendern {
 /// nicht kennen, als [`EintragZustand::Unbekannt`] – einen neutralen Wert. Ein
 /// älterer Server lehnt die Meldung eines neueren Clients deshalb nicht ab, und
 /// ein älterer Client versteht die Meldung eines neueren Servers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "zustand", rename_all = "kebab-case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
 pub enum EintragZustand {
-    Laeuft {
-        tools: u32,
-    },
+    #[serde(rename = "running", alias = "laeuft")]
+    Laeuft { tools: u32 },
     /// Pflichtfelder fehlen am Gerät.
+    #[serde(rename = "waiting-for-values", alias = "wartet-auf-werte")]
     WartetAufWerte {
+        #[serde(rename = "fields", alias = "felder")]
         felder: Vec<String>,
     },
+    #[serde(rename = "starting", alias = "startet")]
     Startet,
     /// Das Programm wird gerade vom Server geladen (Aufgabe 37).
+    #[serde(rename = "downloading", alias = "wird-geladen")]
     WirdGeladen,
     /// Das Programm wird ersetzt, weil seine Prüfsumme nicht mehr stimmt
     /// (Aufgabe 37).
+    #[serde(rename = "updating", alias = "aktualisiert")]
     Aktualisiert,
     /// Der User hat den Eintrag auf **diesem** Gerät abgeschaltet
     /// (Aufgabe 19). Kein Fehler: es ist seine Wahl.
+    #[serde(rename = "disabled-on-device", alias = "am-geraet-aus")]
     AmGeraetAus,
-    Fehler {
-        text: String,
-    },
+    #[serde(rename = "error", alias = "fehler")]
+    Fehler { text: String },
     /// Ein Zustand, den diese Fassung nicht kennt. Neutral: kein Fehler, kein
     /// Problem, nur „unbekannt“.
     #[serde(other)]
     Unbekannt,
 }
 
+/// Schattenform für das Lesen: alte Clients schreiben `zustand` statt `state`.
+/// Serde kann den Tag-Schlüssel nicht mit `alias` lesen, deshalb wird er vor
+/// dem Lesen umbenannt. Der Test in `quiver-protocol` prüft beide
+/// Schreibweisen für jede Variante.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+enum EintragZustandDe {
+    #[serde(rename = "running", alias = "laeuft")]
+    Laeuft { tools: u32 },
+    #[serde(rename = "waiting-for-values", alias = "wartet-auf-werte")]
+    WartetAufWerte {
+        #[serde(rename = "fields", alias = "felder")]
+        felder: Vec<String>,
+    },
+    #[serde(rename = "starting", alias = "startet")]
+    Startet,
+    #[serde(rename = "downloading", alias = "wird-geladen")]
+    WirdGeladen,
+    #[serde(rename = "updating", alias = "aktualisiert")]
+    Aktualisiert,
+    #[serde(rename = "disabled-on-device", alias = "am-geraet-aus")]
+    AmGeraetAus,
+    #[serde(rename = "error", alias = "fehler")]
+    Fehler { text: String },
+    #[serde(other)]
+    Unbekannt,
+}
+
+impl From<EintragZustandDe> for EintragZustand {
+    fn from(wert: EintragZustandDe) -> Self {
+        match wert {
+            EintragZustandDe::Laeuft { tools } => EintragZustand::Laeuft { tools },
+            EintragZustandDe::WartetAufWerte { felder } => {
+                EintragZustand::WartetAufWerte { felder }
+            }
+            EintragZustandDe::Startet => EintragZustand::Startet,
+            EintragZustandDe::WirdGeladen => EintragZustand::WirdGeladen,
+            EintragZustandDe::Aktualisiert => EintragZustand::Aktualisiert,
+            EintragZustandDe::AmGeraetAus => EintragZustand::AmGeraetAus,
+            EintragZustandDe::Fehler { text } => EintragZustand::Fehler { text },
+            EintragZustandDe::Unbekannt => EintragZustand::Unbekannt,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for EintragZustand {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let mut wert = serde_json::Value::deserialize(deserializer)?;
+        if let Some(karte) = wert.as_object_mut() {
+            if !karte.contains_key("state") {
+                if let Some(inhalt) = karte.remove("zustand") {
+                    karte.insert("state".to_string(), inhalt);
+                }
+            }
+        }
+        use serde::de::Error as _;
+        EintragZustandDe::deserialize(wert)
+            .map(Into::into)
+            .map_err(D::Error::custom)
+    }
+}
+
 /// Was der Client nach jedem Abgleich meldet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Meldung {
     pub revision: String,
+    #[serde(rename = "clientVersion", alias = "client_version")]
     pub client_version: String,
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: Vec<(EintragId, EintragZustand)>,
     /// Die Programme, die dieses Gerät vom Server geladen hat und in welcher
     /// Fassung sie laufen (Aufgabe 37). Nur zur Anzeige in der Verwaltung;
     /// fehlt bei älteren Clients.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        rename = "programs",
+        alias = "programme",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub programme: Vec<quiver_domain::Programm>,
 }
 
 /// Ein Gerät, wie die Admin-Oberfläche es sieht.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GeraetStand {
+    #[serde(rename = "device", alias = "geraet")]
     pub geraet: Geraet,
     /// Revision, die das Gerät haben sollte.
+    #[serde(rename = "desiredRevision", alias = "soll_revision")]
     pub soll_revision: String,
     /// Letzte Meldung des Geräts, falls es schon eine gab.
+    #[serde(rename = "report", alias = "meldung")]
     pub meldung: Option<Meldung>,
     /// RFC 3339.
+    #[serde(rename = "lastSeen", alias = "zuletzt_gesehen")]
     pub zuletzt_gesehen: Option<String>,
+    #[serde(rename = "connected", alias = "verbunden")]
     pub verbunden: bool,
     /// Wem das Gerät gehört (E-Mail, sonst Name, sonst Objekt-Id). `None` bei
     /// Geräten aus der Zeit der Einmal-Codes.
-    #[serde(default)]
+    #[serde(rename = "owner", alias = "besitzer", default)]
     pub besitzer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ueberblick {
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: u32,
+    #[serde(rename = "sets", alias = "saetze")]
     pub saetze: u32,
+    #[serde(rename = "groups", alias = "gruppen")]
     pub gruppen: u32,
+    #[serde(rename = "devices", alias = "geraete")]
     pub geraete: u32,
+    #[serde(rename = "devicesConnected", alias = "geraete_verbunden")]
     pub geraete_verbunden: u32,
+    #[serde(rename = "serverVersion", alias = "server_version")]
     pub server_version: String,
 }
 
@@ -186,10 +290,13 @@ pub struct Ueberblick {
 #[serde(rename_all = "kebab-case")]
 pub enum AnmeldeGrund {
     /// Der Benutzer oder das Gerät ist gesperrt.
+    #[serde(rename = "locked", alias = "gesperrt")]
     Gesperrt,
     /// Das Refresh-Token gilt nicht mehr; neu anmelden.
+    #[serde(rename = "sign-in-again", alias = "neu-anmelden")]
     NeuAnmelden,
     /// Dem Benutzer ist keine Gruppe zugeordnet.
+    #[serde(rename = "no-access", alias = "kein-zugriff")]
     KeinZugriff,
 }
 
@@ -204,7 +311,9 @@ pub enum Anmeldeart {
 /// `GET /auth/ich`: wer ist angemeldet?
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ich {
+    #[serde(rename = "user", alias = "benutzer")]
     pub benutzer: BenutzerSicht,
+    #[serde(rename = "kind", alias = "art")]
     pub art: Anmeldeart,
 }
 
@@ -214,23 +323,34 @@ pub struct BenutzerSicht {
     pub oid: String,
     pub email: Option<String>,
     pub name: Option<String>,
+    #[serde(rename = "role", alias = "rolle")]
     pub rolle: Rolle,
+    #[serde(rename = "locked", alias = "gesperrt")]
     pub gesperrt: bool,
     /// Entra-Objekt-Ids der Gruppen aus dem letzten ID-Token.
     #[serde(default)]
     pub entra: Vec<String>,
     /// RFC 3339.
+    #[serde(rename = "lastActive", alias = "zuletzt")]
     pub zuletzt: Option<String>,
-    /// `gueltig` oder `neu_anmelden`.
+    /// `valid` oder `sign-in-again` (in der Datenbank weiter `gueltig` bzw.
+    /// `neu_anmelden`).
+    #[serde(rename = "tokenState", alias = "token_stand")]
     pub token_stand: String,
+    #[serde(rename = "devices", alias = "geraete")]
     pub geraete: u32,
     /// Alle wirksamen Gruppen mit Herkunft (Aufgabe 33).
-    #[serde(default)]
+    #[serde(rename = "groups", alias = "gruppen", default)]
     pub gruppen: Vec<BenutzerGruppe>,
     /// Woher die **wirkende** Rolle kommt, wenn nicht direkt am Benutzer
     /// vergeben (Aufgabe 24): der Titel der Gruppe, z. B. `„Admin über Gruppe
     /// Betrieb“`. `None` heißt: die Rolle steht am Benutzer selbst.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "roleOrigin",
+        alias = "rolle_herkunft",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rolle_herkunft: Option<String>,
 }
 
@@ -240,24 +360,28 @@ pub struct BenutzerSicht {
 /// Anzeige. Entra-Gruppen mit gleichem Namen bleiben so unterscheidbar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BenutzerGruppe {
+    #[serde(rename = "group", alias = "gruppe")]
     pub gruppe: String,
     /// Titel der Gruppe, sonst die Kennung.
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
     /// Kommt über eine Entra-Gruppe; nicht hier entfernbar (in Entra ändern).
+    #[serde(rename = "fromEntra", alias = "aus_entra")]
     pub aus_entra: bool,
     /// Von Hand vergeben; entfernbar.
+    #[serde(rename = "byHand", alias = "von_hand")]
     pub von_hand: bool,
     /// Am Gerät gesetzt (Altweg, Aufgabe 20); hier nicht entfernbar.
-    #[serde(default)]
+    #[serde(rename = "fromDevice", alias = "aus_geraet", default)]
     pub aus_geraet: bool,
     /// Wer sie von Hand vergeben hat.
-    #[serde(default)]
+    #[serde(rename = "by", alias = "von", default)]
     pub von: Option<String>,
     /// Wann sie von Hand vergeben wurde (RFC 3339).
-    #[serde(default)]
+    #[serde(rename = "since", alias = "seit", default)]
     pub seit: Option<String>,
     /// Die Entra-Objekt-Ids, über die die Gruppe kommt (Anzeige).
-    #[serde(default)]
+    #[serde(rename = "entraIds", alias = "entra_ids", default)]
     pub entra_ids: Vec<String>,
 }
 
@@ -267,16 +391,19 @@ pub struct Gruppenmitglied {
     pub oid: String,
     pub email: Option<String>,
     pub name: Option<String>,
+    #[serde(rename = "locked", alias = "gesperrt")]
     pub gesperrt: bool,
     /// Über Entra zugeordnet; nicht hier entfernbar.
+    #[serde(rename = "fromEntra", alias = "aus_entra")]
     pub aus_entra: bool,
     /// Von Hand hinzugefügt; entfernbar.
+    #[serde(rename = "byHand", alias = "von_hand")]
     pub von_hand: bool,
     /// Wer hinzugefügt hat.
-    #[serde(default)]
+    #[serde(rename = "by", alias = "von", default)]
     pub von: Option<String>,
     /// Wann hinzugefügt wurde (RFC 3339).
-    #[serde(default)]
+    #[serde(rename = "since", alias = "seit", default)]
     pub seit: Option<String>,
 }
 
@@ -286,9 +413,10 @@ pub struct Gruppenmitglied {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ZuordnungAendern {
     /// `true` = hinzufügen, `false` = entfernen.
+    #[serde(rename = "present", alias = "vorhanden")]
     pub vorhanden: bool,
     /// Nötig, wenn sich ein Admin selbst die letzte Gruppe nimmt.
-    #[serde(default)]
+    #[serde(rename = "selfConfirmed", alias = "selbst_bestaetigt", default)]
     pub selbst_bestaetigt: bool,
 }
 
@@ -300,12 +428,12 @@ pub struct ZuordnungAendern {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct BenutzerAendern {
-    #[serde(default)]
+    #[serde(rename = "role", alias = "rolle", default)]
     pub rolle: Option<Rolle>,
-    #[serde(default)]
+    #[serde(rename = "locked", alias = "gesperrt", default)]
     pub gesperrt: Option<bool>,
     /// Nötig, wenn ein Admin sich selbst die Rolle entzieht.
-    #[serde(default)]
+    #[serde(rename = "selfConfirmed", alias = "selbst_bestaetigt", default)]
     pub selbst_bestaetigt: bool,
 }
 
@@ -318,10 +446,10 @@ pub struct BenutzerAendern {
 #[serde(deny_unknown_fields)]
 pub struct GruppenRolleAendern {
     /// `None` heißt: diese Gruppe vergibt keine Rolle mehr.
-    #[serde(default)]
+    #[serde(rename = "role", alias = "rolle", default)]
     pub rolle: Option<Rolle>,
     /// Nötig: die Rückfrage nennt die Zahl der betroffenen Benutzer.
-    #[serde(default)]
+    #[serde(rename = "selfConfirmed", alias = "selbst_bestaetigt", default)]
     pub selbst_bestaetigt: bool,
 }
 
@@ -339,13 +467,21 @@ pub struct MeinProfil {
     pub email: Option<String>,
     pub name: Option<String>,
     /// Die **wirkende** Rolle (höchste aus Benutzer und Gruppen).
+    #[serde(rename = "role", alias = "rolle")]
     pub rolle: Rolle,
     /// Woher die Rolle kommt, wenn über eine Gruppe („Admin über Gruppe X“).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "roleOrigin",
+        alias = "rolle_herkunft",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rolle_herkunft: Option<String>,
     /// Die eigenen wirksamen Gruppen – nur Kennung und Titel.
+    #[serde(rename = "groups", alias = "gruppen")]
     pub gruppen: Vec<MeineGruppe>,
     /// Zahl der eigenen Geräte.
+    #[serde(rename = "devices", alias = "geraete")]
     pub geraete: u32,
     /// Zahl der eigenen zugewiesenen Tools.
     pub tools: u32,
@@ -354,7 +490,9 @@ pub struct MeinProfil {
 /// Eine eigene Gruppe in der Mitarbeiter-Sicht (Aufgabe 24).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeineGruppe {
+    #[serde(rename = "group", alias = "gruppe")]
     pub gruppe: String,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
 }
 
@@ -366,7 +504,9 @@ pub struct MeineGruppe {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeinTool {
     pub id: EintragId,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
+    #[serde(rename = "description", alias = "beschreibung")]
     pub beschreibung: String,
 }
 
@@ -375,11 +515,13 @@ pub struct MeinTool {
 pub struct MeinGeraet {
     pub id: GeraetId,
     pub name: String,
+    #[serde(rename = "locked", alias = "gesperrt")]
     pub gesperrt: bool,
     /// Hält das Gerät gerade eine Ereignis-Verbindung?
+    #[serde(rename = "connected", alias = "verbunden")]
     pub verbunden: bool,
     /// RFC 3339; `None`, wenn es sich noch nie gemeldet hat.
-    #[serde(default)]
+    #[serde(rename = "lastSeen", alias = "zuletzt_gesehen", default)]
     pub zuletzt_gesehen: Option<String>,
     /// Wie viele Tools auf dem Gerät laufen (aus der letzten Meldung).
     pub tools: u32,
@@ -399,6 +541,7 @@ pub struct MeinGeraetAendern {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RootAnmelden {
     pub email: String,
+    #[serde(rename = "password", alias = "passwort")]
     pub passwort: String,
 }
 
@@ -407,8 +550,10 @@ pub struct RootAnmelden {
 #[serde(rename_all = "kebab-case")]
 pub enum Einrichtungslage {
     /// Offen: es gibt noch keinen Root, und die 15 Minuten laufen.
+    #[serde(rename = "open", alias = "offen")]
     Offen,
     /// Zu: die 15 Minuten nach dem Start sind vorbei (oder zehn Codes falsch).
+    #[serde(rename = "closed", alias = "geschlossen")]
     Geschlossen,
 }
 
@@ -418,10 +563,13 @@ pub enum Einrichtungslage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthStand {
     /// Gibt es einen Root-Benutzer?
+    #[serde(rename = "configured", alias = "eingerichtet")]
     pub eingerichtet: bool,
     /// Nur ohne Root gesetzt.
+    #[serde(rename = "setup", alias = "einrichtung")]
     pub einrichtung: Option<Einrichtungslage>,
     /// Braucht die Einrichtung den Einmal-Code aus dem Server-Log?
+    #[serde(rename = "codeRequired", alias = "code_noetig")]
     pub code_noetig: bool,
     /// Ist Entra eingerichtet („Mit Microsoft anmelden“)?
     pub entra: bool,
@@ -432,6 +580,7 @@ pub struct AuthStand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Einrichten {
     pub email: String,
+    #[serde(rename = "password", alias = "passwort")]
     pub passwort: String,
     /// Nur nötig, wenn [`AuthStand::code_noetig`] gilt.
     #[serde(default)]
@@ -441,13 +590,16 @@ pub struct Einrichten {
 /// Ein Eintrag der Prüfspur (ohne Geheimnisse).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PruefspurEintrag {
+    #[serde(rename = "at", alias = "zeit")]
     pub zeit: String,
+    #[serde(rename = "kind", alias = "art")]
     pub art: String,
+    #[serde(rename = "actor", alias = "akteur")]
     pub akteur: String,
     pub text: String,
     /// Wie oft dasselbe geschah (Fehlversuche einer Adresse in einer Stunde
     /// stehen als **ein** Eintrag mit Zähler). Fehlt der Wert, ist es 1.
-    #[serde(default = "eins")]
+    #[serde(rename = "count", alias = "anzahl", default = "eins")]
     pub anzahl: u32,
 }
 
@@ -460,8 +612,10 @@ fn eins() -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PruefspurStand {
     /// Hängen alle Zeilen aneinander, wie sie sollen?
+    #[serde(rename = "unchanged", alias = "unveraendert")]
     pub unveraendert: bool,
     /// Wie viele Zeilen geprüft wurden.
+    #[serde(rename = "lines", alias = "zeilen")]
     pub zeilen: u32,
 }
 
@@ -474,19 +628,21 @@ pub struct PruefspurStand {
 pub struct EntraGruppe {
     pub id: String,
     /// Titel der quiver-Gruppe, die diese Id trägt (sonst `null`).
+    #[serde(rename = "displayName", alias = "anzeigename")]
     pub anzeigename: Option<String>,
+    #[serde(rename = "lastActive", alias = "zuletzt")]
     pub zuletzt: String,
     /// Kennung der quiver-Gruppe, falls es sie gibt.
-    #[serde(default)]
+    #[serde(rename = "group", alias = "gruppe", default)]
     pub gruppe: Option<String>,
     /// Vom Admin gelöscht: bleibt gelöscht, bis er sie wieder aufnimmt.
-    #[serde(default)]
+    #[serde(rename = "deleted", alias = "geloescht", default)]
     pub geloescht: bool,
     /// Anzeigename aus Entra (Aufgabe 30); nur Anzeige, nie der Schlüssel.
-    #[serde(default)]
+    #[serde(rename = "entraName", alias = "name_entra", default)]
     pub name_entra: Option<String>,
     /// Wann der Name aus Entra geholt wurde (RFC 3339).
-    #[serde(default)]
+    #[serde(rename = "entraNameAt", alias = "name_entra_am", default)]
     pub name_entra_am: Option<String>,
 }
 
@@ -494,30 +650,52 @@ pub struct EntraGruppe {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct EntraGruppeAendern {
     /// Neuer Titel der quiver-Gruppe (nur wenn es sie gibt).
-    #[serde(default)]
+    #[serde(rename = "displayName", alias = "anzeigename", default)]
     pub anzeigename: Option<String>,
     /// Eine gelöschte Gruppe wieder aufnehmen (neu anlegen, ohne Sätze).
-    #[serde(default)]
+    #[serde(rename = "adopt", alias = "aufnehmen", default)]
     pub aufnehmen: bool,
 }
 
 /// Stand des Entra-Ausweises (Aufgabe 23): Geheimnis, Zertifikat oder keins.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntraAusweis {
-    /// `keine`, `geheimnis` oder `schluessel`.
+    /// `none`, `secret` oder `certificate`.
+    #[serde(rename = "kind", alias = "art")]
     pub art: String,
     /// RFC 3339; nur bei einem Zertifikat.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "expiresAt",
+        alias = "ablauf",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub ablauf: Option<String>,
     /// Negative Zahl, wenn das Zertifikat schon abgelaufen ist.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "daysLeft",
+        alias = "tage_uebrig",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub tage_uebrig: Option<i64>,
     /// Ab 30 Tagen vor dem Ablauf `true`.
+    #[serde(rename = "warning", alias = "warnung")]
     pub warnung: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "fingerprint",
+        alias = "fingerabdruck",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fingerabdruck: Option<String>,
     /// Fertiger Warntext für die Verwaltung.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "hint",
+        alias = "hinweis",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub hinweis: Option<String>,
 }
 
@@ -527,7 +705,7 @@ pub struct GeraeteTausch {
     pub code: String,
     pub verifier: String,
     /// Dasselbe Gerät weiterführen, wenn es keinem oder demselben Benutzer gehört.
-    #[serde(default)]
+    #[serde(rename = "previousToken", alias = "altes_token", default)]
     pub altes_token: Option<String>,
 }
 
@@ -548,18 +726,24 @@ pub struct Anmeldearten {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateAngebot {
     /// Die Version, die das Gerät gemeldet hat (oder aus der Abfrage).
+    #[serde(rename = "currentVersion", alias = "aktuelle_version")]
     pub aktuelle_version: String,
     /// Die neueste veröffentlichte Version; `None`, solange der Server nichts
     /// erfahren hat.
-    #[serde(default)]
+    #[serde(rename = "latestVersion", alias = "neueste_version", default)]
     pub neueste_version: Option<String>,
     /// Die Seite mit den Änderungen, falls die Veröffentlichung eine nennt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "changes",
+        alias = "aenderungen",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub aenderungen: Option<String>,
     /// Die Pakete, die es für das gemeldete System gibt (Aufgabe 39). Leer
     /// heißt: nichts zum Tauschen (älterer Server, keine Prüfsumme, anderes
     /// System) – dann bleibt es beim Hinweis.
-    #[serde(default)]
+    #[serde(rename = "packages", alias = "pakete", default)]
     pub pakete: Vec<UpdatePaket>,
 }
 
@@ -573,16 +757,19 @@ pub struct UpdatePaket {
     /// Der Dateiname im Release (`quiver-0.5.0-linux-x86_64.tar.gz`).
     pub name: String,
     /// Größe in Bytes.
+    #[serde(rename = "size", alias = "groesse")]
     pub groesse: u64,
     /// SHA-256 über die Datei, klein und hexadezimal.
     pub sha256: String,
     /// `zip`, `msi`, `dmg`, `pkg`, `appimage`, `tar.gz`, `deb`, `rpm`.
+    #[serde(rename = "kind", alias = "art")]
     pub art: String,
 }
 
 /// Ein Gerät, dessen Client älter ist als die neueste Veröffentlichung.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VeralteterClient {
+    #[serde(rename = "device", alias = "geraet")]
     pub geraet: GeraetId,
     /// Der Anzeigename des Geräts (aus seiner Meldung).
     pub name: String,
@@ -594,24 +781,37 @@ pub struct VeralteterClient {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateStand {
     /// Die laufende Server-Version.
+    #[serde(rename = "serverVersion", alias = "server_version")]
     pub server_version: String,
     /// Ist die Abfrage der Veröffentlichungen eingeschaltet (`QUIVER_UPDATES`)?
+    #[serde(rename = "polling", alias = "abfrage_an")]
     pub abfrage_an: bool,
     /// RFC 3339; `None`, wenn noch nie gefragt wurde.
-    #[serde(default)]
+    #[serde(rename = "lastChecked", alias = "zuletzt_geprueft", default)]
     pub zuletzt_geprueft: Option<String>,
     /// Die neueste veröffentlichte Version; `None`, solange nichts vorliegt.
-    #[serde(default)]
+    #[serde(rename = "latestVersion", alias = "neueste_version", default)]
     pub neueste_version: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "changes",
+        alias = "aenderungen",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub aenderungen: Option<String>,
     /// Ist der **Server** älter als die neueste Veröffentlichung? Er tauscht
     /// sich nicht selbst aus; der Hinweis sagt, dass er neu aufgesetzt wird.
+    #[serde(rename = "serverOutdated", alias = "server_veraltet")]
     pub server_veraltet: bool,
     /// Geräte, deren Client älter ist (höchstens [`VERALTETE_MAX`] Stück).
-    #[serde(default)]
+    #[serde(rename = "outdatedClients", alias = "veraltete_clients", default)]
     pub veraltete_clients: Vec<VeralteterClient>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "error",
+        alias = "fehler",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fehler: Option<String>,
 }
 
@@ -621,9 +821,15 @@ pub const VERALTETE_MAX: usize = 50;
 /// Fehlerantwort.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fehler {
+    #[serde(rename = "error", alias = "fehler")]
     pub fehler: String,
     /// Nur bei Geräte-Antworten gesetzt; ältere Clients ignorieren das Feld.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "reason",
+        alias = "grund",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub grund: Option<AnmeldeGrund>,
 }
 
@@ -636,14 +842,14 @@ mod tests {
         let z = EintragZustand::Laeuft { tools: 3 };
         assert_eq!(
             serde_json::to_string(&z).unwrap(),
-            r#"{"zustand":"laeuft","tools":3}"#
+            r#"{"state":"running","tools":3}"#
         );
         assert_eq!(
             serde_json::to_string(&EintragZustand::AmGeraetAus).unwrap(),
-            r#"{"zustand":"am-geraet-aus"}"#
+            r#"{"state":"disabled-on-device"}"#
         );
         let z: EintragZustand =
-            serde_json::from_str(r#"{"zustand":"wartet-auf-werte","felder":["pfad"]}"#).unwrap();
+            serde_json::from_str(r#"{"state":"waiting-for-values","fields":["pfad"]}"#).unwrap();
         assert_eq!(
             z,
             EintragZustand::WartetAufWerte {
@@ -652,12 +858,71 @@ mod tests {
         );
     }
 
+    /// Jede Variante wird in beiden Schreibweisen gelesen: englisch (neu) und
+    /// deutsch (alte Clients, alte Datenbanken).
+    #[test]
+    fn jeder_zustand_liest_beide_schreibweisen() {
+        let alle = [
+            (
+                EintragZustand::Laeuft { tools: 3 },
+                r#"{"state":"running","tools":3}"#,
+                r#"{"zustand":"laeuft","tools":3}"#,
+            ),
+            (
+                EintragZustand::WartetAufWerte {
+                    felder: vec!["pfad".into()],
+                },
+                r#"{"state":"waiting-for-values","fields":["pfad"]}"#,
+                r#"{"zustand":"wartet-auf-werte","felder":["pfad"]}"#,
+            ),
+            (
+                EintragZustand::Startet,
+                r#"{"state":"starting"}"#,
+                r#"{"zustand":"startet"}"#,
+            ),
+            (
+                EintragZustand::WirdGeladen,
+                r#"{"state":"downloading"}"#,
+                r#"{"zustand":"wird-geladen"}"#,
+            ),
+            (
+                EintragZustand::Aktualisiert,
+                r#"{"state":"updating"}"#,
+                r#"{"zustand":"aktualisiert"}"#,
+            ),
+            (
+                EintragZustand::AmGeraetAus,
+                r#"{"state":"disabled-on-device"}"#,
+                r#"{"zustand":"am-geraet-aus"}"#,
+            ),
+            (
+                EintragZustand::Fehler {
+                    text: "kaputt".into(),
+                },
+                r#"{"state":"error","text":"kaputt"}"#,
+                r#"{"zustand":"fehler","text":"kaputt"}"#,
+            ),
+        ];
+        for (erwartet, englisch, deutsch) in alle {
+            assert_eq!(
+                serde_json::from_str::<EintragZustand>(englisch).unwrap(),
+                erwartet,
+                "{englisch}"
+            );
+            assert_eq!(
+                serde_json::from_str::<EintragZustand>(deutsch).unwrap(),
+                erwartet,
+                "{deutsch}"
+            );
+        }
+    }
+
     /// Aufgabe 23: Ein alter `EntraGruppe`-Eintrag ohne die neuen Felder wird
     /// weiter gelesen (beide Seiten sind verträglich).
     #[test]
     fn entra_gruppe_ohne_neue_felder_wird_gelesen() {
         let alt: EntraGruppe = serde_json::from_str(
-            r#"{"id":"id-1","anzeigename":null,"zuletzt":"2026-11-24T00:00:00Z"}"#,
+            r#"{"id":"id-1","displayName":null,"lastActive":"2026-11-24T00:00:00Z"}"#,
         )
         .expect("alter Eintrag");
         assert_eq!(alt.id, "id-1");
@@ -666,8 +931,15 @@ mod tests {
         assert!(alt.name_entra.is_none());
         assert!(alt.name_entra_am.is_none());
 
+        // Die alte deutsche Schreibweise wird ebenso gelesen.
+        let alt: EntraGruppe = serde_json::from_str(
+            r#"{"id":"id-1","anzeigename":null,"zuletzt":"2026-11-24T00:00:00Z"}"#,
+        )
+        .expect("alter Eintrag, deutsche Namen");
+        assert_eq!(alt.id, "id-1");
+
         let stand = EntraAusweis {
-            art: String::from("schluessel"),
+            art: String::from("certificate"),
             ablauf: Some(String::from("2026-12-24T00:00:00Z")),
             tage_uebrig: Some(30),
             warnung: true,
@@ -675,8 +947,8 @@ mod tests {
             hinweis: Some(String::from("Bitte erneuern")),
         };
         let json = serde_json::to_string(&stand).expect("JSON");
-        assert!(json.contains(r#""art":"schluessel""#));
-        assert!(json.contains(r#""tage_uebrig":30"#));
+        assert!(json.contains(r#""kind":"certificate""#), "{json}");
+        assert!(json.contains(r#""daysLeft":30"#), "{json}");
     }
 
     /// Ein Wert, den diese Fassung nicht kennt, wird **nicht** abgelehnt: die
@@ -684,8 +956,9 @@ mod tests {
     #[test]
     fn ein_fremder_zustand_ist_neutral() {
         for fremd in [
+            r#"{"state":"disabled-on-device"}"#,
+            r#"{"state":"erfunden","was":1}"#,
             r#"{"zustand":"am-geraet-aus"}"#,
-            r#"{"zustand":"erfunden","was":1}"#,
             r#"{"zustand":"ausser-betrieb"}"#,
         ] {
             let z: EintragZustand = serde_json::from_str(fremd).expect("wird gelesen");
@@ -696,9 +969,15 @@ mod tests {
         }
         // Eine Meldung mit fremdem Zustand lässt sich lesen (der Vertrag).
         let meldung: Meldung = serde_json::from_str(
-            r#"{"revision":"r1","client_version":"0.1.0","eintraege":[["echo",{"zustand":"von-morgen"}]]}"#,
+            r#"{"revision":"r1","clientVersion":"0.1.0","entries":[["echo",{"state":"von-morgen"}]]}"#,
         )
         .expect("Meldung wird gelesen");
+        assert_eq!(meldung.eintraege[0].1, EintragZustand::Unbekannt);
+        // Und die alte deutsche Form derselben Meldung.
+        let meldung: Meldung = serde_json::from_str(
+            r#"{"revision":"r1","client_version":"0.1.0","eintraege":[["echo",{"zustand":"von-morgen"}]]}"#,
+        )
+        .expect("alte Meldung wird gelesen");
         assert_eq!(meldung.eintraege[0].1, EintragZustand::Unbekannt);
     }
 }

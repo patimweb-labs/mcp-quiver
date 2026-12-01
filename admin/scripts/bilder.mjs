@@ -10,7 +10,7 @@
 // 2. Die Seiten vor der Anmeldung (Anmelden, Ersteinrichtung, geschlossen) in
 //    1440 × 900: `docs/bilder/admin-{dark,light}-{anmeldung,einrichtung,
 //    geschlossen}.png`. Auch dafür genügt der Entwicklungs-Server: die
-//    Antworten von `/auth/stand` und `/api/v1/auth/ich` werden im Browser
+//    Antworten von `/auth/status` und `/api/v2/auth/me` werden im Browser
 //    ersetzt (`context.route`), damit jeder Zustand einmal zu sehen ist. Kein
 //    Server, keine Zugangsdaten, keine Ports des Betriebs.
 //
@@ -31,7 +31,7 @@ const ADMIN = fileURLToPath(new URL("../", import.meta.url));
 const ZIEL = fileURLToPath(new URL("../../docs/bilder/", import.meta.url));
 const THEMEN = ["dark", "light"];
 /**
- * Die Zustände vor der Anmeldung, jeder mit der Antwort, die `/auth/stand`
+ * Die Zustände vor der Anmeldung, jeder mit der Antwort, die `/auth/status`
  * dafür geben müsste (Aufgabe 25). `titel` ist die sichtbare h1 der Seite.
  */
 const ANMELDEFAELLE = [
@@ -98,10 +98,10 @@ async function kontext(browser, breite, hoehe, { thema } = {}) {
 
 /** Die Antworten, die es ohne Server nicht gibt: Stand und „niemand“. */
 async function standErsetzen(context, stand) {
-  await context.route("**/auth/stand", (route) =>
+  await context.route("**/auth/status", (route) =>
     route.fulfill({ status: 200, json: stand }),
   );
-  await context.route("**/api/v1/auth/ich", (route) =>
+  await context.route("**/api/v2/auth/me", (route) =>
     route.fulfill({ status: 401, json: { fehler: "Sitzung fehlt" } }),
   );
 }

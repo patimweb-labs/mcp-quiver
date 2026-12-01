@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use quiver_domain::{Laufzeit, Programm};
-use quiver_protocol::PRAEFIX;
+use quiver_protocol::v2;
 use sha2::{Digest, Sha256};
 
 use crate::freigabe::{Freigabe, Vertrauen};
@@ -586,7 +586,10 @@ impl Ablage {
 
         // Die Anfrage: nur Name und System – kein Pfad, keine Weiterleitung.
         let antwort = client
-            .get(format!("{server}{PRAEFIX}/geraet/tools/{}", programm.name))
+            .get(format!(
+                "{server}{}",
+                v2::DEVICE_TOOLS.replace("{name}", &programm.name)
+            ))
             .bearer_auth(token)
             .query(&[
                 ("system", programm.system.as_str()),
@@ -914,7 +917,7 @@ mod tests {
     ) -> String {
         use axum::routing::get;
         let mut router = axum::Router::new().route(
-            "/api/v1/geraet/tools/{name}",
+            "/api/v2/device/tools/{name}",
             get({
                 let koerper = koerper.clone();
                 move || {

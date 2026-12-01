@@ -1,0 +1,107 @@
+{
+  "body": [
+    {
+      "aktiv": true,
+      "anmeldung": {
+        "abmelden": [
+          "abmelden"
+        ],
+        "anmelden": [
+          "anmelden"
+        ],
+        "status": [
+          "status"
+        ]
+      },
+      "beschreibung": "Werkzeuge für die Lieferkette",
+      "einrichtung": {
+        "einrichten": [
+          "einrichten"
+        ]
+      },
+      "felder": [],
+      "herkunft": "eigen",
+      "id": "devops",
+      "laufzeit": {
+        "argumente": [],
+        "art": "stdio",
+        "befehl": "quiver-devops",
+        "umgebung": {}
+      },
+      "titel": "DevOps",
+      "version": "2.0.0"
+    },
+    {
+      "aktiv": true,
+      "beschreibung": "Wetterdaten über MCP",
+      "felder": [
+        {
+          "art": "text",
+          "beschreibung": "Ordner für die Daten",
+          "link": {
+            "text": "Doku",
+            "url": "https://example.test/${PFAD}/hilfe"
+          },
+          "name": "PFAD",
+          "pflicht": true,
+          "quelle": "server",
+          "standard": null
+        },
+        {
+          "art": "zahl",
+          "beschreibung": "Port",
+          "name": "PORT",
+          "pflicht": true,
+          "quelle": "server",
+          "standard": null,
+          "titel": "Anschluss"
+        },
+        {
+          "art": "schalter",
+          "beschreibung": "Darf geschrieben werden?",
+          "name": "SCHREIBEN",
+          "pflicht": false,
+          "quelle": "client",
+          "standard": "aus"
+        },
+        {
+          "art": {
+            "auswahl": {
+              "optionen": [
+                {
+                  "anzeige": "Schnell",
+                  "wert": "schnell"
+                },
+                {
+                  "anzeige": "Genau",
+                  "wert": "genau"
+                }
+              ]
+            }
+          },
+          "beschreibung": "Betriebsart",
+          "name": "MODUS",
+          "pflicht": false,
+          "quelle": "client",
+          "standard": "schnell"
+        }
+      ],
+      "herkunft": "eigen",
+      "id": "wetter",
+      "laufzeit": {
+        "argumente": [
+          "-y",
+          "wetter@1.0.0"
+        ],
+        "art": "stdio",
+        "befehl": "npx",
+        "umgebung": {
+          "WETTER_MODUS": "${MODUS}"
+        }
+      },
+      "titel": "Wetterdienst",
+      "version": "1.0.0"
+    }
+  ],
+  "status": 200
+}

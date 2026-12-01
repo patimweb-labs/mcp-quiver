@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use quiver_client::{AnmeldeZustand, Kern, KernKonfig, SpeicherTresor};
 use quiver_domain::{
     Anmeldung, Eintrag, EintragId, Feld, Gruppe, GruppeId, Herkunft, Laufzeit, Quelle, Satz,
-    SatzEintrag, SatzId, Werte,
+    SatzEintrag, SatzId,
 };
 use quiver_protocol::EintragZustand;
 use quiver_server::{app, Konfig};
@@ -234,7 +234,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
         laufzeit: Laufzeit::Stdio {
             befehl: attrappe_bin(),
             argumente: vec!["mcp".to_string()],
-            umgebung: Werte::from([
+            umgebung: quiver_domain::werte_aus_strings([
                 ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
@@ -288,7 +288,7 @@ async fn anmelden_im_fenster_startet_den_eintrag_neu() {
             prioritaet: 0,
             eintraege: vec![SatzEintrag {
                 eintrag: EintragId::neu("postfach"),
-                werte: Werte::from([
+                werte: quiver_domain::werte_aus_strings([
                     ("ABLAGE".to_string(), p.ablage.to_string_lossy().to_string()),
                     ("KONTO".to_string(), "test@beispiel.de".to_string()),
                 ]),
@@ -415,7 +415,7 @@ async fn ohne_anmeldung_im_eintrag_gibt_es_keine_anmeldung() {
             prioritaet: 0,
             eintraege: vec![SatzEintrag {
                 eintrag: EintragId::neu("postfach"),
-                werte: Werte::from([
+                werte: quiver_domain::werte_aus_strings([
                     ("ABLAGE".to_string(), p.ablage.to_string_lossy().to_string()),
                     ("KONTO".to_string(), "test@beispiel.de".to_string()),
                 ]),
@@ -486,7 +486,7 @@ async fn erneut_pruefen_fragt_nur_den_status() {
             prioritaet: 0,
             eintraege: vec![SatzEintrag {
                 eintrag: EintragId::neu("postfach"),
-                werte: Werte::from([
+                werte: quiver_domain::werte_aus_strings([
                     ("ABLAGE".to_string(), p.ablage.to_string_lossy().to_string()),
                     ("KONTO".to_string(), "test@beispiel.de".to_string()),
                 ]),

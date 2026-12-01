@@ -1,0 +1,21 @@
+{
+  "body": {
+    "aktiv": true,
+    "beschreibung": "Wetterdaten über MCP",
+    "felder": [],
+    "herkunft": "fremd",
+    "id": "wetterdienst",
+    "laufzeit": {
+      "argumente": [
+        "-y",
+        "@jemand/wetterdienst@1.2.3"
+      ],
+      "art": "stdio",
+      "befehl": "npx",
+      "umgebung": {}
+    },
+    "titel": "Wetterdienst",
+    "version": "1.2.3"
+  },
+  "status": 200
+}

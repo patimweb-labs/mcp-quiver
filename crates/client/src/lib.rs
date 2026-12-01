@@ -59,10 +59,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use quiver_domain::{
-    EintragId, FehlendesFeld, Feld, Geraet, Laufzeit, Mehrfach, Quelle, Soll, SollEintrag,
-    Vorgaben as FeldVorgaben, Werte, Zugang, MEHRFACH_UMGEBUNG,
+    EintragId, FehlendesFeld, Feld, FeldArt, Geraet, Laufzeit, Mehrfach, Quelle, Soll, SollEintrag,
+    Vorgaben as FeldVorgaben, Wert, Werte, Zugang, MEHRFACH_UMGEBUNG,
 };
-use quiver_protocol::{AnmeldeGrund, Anmeldearten, EintragZustand, PRAEFIX};
+use quiver_protocol::{v2, AnmeldeGrund, Anmeldearten, EintragZustand};
 use rmcp::model::Tool;
 use rmcp::{Peer, RoleClient, RoleServer};
 use serde::{Deserialize, Serialize};
@@ -390,6 +390,11 @@ pub struct Modell {
     /// alle Tools sind gestoppt, das Gerät muss neu eingebunden werden.
     #[serde(default)]
     pub abgelehnt: bool,
+    /// Der Server kennt die API v2 nicht (404): er ist älter als dieser
+    /// Client. Kein Rückfall auf v1; laufende Tools laufen weiter, das Profil
+    /// bleibt unberührt, der Client versucht es periodisch erneut.
+    #[serde(default)]
+    pub server_zu_alt: bool,
     /// Warum das Gerät abgelehnt wurde (Aufgabe 20/22): `gesperrt`,
     /// `kein-zugriff` oder `neu-anmelden`. `None` heißt: kein Grund bekannt.
     #[serde(default)]
@@ -562,6 +567,8 @@ impl Auslastung {
 struct Stand {
     /// Siehe [`Modell::abgelehnt`].
     abgelehnt: bool,
+    /// Siehe [`Modell::server_zu_alt`].
+    server_zu_alt: bool,
     /// Siehe [`Modell::anmelde_grund`].
     anmelde_grund: Option<AnmeldeGrund>,
     server_url: Option<String>,
@@ -637,6 +644,24 @@ struct Stand {
 }
 
 impl Stand {
+    /// Alte Textwerte der Schalterfelder (`an`/`aus`) im Speicher zu Bool
+    /// machen. Das geschieht nach jedem neuen Soll-Zustand und beim Laden.
+    fn schalterwerte_normalisieren(&mut self) {
+        for (id, schalter, zugangs_schalter) in schalter_felder(&self.soll) {
+            let id = EintragId::neu(id);
+            if let Some(werte) = self.lokale_werte.get_mut(&id) {
+                werte_auf_schalter_setzen(werte, &schalter);
+            }
+            if !zugangs_schalter.is_empty() {
+                if let Some(liste) = self.zugaenge.get_mut(&id) {
+                    for werte in liste.values_mut() {
+                        werte_auf_schalter_setzen(werte, &zugangs_schalter);
+                    }
+                }
+            }
+        }
+    }
+
     fn modell(&self, verbunden: &BTreeSet<String>) -> Modell {
         let geheim_gesetzt: BTreeMap<EintragId, BTreeSet<String>> = self
             .geheim
@@ -672,6 +697,7 @@ impl Stand {
                 .collect(),
             endpunkt: self.endpunkt.clone(),
             abgelehnt: self.abgelehnt,
+            server_zu_alt: self.server_zu_alt,
             anmelde_grund: self.anmelde_grund,
             benutzer: self.benutzer.clone(),
             server_url: self.server_url.clone(),
@@ -742,6 +768,76 @@ struct Lokales<'a> {
     ladeanteil: &'a BTreeMap<EintragId, u8>,
     /// Was auf eine Bestätigung wartet.
     freigabe: &'a BTreeMap<EintragId, FreigabeSicht>,
+}
+
+/// Alte Textwerte für Schalterfelder (`an`/`aus`) zu `true`/`false`.
+///
+/// Angewendet werden nur Felder, die laut gespeichertem Soll-Zustand ein
+/// Schalter sind: ein Textfeld, das zufällig `an` enthält, bleibt Text.
+/// Das Ergebnis wird beim nächsten Speichern als Boolean geschrieben.
+fn alte_schalterwerte_zu_bool(profil: &mut profil::Profil) {
+    let Some(soll) = &profil.soll else {
+        return;
+    };
+    let felder = schalter_felder(soll);
+    for (id, schalter, zugangs_schalter) in felder {
+        if let Some(werte) = profil.lokale_werte.get_mut(&id) {
+            werte_auf_schalter_setzen(werte, &schalter);
+        }
+        if !zugangs_schalter.is_empty() {
+            if let Some(liste) = profil.zugaenge.get_mut(&id) {
+                for werte in liste.values_mut() {
+                    werte_auf_schalter_setzen(werte, &zugangs_schalter);
+                }
+            }
+        }
+    }
+}
+
+/// Die Schalterfelder des Solls: je Eintrag die Namen der Schalter und die
+/// Namen der Schalter in seiner Zugangsliste.
+fn schalter_felder(soll: &Soll) -> Vec<(String, BTreeSet<String>, BTreeSet<String>)> {
+    soll.eintraege
+        .iter()
+        .map(|eintrag| {
+            let schalter: BTreeSet<String> = eintrag
+                .eintrag
+                .felder
+                .iter()
+                .filter(|feld| feld.art == FeldArt::Schalter)
+                .map(|feld| feld.name.clone())
+                .collect();
+            let zugangs_schalter: BTreeSet<String> = eintrag
+                .eintrag
+                .mehrfach
+                .as_ref()
+                .map(|mehrfach| {
+                    mehrfach
+                        .felder
+                        .iter()
+                        .filter(|feld| feld.art == FeldArt::Schalter)
+                        .map(|feld| feld.name.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            (
+                eintrag.eintrag.id.als_str().to_string(),
+                schalter,
+                zugangs_schalter,
+            )
+        })
+        .collect()
+}
+
+/// Alte Textwerte (`an`/`aus`) an den Schalterfeldern zu Bool machen. Nur
+/// diese Felder: ein Textfeld, das zufällig `an` enthält, bleibt Text.
+fn werte_auf_schalter_setzen(werte: &mut Werte, schalter: &BTreeSet<String>) {
+    for (name, wert) in werte.iter_mut() {
+        if schalter.contains(name) {
+            let alt = std::mem::replace(wert, Wert::Text(String::new()));
+            *wert = alt.als_schalter();
+        }
+    }
 }
 
 /// Die Sicht auf die Einträge: Soll + lokale Werte → was das Fenster zeigt.
@@ -1492,11 +1588,11 @@ impl Innen {
         let stand = self.stand();
         let mut werte: Vec<String> = stand.token.iter().cloned().collect();
         for liste in stand.geheim.values() {
-            werte.extend(liste.values().cloned());
+            werte.extend(liste.values().map(|wert| wert.as_str().to_string()));
         }
         for je_eintrag in stand.zugang_geheim.values() {
             for liste in je_eintrag.values() {
-                werte.extend(liste.values().cloned());
+                werte.extend(liste.values().map(|wert| wert.as_str().to_string()));
             }
         }
         werte
@@ -1642,6 +1738,23 @@ impl Innen {
         }
     }
 
+    /// Der Server kennt die API v2 nicht (404). Reine Anzeige: nichts wird
+    /// gespeichert, nichts gestoppt.
+    pub(crate) fn server_zu_alt_setzen(&self, zu_alt: bool) {
+        let geaendert = {
+            let mut stand = self.stand();
+            if stand.server_zu_alt == zu_alt {
+                false
+            } else {
+                stand.server_zu_alt = zu_alt;
+                true
+            }
+        };
+        if geaendert {
+            self.modell_schicken();
+        }
+    }
+
     pub(crate) fn verbunden_setzen(&self, server: &str) {
         let geraet = self
             .stand()
@@ -1752,7 +1865,7 @@ impl Innen {
             for feld in &geheim_felder {
                 let schluessel = geheim_schluessel(&id, feld);
                 if let Some(wert) = werte.get(&schluessel) {
-                    eigene.insert(feld.clone(), wert.clone());
+                    eigene.insert(feld.clone(), Wert::Text(wert.clone()));
                 }
             }
             let mut je_eintrag = BTreeMap::new();
@@ -1761,7 +1874,7 @@ impl Innen {
                 for feld in &felder {
                     let schluessel = zugang_geheim_schluessel(&id, &name, feld);
                     if let Some(wert) = werte.get(&schluessel) {
-                        eigene_felder.insert(feld.clone(), wert.clone());
+                        eigene_felder.insert(feld.clone(), Wert::Text(wert.clone()));
                     }
                 }
                 je_eintrag.insert(name, eigene_felder);
@@ -2715,7 +2828,7 @@ fn mit_zugaengen(
             argumente,
             mut umgebung,
         } => {
-            umgebung.insert(MEHRFACH_UMGEBUNG.to_string(), zugaenge);
+            umgebung.insert(MEHRFACH_UMGEBUNG.to_string(), Wert::Text(zugaenge));
             quiver_domain::Laufzeit::Stdio {
                 befehl,
                 argumente,
@@ -2869,6 +2982,7 @@ pub(crate) async fn anwenden(innen: &Arc<Innen>, soll: Soll) {
                 .any(|eintrag| &eintrag.eintrag.id == id)
         });
         stand.soll = soll.clone();
+        stand.schalterwerte_normalisieren();
     }
     if aktionen
         .iter()
@@ -3306,6 +3420,10 @@ impl Kern {
         }
         let (mut gespeichert, mut profil_hinweis) =
             profil::Profil::laden_mit_hinweis(&konfig.profil);
+        // Bis 0.7 standen Schalterwerte als Text in `state.json` und in der
+        // Sicherung. Beim Lesen werden sie zu echten Wahrheitswerten; was ein
+        // Feld seiner Art nach ist, sagt der gespeicherte Soll-Zustand.
+        alte_schalterwerte_zu_bool(&mut gespeichert);
         if let Some(hinweis) = rechte_hinweis {
             profil_hinweis = Some(match profil_hinweis {
                 Some(alt) => format!("{alt} {hinweis}"),
@@ -3366,6 +3484,7 @@ impl Kern {
         };
         let stand = Stand {
             abgelehnt: false,
+            server_zu_alt: false,
             anmelde_grund: None,
             server_url: gespeichert.server_url.clone(),
             geraet,
@@ -3573,7 +3692,7 @@ impl Kern {
         let antwort = self
             .innen
             .http
-            .get(format!("{server}{PRAEFIX}/anmeldearten"))
+            .get(format!("{server}{}", v2::SIGN_IN_METHODS))
             .send()
             .await
             .map_err(|fehler| anyhow::anyhow!("Server nicht erreichbar: {fehler}"))?;
@@ -4171,7 +4290,10 @@ impl Kern {
             if wert.is_empty() {
                 self.innen.konfig.tresor.loeschen(&schluessel)?;
             } else {
-                self.innen.konfig.tresor.schreiben(&schluessel, wert)?;
+                self.innen
+                    .konfig
+                    .tresor
+                    .schreiben(&schluessel, wert.as_str())?;
             }
         }
         {
@@ -4293,7 +4415,7 @@ impl Kern {
                     .werte
                     .iter()
                     .filter(|(name, wert)| {
-                        !wert.trim().is_empty() && vorher.get(*name) != Some(*wert)
+                        !wert.as_str().trim().is_empty() && vorher.get(*name) != Some(wert)
                     })
                     .count();
                 zusammenfassung.zugaenge += teil.zugaenge.len();
@@ -4325,8 +4447,9 @@ impl Kern {
                     continue;
                 };
                 for (feld, wert) in werte {
-                    if !wert.trim().is_empty() {
-                        schreibungen.push((geheim_schluessel(eintrag, feld), wert.clone()));
+                    if !wert.as_str().trim().is_empty() {
+                        schreibungen
+                            .push((geheim_schluessel(eintrag, feld), wert.as_str().to_string()));
                     }
                 }
             }
@@ -4336,10 +4459,10 @@ impl Kern {
                 };
                 for (name, werte) in liste {
                     for (feld, wert) in werte {
-                        if !wert.trim().is_empty() {
+                        if !wert.as_str().trim().is_empty() {
                             schreibungen.push((
                                 zugang_geheim_schluessel(eintrag, name, feld),
-                                wert.clone(),
+                                wert.as_str().to_string(),
                             ));
                         }
                     }
@@ -4454,10 +4577,10 @@ impl Kern {
             if wert.trim().is_empty() {
                 continue;
             }
-            self.innen
-                .konfig
-                .tresor
-                .schreiben(&zugang_geheim_schluessel(eintrag, name, feld), wert)?;
+            self.innen.konfig.tresor.schreiben(
+                &zugang_geheim_schluessel(eintrag, name, feld),
+                wert.as_str(),
+            )?;
         }
         // Nur die Felder, die die Zugangsliste kennt.
         let mut gespeichert = Werte::new();
@@ -4467,7 +4590,7 @@ impl Kern {
             }
             let wert = lokal.get(&feld.name).map(|wert| wert.trim()).unwrap_or("");
             if !wert.is_empty() {
-                gespeichert.insert(feld.name.clone(), wert.to_string());
+                gespeichert.insert(feld.name.clone(), Wert::Text(wert.to_string()));
             }
         }
         {

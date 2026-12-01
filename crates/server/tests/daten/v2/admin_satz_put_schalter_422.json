@@ -1,0 +1,6 @@
+{
+  "status": 400,
+  "body": {
+    "error": "Kennung <kennung>) und im Rumpf (basis) stimmen nicht überein"
+  }
+}

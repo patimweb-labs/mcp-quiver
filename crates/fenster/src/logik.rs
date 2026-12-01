@@ -17,7 +17,7 @@ use quiver_domain::{
 };
 use quiver_protocol::EintragZustand;
 
-use crate::modell::{Feldeingabe, Feldvorgabe, ProtokollEingaben, Seite};
+use crate::modell::{Eingabewert, Feldeingabe, Feldvorgabe, ProtokollEingaben, Seite};
 use crate::texte::{t, tf, Sprache};
 use crate::thema::Ton;
 use quiver_client::protokoll::Filter as ProtokollFilter;
@@ -550,7 +550,7 @@ pub fn feld_art(feld: &Feld) -> FeldArt {
     }
 }
 
-/// Ist ein Schalterwert „an“? Die gespeicherten Werte sind `an` und `aus`;
+/// Ist ein alter Schalterwert „an“? Bis 0.7 waren Schalter Text (`an`/`aus`);
 /// ältere oder handgeschriebene Daten dürfen auch `true`, `1` oder `ja` sein.
 pub fn schalter_an(wert: &str) -> bool {
     matches!(
@@ -559,18 +559,13 @@ pub fn schalter_an(wert: &str) -> bool {
     )
 }
 
-/// Der Wert eines Schalters: gespeichert, sonst der Standard, sonst `aus`.
-pub fn schalter_wert(gespeichert: &str, standard: Option<&str>) -> String {
+/// Der Wert eines Schalters als **Wahrheitswert**: gespeichert, sonst der
+/// Standard, sonst aus. Ein alter Textwert (`an`/`aus`) wird hier zu Bool.
+pub fn schalter_wert(gespeichert: &str, standard: Option<&str>) -> bool {
     if !gespeichert.trim().is_empty() {
-        if schalter_an(gespeichert) {
-            "an".to_string()
-        } else {
-            "aus".to_string()
-        }
-    } else if standard.is_some_and(schalter_an) {
-        "an".to_string()
+        schalter_an(gespeichert)
     } else {
-        "aus".to_string()
+        standard.is_some_and(schalter_an)
     }
 }
 
@@ -649,21 +644,21 @@ pub fn eingaben(eintrag: &EintragSicht) -> Vec<Feldeingabe> {
             let gespeichert = eintrag
                 .lokale_werte
                 .get(&feld.name)
-                .map(String::as_str)
+                .map(|wert| wert.as_str())
                 .unwrap_or_default();
             let vorgabe = feldvorgabe(eintrag, feld, &art);
             let wert = if geheim {
-                String::new()
+                Eingabewert::text("")
             } else if art == FeldArt::Schalter {
                 // Ein Vorschlag für einen Schalter gilt, solange der User
                 // nichts anderes gewählt hat.
-                schalter_wert(
+                Eingabewert::Schalter(schalter_wert(
                     gespeichert,
                     vorgabe
                         .as_ref()
                         .map(|vorgabe| vorgabe.wert.as_str())
-                        .or(feld.standard.as_deref()),
-                )
+                        .or(feld.standard.as_ref().map(|wert| wert.as_str())),
+                ))
             } else if vorgabe.as_ref().is_some_and(|vorgabe| vorgabe.fest) {
                 vorgabe
                     .as_ref()
@@ -675,7 +670,7 @@ pub fn eingaben(eintrag: &EintragSicht) -> Vec<Feldeingabe> {
                     .map(|vorgabe| vorgabe.wert.clone())
                     .unwrap_or_default()
             } else {
-                gespeichert.to_string()
+                Eingabewert::Text(gespeichert.to_string())
             };
             Feldeingabe {
                 name: feld.name.clone(),
@@ -705,9 +700,12 @@ fn feldvorgabe(eintrag: &EintragSicht, feld: &Feld, art: &FeldArt) -> Option<Fel
         None => (false, eintrag.vorgaben.vorschlag.get(&feld.name)?),
     };
     let wert = if *art == FeldArt::Schalter {
-        schalter_wert(wert, feld.standard.as_deref())
+        Eingabewert::Schalter(schalter_wert(
+            wert.as_str(),
+            feld.standard.as_ref().map(|wert| wert.as_str()),
+        ))
     } else {
-        wert.clone()
+        Eingabewert::Text(wert.as_str().to_string())
     };
     Some(Feldvorgabe { fest, wert })
 }
@@ -725,8 +723,13 @@ pub fn link_basis_aus_feldern(felder: &[quiver_domain::Feld]) -> Werte {
     felder
         .iter()
         .filter_map(|feld| {
-            let wert = feld.standard.as_deref()?.trim();
-            (!wert.is_empty()).then(|| (feld.name.clone(), wert.to_string()))
+            let wert = feld.standard.as_ref()?.trim();
+            (!wert.is_empty()).then(|| {
+                (
+                    feld.name.clone(),
+                    quiver_domain::Wert::Text(wert.to_string()),
+                )
+            })
         })
         .collect()
 }
@@ -737,9 +740,8 @@ pub fn link_basis_aus_feldern(felder: &[quiver_domain::Feld]) -> Werte {
 pub fn link_werte(eingaben: &[Feldeingabe], basis: &Werte) -> Werte {
     let mut werte = basis.clone();
     for eingabe in eingaben {
-        let wert = eingabe.wert.trim();
-        if !wert.is_empty() {
-            werte.insert(eingabe.name.clone(), wert.to_string());
+        if !eingabe.wert.ist_leer() {
+            werte.insert(eingabe.name.clone(), eingabe.wert.als_wert());
         }
     }
     werte
@@ -797,19 +799,26 @@ pub fn werte_splitten(eingaben: &[Feldeingabe]) -> (Werte, Werte) {
     let mut lokal = Werte::new();
     let mut geheim = Werte::new();
     for eingabe in eingaben {
-        let wert = eingabe.wert.trim().to_string();
         if eingabe.geheim {
+            let wert = eingabe.wert.trim().to_string();
             if !wert.is_empty() {
-                geheim.insert(eingabe.name.clone(), wert);
+                geheim.insert(eingabe.name.clone(), quiver_domain::Wert::Text(wert));
             }
             continue;
         }
         match &eingabe.vorgabe {
             Some(vorgabe) if vorgabe.fest => {}
-            Some(vorgabe) if vorgabe.wert.trim() == wert => {
-                lokal.insert(eingabe.name.clone(), String::new());
+            Some(vorgabe) if vorgabe.wert.trim() == eingabe.wert.trim() => {
+                lokal.insert(
+                    eingabe.name.clone(),
+                    quiver_domain::Wert::Text(String::new()),
+                );
             }
             _ => {
+                let wert = match &eingabe.wert {
+                    Eingabewert::Text(text) => quiver_domain::Wert::Text(text.trim().to_string()),
+                    Eingabewert::Schalter(an) => quiver_domain::Wert::Bool(*an),
+                };
                 lokal.insert(eingabe.name.clone(), wert);
             }
         }
@@ -830,14 +839,17 @@ pub fn zugang_eingaben(zugaenge: &ZugaengeSicht, name: Option<&str>) -> Vec<Feld
             let art = feld_art(feld);
             let gespeichert = zugang
                 .and_then(|zugang| zugang.werte.get(&feld.name))
-                .map(String::as_str)
+                .map(|wert| wert.as_str())
                 .unwrap_or_default();
             let wert = if geheim {
-                String::new()
+                Eingabewert::text("")
             } else if art == FeldArt::Schalter {
-                schalter_wert(gespeichert, feld.standard.as_deref())
+                Eingabewert::Schalter(schalter_wert(
+                    gespeichert,
+                    feld.standard.as_ref().map(|wert| wert.as_str()),
+                ))
             } else {
-                gespeichert.to_string()
+                Eingabewert::Text(gespeichert.to_string())
             };
             Feldeingabe {
                 name: feld.name.clone(),
@@ -1553,6 +1565,7 @@ mod tests {
             }],
             endpunkt: "http://127.0.0.1:8741/mcp".into(),
             abgelehnt: false,
+            server_zu_alt: false,
             anmelde_grund: None,
             benutzer: None,
             server_url: None,
@@ -1603,7 +1616,7 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            lokale_werte: Werte::from([("PFAD".to_string(), "/tmp".to_string())]),
+            lokale_werte: quiver_domain::werte(&[("PFAD", "/tmp")]),
             geheim_gesetzt: vec!["SCHLUESSEL".into()],
             tools: vec!["echo".into()],
             anmeldung: None,
@@ -1916,8 +1929,8 @@ mod tests {
     fn eintrag_mit_vorgaben() -> EintragSicht {
         let mut eintrag = eintrag();
         eintrag.vorgaben = quiver_domain::Vorgaben {
-            fest: Werte::from([("PFAD".to_string(), "/vom-server".to_string())]),
-            vorschlag: Werte::from([("SCHLUESSEL".to_string(), "/vorschlag".to_string())]),
+            fest: quiver_domain::werte(&[("PFAD", "/vom-server")]),
+            vorschlag: quiver_domain::werte(&[("SCHLUESSEL", "/vorschlag")]),
         };
         eintrag
     }
@@ -1951,7 +1964,7 @@ mod tests {
         let mut eintrag = selbst_gebauter_eintrag();
         eintrag.vorgaben = quiver_domain::Vorgaben {
             fest: Werte::new(),
-            vorschlag: Werte::from([("PFAD".to_string(), "/opt/post".to_string())]),
+            vorschlag: quiver_domain::werte(&[("PFAD", "/opt/post")]),
         };
         let liste = eingaben(&eintrag);
         assert_eq!(liste[0].wert, "/tmp", "der Gerätewert gewinnt");
@@ -2006,7 +2019,7 @@ mod tests {
     fn selbst_gebauter_eintrag() -> EintragSicht {
         let mut eintrag = eintrag();
         eintrag.felder.truncate(1);
-        eintrag.lokale_werte = Werte::from([("PFAD".to_string(), "/tmp".to_string())]);
+        eintrag.lokale_werte = quiver_domain::werte(&[("PFAD", "/tmp")]);
         eintrag
     }
 
@@ -2027,16 +2040,22 @@ mod tests {
     fn leeres_geheimnis_bleibt_unveraendert() {
         let mut eingaben = eingaben(&eintrag());
         eingaben[0].wert = " /var/lib ".into();
-        eingaben[1].wert = String::new();
+        eingaben[1].wert = crate::modell::Eingabewert::text("");
         let (lokal, geheim) = werte_splitten(&eingaben);
-        assert_eq!(lokal.get("PFAD").map(String::as_str), Some("/var/lib"));
+        assert_eq!(
+            lokal.get("PFAD").map(|wert| wert.as_str()),
+            Some("/var/lib")
+        );
         assert!(geheim.is_empty(), "nichts überschreiben");
         // Mit Wert wird es geschickt — und ein leerer lokaler Wert löscht.
         eingaben[1].wert = "s3cret".into();
-        eingaben[0].wert = String::new();
+        eingaben[0].wert = crate::modell::Eingabewert::text("");
         let (lokal, geheim) = werte_splitten(&eingaben);
-        assert_eq!(lokal.get("PFAD").map(String::as_str), Some(""));
-        assert_eq!(geheim.get("SCHLUESSEL").map(String::as_str), Some("s3cret"));
+        assert_eq!(lokal.get("PFAD").map(|wert| wert.as_str()), Some(""));
+        assert_eq!(
+            geheim.get("SCHLUESSEL").map(|wert| wert.as_str()),
+            Some("s3cret")
+        );
     }
 
     /// Outline aus der Aufgabe: `url` trägt die Adresse, `api_key` den Link.
@@ -2106,7 +2125,7 @@ mod tests {
         eintrag.felder[0].standard = Some(" https://wiki.example.de ".into());
         let basis = link_basis(&eintrag);
         assert_eq!(
-            basis.get("url").map(String::as_str),
+            basis.get("url").map(|wert| wert.as_str()),
             Some("https://wiki.example.de")
         );
         assert!(
@@ -2310,18 +2329,18 @@ mod tests {
             liste: vec![
                 ZugangSicht {
                     name: "db-01".into(),
-                    werte: Werte::from([
-                        ("benutzer".to_string(), "admin".to_string()),
-                        ("host".to_string(), "db-01.example".to_string()),
+                    werte: quiver_domain::werte(&[
+                        ("benutzer", "admin"),
+                        ("host", "db-01.example"),
                     ]),
                     geheim_gesetzt: vec!["passwort".into()],
                 },
                 ZugangSicht {
                     name: "web-01".into(),
-                    werte: Werte::from([
-                        ("benutzer".to_string(), "root".to_string()),
-                        ("host".to_string(), "web-01.example".to_string()),
-                        ("port".to_string(), "2222".to_string()),
+                    werte: quiver_domain::werte(&[
+                        ("benutzer", "root"),
+                        ("host", "web-01.example"),
+                        ("port", "2222"),
                     ]),
                     geheim_gesetzt: Vec::new(),
                 },
@@ -2397,7 +2416,7 @@ mod tests {
         assert!(!neu[0].gesetzt);
         // Der Hilfe-Link eines Zugangsfelds nutzt dessen Standardwerte.
         let basis = link_basis_aus_feldern(&zugaenge.felder);
-        assert_eq!(basis.get("port").map(String::as_str), Some("22"));
+        assert_eq!(basis.get("port").map(|wert| wert.as_str()), Some("22"));
     }
 
     #[test]

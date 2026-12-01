@@ -1,0 +1,25 @@
+{
+  "body": {
+    "eintraege": [
+      {
+        "eintrag": "wetter",
+        "fest": [
+          "PFAD"
+        ],
+        "werte": {
+          "PFAD": "/srv/wetter",
+          "PORT": "8080",
+          "SCHREIBEN": "aus"
+        }
+      },
+      {
+        "eintrag": "devops",
+        "werte": {}
+      }
+    ],
+    "id": "basis",
+    "prioritaet": 10,
+    "titel": "Grundausstattung"
+  },
+  "status": 200
+}

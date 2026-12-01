@@ -164,7 +164,7 @@ Entra, devices sign in through the browser and groups come from the token.
    "Entra-Gruppe <first 8 characters>" **once**, without tool sets – so it
    grants nothing until an admin assigns a set in the admin UI. After that the
    title and sets belong to the admin; Entra only replaces the members. Users
-   without a group get no tools. With `QUIVER_ENTRA_GROUP_NAMES=an` the server
+   without a group get no tools. With `QUIVER_ENTRA_GROUP_NAMES=true` the server
    also fetches the group's display name via Graph (read scope
    `GroupMember.Read.All`; the app needs the tenant's consent). The name
    replaces the automatic title as long as the admin has not set one of their
@@ -251,12 +251,12 @@ With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and say
 | `QUIVER_ENTRA_KEY_FILE` | Private key for `private_key_jwt` (default `<data>/entra-schluessel.pem`) |
 | `QUIVER_SETUP` | `mit-code` (default) or `ohne-code` (only with a loopback base URL) |
 | `QUIVER_ENTRA_AUTHORITY` | Alternative authority, loopback only (tests) |
-| `QUIVER_ENTRA_GROUP_NAMES` | `an` fetches group names via Graph; default `aus`, any other value prevents startup |
+| `QUIVER_ENTRA_GROUP_NAMES` | `true` fetches group names via Graph; default `false` (old values `an`/`aus` are still read), any other value prevents startup |
 | `QUIVER_ENTRA_GRAPH` | Base URL for Graph, loopback only (tests); fixed to `https://graph.microsoft.com` in production |
 | `QUIVER_PROXIES` | CIDR list trusted for `X-Forwarded-For` |
 | `QUIVER_PROGRAMS` | Folders with the programs to distribute, `:`-separated (default `/opt/quiver/tools`); folders the service can write to are not served |
 | `QUIVER_LEGACY_DEVICES` | `gesperrt` (default once Entra is configured, otherwise `erlaubt`) for devices without a user |
-| `QUIVER_UPDATES` | `an` (default) or `aus`: may the server ask the GitHub releases for a new version — and deliver its packages to the devices? At most every six hours, no identifier, no payload. See [updates.md](updates.md) |
+| `QUIVER_UPDATES` | `true` (default) or `false` (old values `an`/`aus` are still read): may the server ask the GitHub releases for a new version — and deliver its packages to the devices? At most every six hours, no identifier, no payload. See [updates.md](updates.md) |
 | `QUIVER_UPDATE_SOURCE` | loopback only (tests): base of the release query; fixed to the project repository in production |
 
 > **Migration 0.7 → 0.8.** The old variable names (`QUIVER_ADRESSE`,
@@ -330,7 +330,7 @@ log of that window as a secret.
 | Card says “This tool does not exist for this system.” | The program is not in the server store for that system/arch — see *Programs for the devices*. |
 | Card stays on “Downloading from the server …” | The server store has no program for the device's system, or the file changed during transfer (503 in the log). Check `GET /admin/programme`. |
 | Entra sign-in fails (`AADSTS…`) | See the table in [entra.md](entra.md#when-it-gets-stuck). |
-| Group names stay "Entra-Gruppe …" | `QUIVER_ENTRA_GROUP_NAMES=an` and consent for `GroupMember.Read.All` are both required. |
+| Group names stay "Entra-Gruppe …" | `QUIVER_ENTRA_GROUP_NAMES=true` and consent for `GroupMember.Read.All` are both required. |
 | Certificate warning from 30 days before expiry | Renew with `entra-schluessel --erneuern`, upload, then `--umschalten`; see [entra.md](entra.md#renew-the-certificate-annually-without-downtime). |
 | `docker stop` ends with 137 | SIGTERM did not reach the process; the image ends with 0. Check that the container was not killed by the runtime. |
 | Health check fails | `quiver-server gesund` must answer over loopback; check the port and that the process is up. |

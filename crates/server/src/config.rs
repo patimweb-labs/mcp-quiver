@@ -614,18 +614,29 @@ pub fn programme_ordner() -> Vec<PathBuf> {
     }
 }
 
+/// Einen Schalter aus der Umgebung lesen: `true`/`false`.
+///
+/// Die alten Werte (`an`, `aus`, `ja`, `nein`, `1`, `0`, `ein`, `on`, `off`)
+/// werden weiter gelesen, damit keine Installation sofort umstellen muss; die
+/// Dokumentation zeigt nur noch `true`/`false`. `None` heißt: nicht gesetzt.
+pub fn schalter_aus(wert: &str) -> Option<bool> {
+    match wert.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" | "an" | "ja" | "ein" | "on" | "yes" => Some(true),
+        "false" | "0" | "aus" | "nein" | "off" | "no" => Some(false),
+        _ => None,
+    }
+}
+
 /// Den Schalter `QUIVER_ENTRA_GROUP_NAMES` lesen: Standard aus, sonst Startfehler.
 pub fn gruppen_namen_aus(wert: Option<&str>) -> anyhow::Result<bool> {
     match wert.map(str::trim).filter(|wert| !wert.is_empty()) {
         None => Ok(false),
-        Some(wert) => match wert.to_ascii_lowercase().as_str() {
-            "an" => Ok(true),
-            "aus" => Ok(false),
-            anderes => anyhow::bail!(
-                "QUIVER_ENTRA_GROUP_NAMES kennt nur an|aus, nicht {anderes}; \
-                 ohne Angabe gilt aus"
-            ),
-        },
+        Some(wert) => schalter_aus(wert).ok_or_else(|| {
+            anyhow::anyhow!(
+                "QUIVER_ENTRA_GROUP_NAMES kennt nur true|false, nicht {wert}; \
+                 ohne Angabe gilt false"
+            )
+        }),
     }
 }
 
@@ -633,13 +644,11 @@ pub fn gruppen_namen_aus(wert: Option<&str>) -> anyhow::Result<bool> {
 pub fn updates_an_aus(wert: Option<&str>) -> anyhow::Result<bool> {
     match wert.map(str::trim).filter(|wert| !wert.is_empty()) {
         None => Ok(true),
-        Some(wert) => match wert.to_ascii_lowercase().as_str() {
-            "an" => Ok(true),
-            "aus" => Ok(false),
-            anderes => anyhow::bail!(
-                "QUIVER_UPDATES kennt nur an|aus, nicht {anderes}; ohne Angabe gilt an"
-            ),
-        },
+        Some(wert) => schalter_aus(wert).ok_or_else(|| {
+            anyhow::anyhow!(
+                "QUIVER_UPDATES kennt nur true|false, nicht {wert}; ohne Angabe gilt true"
+            )
+        }),
     }
 }
 
@@ -797,10 +806,10 @@ pub fn altgeraete_aus(wert: Option<&str>, entra_da: bool) -> anyhow::Result<bool
     match wert.map(str::trim).filter(|wert| !wert.is_empty()) {
         None => Ok(!entra_da),
         Some(wert) => match wert.to_ascii_lowercase().as_str() {
-            "erlaubt" => Ok(true),
-            "gesperrt" => Ok(false),
+            "true" | "erlaubt" => Ok(true),
+            "false" | "gesperrt" => Ok(false),
             anderes => {
-                anyhow::bail!("QUIVER_ALTGERAETE kennt nur erlaubt|gesperrt, nicht {anderes}")
+                anyhow::bail!("QUIVER_ALTGERAETE kennt nur true|false, nicht {anderes}")
             }
         },
     }
@@ -886,12 +895,30 @@ mod tests {
     fn schalter_fuer_gruppennamen() {
         assert!(!gruppen_namen_aus(None).unwrap());
         assert!(!gruppen_namen_aus(Some("")).unwrap());
+        assert!(!gruppen_namen_aus(Some("false")).unwrap());
+        assert!(!gruppen_namen_aus(Some("FALSE")).unwrap());
+        assert!(gruppen_namen_aus(Some("true")).unwrap());
+        assert!(gruppen_namen_aus(Some("True")).unwrap());
+        // Die alten Werte werden weiter gelesen.
         assert!(!gruppen_namen_aus(Some(" aus ")).unwrap());
         assert!(gruppen_namen_aus(Some("an")).unwrap());
-        assert!(gruppen_namen_aus(Some("AN")).unwrap());
-        for falsch in ["ja", "1", "true", "ein"] {
-            assert!(gruppen_namen_aus(Some(falsch)).is_err(), "{falsch}");
+        assert!(gruppen_namen_aus(Some("ja")).unwrap());
+        assert!(gruppen_namen_aus(Some("1")).unwrap());
+        for falsch in ["vielleicht", "2", ""] {
+            assert!(schalter_aus(falsch).is_none(), "{falsch}");
         }
+        assert!(gruppen_namen_aus(Some("vielleicht")).is_err());
+    }
+
+    /// `QUIVER_UPDATES` versteht `true`/`false`; die alten Werte gelten weiter.
+    #[test]
+    fn schalter_fuer_updates() {
+        assert!(updates_an_aus(None).unwrap());
+        assert!(updates_an_aus(Some("true")).unwrap());
+        assert!(!updates_an_aus(Some("false")).unwrap());
+        assert!(!updates_an_aus(Some("aus")).unwrap());
+        assert!(updates_an_aus(Some("an")).unwrap());
+        assert!(updates_an_aus(Some("quatsch")).is_err());
     }
 
     #[test]

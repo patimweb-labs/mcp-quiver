@@ -15,7 +15,7 @@ use anyhow::Context;
 use futures_util::StreamExt;
 use quiver_domain::{Soll, System};
 use quiver_protocol::{
-    AnmeldeGrund, Anmelden, AnmeldenAntwort, Fehler, Meldung, EREIGNIS_SOLL, PRAEFIX,
+    v2, AnmeldeGrund, Anmelden, AnmeldenAntwort, Fehler, Meldung, EREIGNIS_DESIRED,
 };
 
 use crate::netz;
@@ -65,6 +65,7 @@ pub(crate) async fn lauf(innen: Arc<Innen>) {
         innen.fortschritt_setzen(crate::Fortschritt::Verbindet);
         match soll_holen(&innen.http, &server, &token, &innen.system).await {
             Ok(soll) => {
+                innen.server_zu_alt_setzen(false);
                 // Zwischen Holen und Anwenden kann sich abgemeldet oder neu
                 // angemeldet worden sein — dann gehört dieses Ergebnis zu
                 // einem alten Token und wird verworfen (Aufgabe 22).
@@ -90,27 +91,36 @@ pub(crate) async fn lauf(innen: Arc<Innen>) {
                         if !gilt_noch(&innen, &token) {
                             continue;
                         }
-                        // Das Ende des Stroms ist ein Anlass nachzufragen, kein
-                        // Grund zu warten: der Entzug hängt nicht am Ereignis.
-                        match nachfragen(&innen, &server, &token).await {
-                            Ok(true) => {}
-                            Ok(false) => continue,
-                            Err(neuer) if ist_abgelehnt(&neuer) => {
-                                if nach_ablehnung_warten(&innen, &server, &neuer).await {
-                                    return;
+                        if ist_server_zu_alt(&fehler) {
+                            innen.server_zu_alt_setzen(true);
+                            innen.verbindung_setzen(Verbindung::Getrennt {
+                                server: server.clone(),
+                                fehler: quiver_protocol::v2::SERVER_ZU_ALT.to_string(),
+                            });
+                            // Warten und erneut versuchen, wie unten.
+                        } else {
+                            // Das Ende des Stroms ist ein Anlass nachzufragen, kein
+                            // Grund zu warten: der Entzug hängt nicht am Ereignis.
+                            match nachfragen(&innen, &server, &token).await {
+                                Ok(true) => {}
+                                Ok(false) => continue,
+                                Err(neuer) if ist_abgelehnt(&neuer) => {
+                                    if nach_ablehnung_warten(&innen, &server, &neuer).await {
+                                        return;
+                                    }
+                                    continue;
                                 }
-                                continue;
+                                Err(neuer) => {
+                                    tracing::warn!("Nachfrage am Ende des Stroms: {neuer:#}");
+                                }
                             }
-                            Err(neuer) => {
-                                tracing::warn!("Nachfrage am Ende des Stroms: {neuer:#}");
-                            }
+                            let text = format!("{fehler:#}");
+                            tracing::warn!("Ereignis-Strom weg: {text}");
+                            innen.verbindung_setzen(Verbindung::Getrennt {
+                                server: server.clone(),
+                                fehler: text,
+                            });
                         }
-                        let text = format!("{fehler:#}");
-                        tracing::warn!("Ereignis-Strom weg: {text}");
-                        innen.verbindung_setzen(Verbindung::Getrennt {
-                            server: server.clone(),
-                            fehler: text,
-                        });
                     }
                 }
             }
@@ -122,6 +132,18 @@ pub(crate) async fn lauf(innen: Arc<Innen>) {
                     return;
                 }
                 continue;
+            }
+            Err(fehler) if ist_server_zu_alt(&fehler) => {
+                if !gilt_noch(&innen, &token) {
+                    continue;
+                }
+                // Laufende Tools laufen weiter, das Profil bleibt unberührt.
+                // Der nächste Versuch kommt nach dem Warten unten.
+                innen.server_zu_alt_setzen(true);
+                innen.verbindung_setzen(Verbindung::Getrennt {
+                    server: server.clone(),
+                    fehler: quiver_protocol::v2::SERVER_ZU_ALT.to_string(),
+                });
             }
             Err(fehler) => {
                 if !gilt_noch(&innen, &token) {
@@ -194,7 +216,7 @@ async fn nachfragen(innen: &Arc<Innen>, server: &str, token: &str) -> anyhow::Re
 async fn strom(innen: &Arc<Innen>, server: &str, token: &str) -> StromEnde {
     let anfrage = innen
         .http
-        .get(format!("{server}{PRAEFIX}/geraet/ereignisse"))
+        .get(format!("{server}{}", v2::DEVICE_EVENTS))
         .query(&[
             ("system", innen.system.system.as_str()),
             ("arch", innen.system.arch.as_str()),
@@ -260,7 +282,7 @@ async fn strom(innen: &Arc<Innen>, server: &str, token: &str) -> StromEnde {
             );
         }
         for ereignis in ereignisse {
-            if ereignis.name != EREIGNIS_SOLL {
+            if ereignis.name != EREIGNIS_DESIRED {
                 continue;
             }
             // Nach Abmelden oder Neu-Anmelden gehört dieses Ereignis zu einem
@@ -303,7 +325,7 @@ pub(crate) async fn anmelden(
 ) -> anyhow::Result<AnmeldenAntwort> {
     let antwort = netz::frist(
         client
-            .post(format!("{server}{PRAEFIX}/anmelden"))
+            .post(format!("{server}{}", v2::SIGN_IN))
             .json(&Anmelden {
                 code: code.to_string(),
                 name: name.to_string(),
@@ -330,7 +352,7 @@ pub(crate) async fn soll_holen(
 ) -> anyhow::Result<Soll> {
     let antwort = netz::frist(
         client
-            .get(format!("{server}{PRAEFIX}/geraet/soll"))
+            .get(format!("{server}{}", v2::DEVICE_DESIRED))
             .query(&[
                 ("system", system.system.as_str()),
                 ("arch", system.arch.as_str()),
@@ -359,7 +381,7 @@ pub(crate) async fn geraet_abmelden(
 ) -> anyhow::Result<()> {
     let antwort = netz::frist(
         client
-            .post(format!("{server}{PRAEFIX}/geraet/abmelden"))
+            .post(format!("{server}{}", v2::DEVICE_SIGN_OUT))
             .bearer_auth(token),
     )
     .send()
@@ -378,7 +400,7 @@ pub(crate) async fn meldung_senden(
 ) -> anyhow::Result<()> {
     let antwort = netz::frist(
         client
-            .post(format!("{server}{PRAEFIX}/geraet/meldung"))
+            .post(format!("{server}{}", v2::DEVICE_REPORT))
             .bearer_auth(token)
             .json(meldung),
     )
@@ -406,6 +428,20 @@ pub(crate) struct GeraetAbgelehnt {
 /// Ist dieser Fehler eine Ablehnung des Geräts?
 pub(crate) fn ist_abgelehnt(fehler: &anyhow::Error) -> bool {
     fehler.chain().any(|teil| teil.is::<GeraetAbgelehnt>())
+}
+
+/// Der Server kennt einen v2-Weg nicht (404): er ist älter als dieser Client.
+///
+/// Kein stiller Rückfall auf v1 – die Geräte laufen mit dem letzten Soll
+/// weiter, das Profil bleibt unberührt, und der Client versucht es später
+/// erneut. Der Text steht in [`quiver_protocol::v2::SERVER_ZU_ALT`].
+#[derive(Debug, thiserror::Error)]
+#[error("{}", quiver_protocol::v2::SERVER_ZU_ALT)]
+pub(crate) struct ServerZuAlt;
+
+/// Ist dieser Fehler „der Server ist zu alt“?
+pub(crate) fn ist_server_zu_alt(fehler: &anyhow::Error) -> bool {
+    fehler.chain().any(|teil| teil.is::<ServerZuAlt>())
 }
 
 /// Der Status einer Geräte-Ablehnung (401 oder 403).
@@ -443,6 +479,11 @@ pub(crate) async fn pruefen(antwort: reqwest::Response) -> anyhow::Result<reqwes
     let status = antwort.status();
     if status.is_success() {
         return Ok(antwort);
+    }
+    // 404 auf einem v2-Weg heißt: dieser Server ist älter als der Client.
+    // v1 wird **nicht** heimlich versucht (siehe `ServerZuAlt`).
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(ServerZuAlt.into());
     }
     // Auch der Fehlertext ist begrenzt: ein Server darf hier nicht beliebig
     // viel schicken.

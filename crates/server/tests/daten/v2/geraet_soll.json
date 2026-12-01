@@ -1,0 +1,124 @@
+{
+  "status": 200,
+  "body": {
+    "revision": "<revision>",
+    "entries": [
+      {
+        "entry": {
+          "id": "devops",
+          "version": "2.0.0",
+          "title": "DevOps",
+          "description": "Werkzeuge für die Lieferkette",
+          "origin": "own",
+          "runtime": {
+            "kind": "stdio",
+            "command": "quiver-devops",
+            "arguments": [],
+            "environment": {}
+          },
+          "fields": [],
+          "active": true,
+          "signIn": {
+            "login": [
+              "anmelden"
+            ],
+            "status": [
+              "status"
+            ],
+            "logout": [
+              "abmelden"
+            ]
+          },
+          "setup": {
+            "run": [
+              "einrichten"
+            ]
+          }
+        },
+        "values": {}
+      },
+      {
+        "entry": {
+          "id": "wetter",
+          "version": "1.0.0",
+          "title": "Wetterdienst",
+          "description": "Wetterdaten über MCP",
+          "origin": "own",
+          "runtime": {
+            "kind": "stdio",
+            "command": "npx",
+            "arguments": [
+              "-y",
+              "wetter@1.0.0"
+            ],
+            "environment": {
+              "WETTER_MODUS": "${MODUS}"
+            }
+          },
+          "fields": [
+            {
+              "name": "PFAD",
+              "description": "Ordner für die Daten",
+              "source": "server",
+              "required": true,
+              "default": null,
+              "link": {
+                "text": "Doku",
+                "url": "https://example.test/${PFAD}/hilfe"
+              },
+              "kind": "text"
+            },
+            {
+              "name": "PORT",
+              "description": "Port",
+              "source": "server",
+              "required": true,
+              "default": null,
+              "kind": "number",
+              "title": "Anschluss"
+            },
+            {
+              "name": "SCHREIBEN",
+              "description": "Darf geschrieben werden?",
+              "source": "client",
+              "required": false,
+              "default": false,
+              "kind": "switch"
+            },
+            {
+              "name": "MODUS",
+              "description": "Betriebsart",
+              "source": "client",
+              "required": false,
+              "default": "schnell",
+              "kind": {
+                "choice": {
+                  "options": [
+                    {
+                      "value": "schnell",
+                      "label": "Schnell"
+                    },
+                    {
+                      "value": "genau",
+                      "label": "Genau"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "active": true
+        },
+        "values": {
+          "PFAD": "/srv/wetter",
+          "PORT": "8080",
+          "SCHREIBEN": false
+        },
+        "fixed": [
+          "PFAD"
+        ]
+      }
+    ],
+    "programs": []
+  }
+}

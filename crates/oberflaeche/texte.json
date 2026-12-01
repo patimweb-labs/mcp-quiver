@@ -175,6 +175,10 @@
     "de": "Der Server nimmt dieses Gerät nicht mehr an (entfernt oder Token ungültig). Alle Tools sind gestoppt – bitte neu anmelden.",
     "en": "The server no longer accepts this device (removed or token invalid). All tools are stopped – please sign in again."
   },
+  "verbindung.server_zu_alt": {
+    "de": "Der Server ist älter als dieser Client – bitte zuerst den Server aktualisieren (mindestens 0.8)",
+    "en": "The server is older than this client – please update the server first (version 0.8 or newer)"
+  },
   "verbindung.trennen_hinweis": {
     "de": "Agenten verlieren alle Tools. Deine Angaben und die Server-Adresse bleiben.",
     "en": "Agents lose all tools. Your settings and the server address remain."

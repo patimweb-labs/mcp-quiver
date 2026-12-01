@@ -154,7 +154,7 @@ async function main() {
     const seite = await context.newPage();
     /** Antworten, die nicht 2xx/3xx sind – außer den absichtlich abgewiesenen. */
     const fehlantworten = [];
-    const erwartet = [/\/api\/v1\/auth\/root$/, /\/api\/v1\/auth\/ich$/];
+    const erwartet = [/\/api\/v2\/auth\/root$/, /\/api\/v2\/auth\/me$/];
     seite.on("response", (antwort) => {
       if (antwort.status() < 400) return;
       // Das falsche Passwort und „niemand angemeldet“ antworten absichtlich 401.
@@ -188,8 +188,8 @@ async function main() {
     if (!sitzung) throw new Error("kein Sitzungscookie im Browser");
     const cookie = `${sitzung.name}=${sitzung.value}`;
     for (const [pfad, wert] of [
-      ["/api/v1/admin/eintraege/wetter", eintrag],
-      ["/api/v1/admin/saetze/basis", satz],
+      ["/api/v2/admin/entries/wetter", eintrag],
+      ["/api/v2/admin/sets/basis", satz],
     ]) {
       const antwort = await anfrage(server.basis, pfad, {
         methode: "PUT",
@@ -250,7 +250,7 @@ async function main() {
       k.name.endsWith("quiver_sitzung"),
     );
     if (!nachLogin) throw new Error("kein Sitzungscookie nach der Anmeldung");
-    const gespeichert = await anfrage(server.basis, "/api/v1/admin/saetze/basis", {
+    const gespeichert = await anfrage(server.basis, "/api/v2/admin/sets/basis", {
       cookie: `${nachLogin.name}=${nachLogin.value}`,
     });
     if (gespeichert.json?.titel !== "Basis geändert") {
@@ -259,7 +259,7 @@ async function main() {
 
     // 8. Eine Entra-Gruppe anlegen: Der Benutzer bekommt darüber seine Tools.
     const sitzungswert = `${nachLogin.name}=${nachLogin.value}`;
-    const gruppe = await anfrage(server.basis, "/api/v1/admin/gruppen/team", {
+    const gruppe = await anfrage(server.basis, "/api/v2/admin/groups/team", {
       methode: "PUT",
       cookie: sitzungswert,
       kopf: { Origin: server.basis },
@@ -272,7 +272,7 @@ async function main() {
     // 9. Ein Benutzer meldet sich am Gerät an – der echte Weg (start →
     //    bestätigen → Rücksprung → Tausch). Danach gibt es ihn und ein Gerät.
     const { verifier, challenge } = pkce();
-    const start = `${server.basis}/auth/geraet/start?challenge=${challenge}` +
+    const start = `${server.basis}/auth/device/start?challenge=${challenge}` +
       `&port=${ziel.port}&zustand=pruefung-benutzer&name=Pr%C3%BCfrechner`;
     await seite.goto(start, { waitUntil: "domcontentloaded" });
     await seite
@@ -289,7 +289,7 @@ async function main() {
     );
     const geraetCode = ruecksprung.searchParams.get("code");
     if (!geraetCode) throw new Error(`kein Code im Rücksprung: ${ziel.gesehen[0]}`);
-    const tausch = await anfrage(server.basis, "/api/v1/auth/geraet/tausch", {
+    const tausch = await anfrage(server.basis, "/api/v2/auth/device/exchange", {
       methode: "POST",
       rumpf: { code: geraetCode, verifier },
     });
@@ -301,7 +301,7 @@ async function main() {
     // 10. Der Entra-Gruppe einen Anzeigenamen geben (Schlüssel bleibt die Id).
     const gruppenname = await anfrage(
       server.basis,
-      `/api/v1/admin/entra-gruppen/${nachbau.gruppe}`,
+      `/api/v2/admin/entra-groups/${nachbau.gruppe}`,
       {
         methode: "PUT",
         cookie: sitzungswert,
@@ -318,7 +318,7 @@ async function main() {
     //     Der Name kommt aus dem Hintergrund; erst warten, dann laden.
     await wartenAuf(
       async () => {
-        const stand = await anfrage(server.basis, "/api/v1/admin/entra-gruppen", {
+        const stand = await anfrage(server.basis, "/api/v2/admin/entra-groups", {
           cookie: sitzungswert,
         });
         return stand.json?.some(
@@ -427,7 +427,7 @@ async function main() {
     for (let i = 0; i < 21; i += 1) {
       const geprueft = await anfrage(
         server.basis,
-        `/api/v1/admin/benutzer/${BENUTZER_OID}/pruefen`,
+        `/api/v2/admin/users/${BENUTZER_OID}/check`,
         { methode: "POST", cookie: sitzungswert, kopf: { Origin: server.basis } },
       );
       if (geprueft.status !== 200) {
@@ -497,7 +497,7 @@ async function main() {
     // 15b. Aufgabe 33: Auswahlliste im Dialog – sie liegt über dem Dialog, der
     // Dialog wächst nicht und bekommt keinen Scrollbalken. Dazu die Zuordnung
     // von Hand, von beiden Seiten.
-    const nachlese = await anfrage(server.basis, "/api/v1/admin/gruppen/nachlese", {
+    const nachlese = await anfrage(server.basis, "/api/v2/admin/groups/nachlese", {
       methode: "PUT",
       cookie: sitzungswert,
       kopf: { Origin: server.basis },

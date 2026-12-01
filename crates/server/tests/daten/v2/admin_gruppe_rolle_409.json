@@ -1,0 +1,6 @@
+{
+  "status": 409,
+  "body": {
+    "error": "die Rolle admin gilt für 0 Benutzer der Gruppe Leitung; bitte mit selbst_bestaetigt bestätigen"
+  }
+}

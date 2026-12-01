@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "body": {
+    "id": "basis",
+    "title": "Grundausstattung",
+    "priority": 10,
+    "entries": [
+      {
+        "entry": "wetter",
+        "values": {
+          "PFAD": "/srv/wetter",
+          "PORT": "8080",
+          "SCHREIBEN": false
+        },
+        "fixed": [
+          "PFAD"
+        ]
+      },
+      {
+        "entry": "devops",
+        "values": {}
+      }
+    ]
+  }
+}

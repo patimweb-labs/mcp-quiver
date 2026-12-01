@@ -104,7 +104,7 @@ pub struct Aufruf {
     pub eintrag: EintragId,
     /// Der Werkzeugname, wie der Agent ihn aufgerufen hat (`echo__echo`).
     pub tool: String,
-    #[serde(rename = "duration_ms", alias = "dauer_ms")]
+    #[serde(rename = "durationMs", alias = "dauer_ms")]
     pub dauer_ms: u64,
     pub status: Status,
     /// Warum es schiefging – maskiert und gekürzt.
@@ -124,7 +124,7 @@ pub struct Aufruf {
     )]
     pub argumente: String,
     /// Größe der Antwort in Zeichen.
-    #[serde(rename = "response_size", alias = "antwort_groesse", default)]
+    #[serde(rename = "responseSize", alias = "antwort_groesse", default)]
     pub antwort_groesse: usize,
     /// Die ersten 500 Zeichen der Antwort – maskiert.
     #[serde(

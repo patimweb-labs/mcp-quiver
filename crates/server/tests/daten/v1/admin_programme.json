@@ -1,0 +1,13 @@
+{
+  "body": [
+    {
+      "arch": "x64",
+      "groesse": 11,
+      "name": "quiver-devops",
+      "sha256": "5bbdc1c4a5d133287721706e591f7775ec9b36bc5d6037ab30028af4a8cc75bf",
+      "system": "linux",
+      "version": "unbekannt"
+    }
+  ],
+  "status": 200
+}

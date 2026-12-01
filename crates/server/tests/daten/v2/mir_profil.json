@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "body": {
+    "oid": "root",
+    "email": "root@example.test",
+    "name": "Root",
+    "role": "root",
+    "groups": [],
+    "devices": 0,
+    "tools": 0
+  }
+}

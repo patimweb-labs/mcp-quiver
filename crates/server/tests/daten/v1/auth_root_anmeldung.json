@@ -1,0 +1,4 @@
+{
+  "set_cookie": "quiver_sitzung=<sitzungstoken> Path=/; HttpOnly; SameSite=Lax; Max-Age=43200",
+  "status": 200
+}

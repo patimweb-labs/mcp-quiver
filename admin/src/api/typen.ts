@@ -1,41 +1,45 @@
 // Der Vertrag zwischen Server und Verwaltung, eins zu eins aus
 // `crates/domain/src/lib.rs` und `crates/protocol/src/lib.rs`.
 //
-// Die Namen folgen serde: `kebab-case` für Aufzählungen, `art` als Tag der
-// Laufzeit, `zustand` als Tag des Eintrag-Zustands. Ein Feld, das hier anders
-// heißt, ist ein Fehler – nicht eine andere Schreibweise.
+// Seit 0.8 spricht die API v2 englisch und camelCase. Die Namen folgen serde:
+// `kebab-case` für Aufzählungen, `kind` als Tag der Laufzeit, `state` als Tag
+// des Eintrag-Zustands. Ein Feld, das hier anders heißt, ist ein Fehler –
+// nicht eine andere Schreibweise.
 
 /** Kennung eines Eintrags, z. B. `microsoft-mail`. */
-export type EintragId = string;
+export type EntryId = string;
 /** Kennung eines Satzes. */
-export type SatzId = string;
+export type SetId = string;
 /** Kennung einer Gruppe. */
-export type GruppeId = string;
+export type GroupId = string;
 /** Kennung eines Geräts (vom Server vergeben). */
-export type GeraetId = string;
+export type DeviceId = string;
+
+/** Ein Wert eines Felds: Text oder Wahrheitswert. */
+export type Value = string | boolean;
 
 /** Name eines Felds → Wert. */
-export type Werte = Record<string, string>;
+export type Values = Record<string, Value>;
 
 /** Woher ein Eintrag kommt (SPEC.md §4). */
-export type Herkunft = "eigen" | "fremd";
+export type Origin = "own" | "external";
 
 /** Wie ein Eintrag läuft. Werte dürfen Platzhalter `${feld}` enthalten. */
-export type Laufzeit =
+export type Runtime =
   | {
-      art: "stdio";
-      befehl: string;
-      argumente: string[];
-      umgebung: Werte;
+      kind: "stdio";
+      command: string;
+      arguments: string[];
+      environment: Values;
     }
   | {
-      art: "remote";
+      kind: "remote";
       url: string;
-      kopfzeilen: Werte;
+      headers: Values;
     };
 
 /** Wer ein Feld füllt (SPEC.md §6). */
-export type Quelle = "server" | "client" | "geheim";
+export type Source = "server" | "client" | "secret";
 
 /**
  * Ein Hilfe-Link neben einem Feld (Aufgabe 13; in Rust `FeldLink`,
@@ -43,7 +47,7 @@ export type Quelle = "server" | "client" | "geheim";
  * der Client zeigt den Knopf erst, wenn alle verwendeten Felder einen Wert
  * haben.
  */
-export interface FeldLink {
+export interface FieldLink {
   /** Beschriftung des Knopfs, z. B. „Token in Outline erstellen“. */
   text: string;
   /** Adresse im Standardbrowser; Platzhalter `${feld}` sind erlaubt. */
@@ -51,42 +55,42 @@ export interface FeldLink {
 }
 
 /** Eine Option einer Auswahl (Aufgabe 16; in Rust `FeldOption`). */
-export interface FeldOption {
+export interface FieldOption {
   /** Der gespeicherte Wert. */
-  wert: string;
+  value: string;
   /** Was der User in der Liste sieht. */
-  anzeige: string;
+  label: string;
 }
 
 /**
  * Wie ein Feld dargestellt wird (Aufgabe 16; in Rust `FeldArt`).
  *
  * Die Form folgt serde: die einfachen Arten sind Zeichenketten, die Auswahl
- * ist extern getaggt (`{ auswahl: { optionen: [...] } }`). Daten ohne `art`
+ * ist extern getaggt (`{ choice: { options: [...] } }`). Daten ohne `kind`
  * gelten als `"text"`.
  */
-export type FeldArt =
+export type FieldKind =
   | "text"
-  | "passwort"
-  | "zahl"
-  | "schalter"
+  | "password"
+  | "number"
+  | "switch"
   | "url"
-  | "ordner"
-  | { auswahl: { optionen: FeldOption[] } };
+  | "folder"
+  | { choice: { options: FieldOption[] } };
 
 /** Ein Konfigurationsfeld eines Eintrags. */
-export interface Feld {
+export interface Field {
   name: string;
-  beschreibung: string;
-  quelle: Quelle;
-  pflicht: boolean;
-  standard: string | null;
+  description: string;
+  source: Source;
+  required: boolean;
+  default: Value | null;
   /** Hilfe-Link neben dem Feld; `null` heißt: keiner. */
-  link: FeldLink | null;
+  link: FieldLink | null;
   /** Wie das Feld dargestellt wird; fehlt der Wert, gilt `"text"`. */
-  art?: FeldArt;
+  kind?: FieldKind;
   /** Anzeige statt des Feldnamens, z. B. „SAP-Benutzer“. */
-  titel?: string | null;
+  title?: string | null;
 }
 
 /**
@@ -94,25 +98,25 @@ export interface Feld {
  * Jeder Befehl ist eine Argumentliste für **dasselbe** Programm mit
  * **derselben** Umgebung wie die Laufzeit des Eintrags.
  */
-export interface Anmeldung {
+export interface SignIn {
   /** Öffnet den Browser; Exit 0 = angemeldet. */
-  anmelden: string[];
+  login: string[];
   /** Exit 0 = angemeldet, Exit 1 = nicht angemeldet, sonst Fehler. */
   status: string[];
   /** Exit 0 = abgemeldet. */
-  abmelden: string[];
+  logout: string[];
 }
 
 /**
  * Wie der Client die Einrichtung eines `Stdio`-Tools startet (Aufgabe 11).
  *
- * `einrichten` ist eine Argumentliste für **dasselbe** Programm mit
- * **derselben** Umgebung wie die Laufzeit des Eintrags. Der Befehl öffnet
- * selbst eine Seite im Browser und endet, wenn der User sie abschließt.
+ * `run` ist eine Argumentliste für **dasselbe** Programm mit **derselben**
+ * Umgebung wie die Laufzeit des Eintrags. Der Befehl öffnet selbst eine Seite
+ * im Browser und endet, wenn der User sie abschließt.
  */
-export interface Einrichtung {
+export interface Setup {
   /** Argumente für das Programm; Exit 0 = eingerichtet, Exit 1 = abgebrochen. */
-  einrichten: string[];
+  run: string[];
 }
 
 /**
@@ -121,75 +125,75 @@ export interface Einrichtung {
  * Zugang einen Namen und die Werte, Geheimes in der Tresor-Datei, und übergibt
  * beim Start alle Zugänge als JSON in `QUIVER_ZUGAENGE`.
  */
-export interface Mehrfach {
+export interface Multiple {
   /** Überschrift der Liste, z. B. „Verbindungen“. */
-  titel: string;
+  title: string;
   /** Bezeichnung eines Elements, z. B. „Verbindung“. */
-  einzahl: string;
-  /** Die Felder eines Zugangs; `Quelle::Server` ist hier nicht erlaubt. */
-  felder: Feld[];
+  singular: string;
+  /** Die Felder eines Zugangs; `source: "server"` ist hier nicht erlaubt. */
+  fields: Field[];
 }
 
 /** Ein MCP-Tool in der Bibliothek. */
-export interface Eintrag {
-  id: EintragId;
+export interface Entry {
+  id: EntryId;
   version: string;
-  titel: string;
-  beschreibung: string;
-  herkunft: Herkunft;
-  laufzeit: Laufzeit;
-  felder: Feld[];
+  title: string;
+  description: string;
+  origin: Origin;
+  runtime: Runtime;
+  fields: Field[];
   /**
    * Abgeschaltet: bleibt in Bibliothek und Sätzen, wird aber auf keinem Gerät
    * ausgeführt. Fehlt das Feld (ältere Daten), gilt der Eintrag als aktiv.
    */
-  aktiv: boolean;
+  active: boolean;
   /**
    * Braucht das Tool eine Anmeldung des Users? Dann bietet das Client-Fenster
    * „Anmelden“ an; ein Agent löst sie nie aus. Fehlt das Feld, braucht der
    * Eintrag keine Anmeldung (Serde lässt `None` weg).
    */
-  anmeldung?: Anmeldung | null;
+  signIn?: SignIn | null;
   /**
    * Hat das Tool eine eigene Einrichtungsseite (Profile, Zugänge)? Dann bietet
    * das Client-Fenster „Einrichten“ an; Zugangsdaten gehen so nie durch einen
    * Agenten. Fehlt das Feld, gibt es keine Einrichtung (Serde lässt `None` weg).
    */
-  einrichtung?: Einrichtung | null;
+  setup?: Setup | null;
   /**
    * Führt der Eintrag eine Liste von Zugängen, die der User am Gerät pflegt?
    * Fehlt das Feld, gibt es keine Zugangsliste (Serde lässt `None` weg).
    */
-  mehrfach?: Mehrfach | null;
+  multiple?: Multiple | null;
 }
 
 /**
  * Wie ein vorbelegter Wert gilt (Aufgabe 36): als Vorschlag, den der User am
  * Gerät ändern darf, oder fest („von deiner Firma vorgegeben“).
  */
-export type Vorgabe = "vorschlag" | "fest";
+export type Preset = "suggestion" | "fixed";
 
 /**
  * Ein Eintrag in einem Satz, mit den Werten, die der Admin vorbelegt
  * (Aufgabe 36). Geheime Felder gehören nicht hierher – der Server lehnt sie ab.
  */
-export interface SatzEintrag {
-  eintrag: EintragId;
-  werte: Werte;
+export interface SetEntry {
+  entry: EntryId;
+  values: Values;
   /**
-   * Felder aus `werte`, die **fest** gelten: im Client sichtbar, aber nicht
+   * Felder aus `values`, die **fest** gelten: im Client sichtbar, aber nicht
    * änderbar („von deiner Firma vorgegeben“). Alle übrigen Werte sind
    * Vorschläge. Fehlt die Liste (ältere Daten), ist alles ein Vorschlag.
    */
-  fest?: string[];
+  fixed?: string[];
 }
 
 /** Eine benannte Sammlung von Einträgen. */
-export interface Satz {
-  id: SatzId;
-  titel: string;
-  prioritaet: number;
-  eintraege: SatzEintrag[];
+export interface Set {
+  id: SetId;
+  title: string;
+  priority: number;
+  entries: SetEntry[];
 }
 
 /**
@@ -197,10 +201,10 @@ export interface Satz {
  * (Aufgabe 23): Titel und Sätze gehören dem Admin, die Mitglieder kommen aus
  * dem ID-Token. Die Kennung ist dann die Objekt-Id der Entra-Gruppe.
  */
-export interface Gruppe {
-  id: GruppeId;
-  titel: string;
-  saetze: SatzId[];
+export interface Group {
+  id: GroupId;
+  title: string;
+  sets: SetId[];
   /** Entra-Objekt-Ids, die auf diese Gruppe abgebildet werden. */
   entra: string[];
   /**
@@ -208,25 +212,25 @@ export interface Gruppe {
    * `null`/fehlend heißt: diese Gruppe vergibt keine Rolle. Eine Gruppe trägt
    * nie `root`.
    */
-  rolle?: Rolle | null;
+  role?: Role | null;
 }
 
 /**
- * `GET /api/v1/admin/entra-schluessel`: womit weist sich der Server bei Entra
+ * `GET /api/v2/admin/entra-certificate`: womit weist sich der Server bei Entra
  * aus, und läuft das Zertifikat bald ab? (Aufgabe 23)
  */
-export interface EntraAusweis {
-  /** `keine`, `geheimnis` oder `schluessel`. */
-  art: "keine" | "geheimnis" | "schluessel";
+export interface EntraCertificate {
+  /** `none`, `secret` oder `certificate`. */
+  kind: "none" | "secret" | "certificate";
   /** RFC 3339; nur bei einem Zertifikat. */
-  ablauf?: string | null;
+  expiresAt?: string | null;
   /** Negative Zahl, wenn das Zertifikat schon abgelaufen ist. */
-  tage_uebrig?: number | null;
+  daysLeft?: number | null;
   /** Ab 30 Tagen vor dem Ablauf `true`. */
-  warnung: boolean;
-  fingerabdruck?: string | null;
+  warning: boolean;
+  fingerprint?: string | null;
   /** Fertiger Warntext des Servers. */
-  hinweis?: string | null;
+  hint?: string | null;
 }
 
 /**
@@ -234,70 +238,70 @@ export interface EntraAusweis {
  * für jede Id einmal eine quiver-Gruppe an; gelöschte bleiben gemerkt und
  * lassen sich wieder aufnehmen.
  *
- * `name_entra` ist der Anzeigename aus Entra (Aufgabe 30) – nur Anzeige, nie
+ * `entraName` ist der Anzeigename aus Entra (Aufgabe 30) – nur Anzeige, nie
  * der Schlüssel; Rechte laufen weiter über `id`.
  */
-export interface EntraGruppe {
+export interface EntraGroup {
   id: string;
-  anzeigename: string | null;
-  zuletzt: string;
+  displayName: string | null;
+  lastActive: string;
   /** Kennung der quiver-Gruppe, falls es sie gibt. */
-  gruppe: GruppeId | null;
-  geloescht: boolean;
+  group: GroupId | null;
+  deleted: boolean;
   /** Anzeigename aus Entra, sofern geholt (Aufgabe 30). */
-  name_entra: string | null;
+  entraName: string | null;
   /** Wann er geholt wurde (RFC 3339). */
-  name_entra_am: string | null;
+  entraNameAt: string | null;
 }
 
 /** Der Besitzer eines Geräts, wie ihn der Server nennt (Aufgabe 21). */
-export interface GeraetBesitzer {
+export interface DeviceOwner {
   oid: string;
   email?: string | null;
   name?: string | null;
 }
 
 /** Ein eingebundenes Gerät. */
-export interface Geraet {
-  id: GeraetId;
+export interface Device {
+  id: DeviceId;
   name: string;
-  gruppen: GruppeId[];
-  gesperrt: boolean;
+  groups: GroupId[];
+  locked: boolean;
 }
 
 /** Zustand eines Eintrags auf dem Gerät, wie der Client ihn meldet. */
-export type EintragZustand =
-  | { zustand: "laeuft"; tools: number }
-  | { zustand: "wartet-auf-werte"; felder: string[] }
-  | { zustand: "startet" }
-  | { zustand: "am-geraet-aus" }
+export type EntryState =
+  | { state: "running"; tools: number }
+  | { state: "waiting-for-values"; fields: string[] }
+  | { state: "starting" }
+  | { state: "disabled-on-device" }
   /** Das Programm wird gerade vom Server geladen (Aufgabe 37). */
-  | { zustand: "wird-geladen" }
+  | { state: "downloading" }
   /** Das Programm wird ersetzt, weil seine Prüfsumme nicht mehr stimmt (Aufgabe 37). */
-  | { zustand: "aktualisiert" }
-  | { zustand: "fehler"; text: string }
-  | { zustand: "unbekannt" };
+  | { state: "updating" }
+  | { state: "error"; text: string }
+  | { state: "unknown" };
 
 /** Was der Client nach jedem Abgleich meldet. */
-export interface Meldung {
+export interface Report {
   revision: string;
-  client_version: string;
-  /** Serde schreibt `Vec<(EintragId, EintragZustand)>` als Paare. */
-  eintraege: [EintragId, EintragZustand][];
+  clientVersion: string;
+  /** Serde schreibt `Vec<(EntryId, EntryState)>` als Paare. */
+  entries: [EntryId, EntryState][];
   /**
    * Die Programme, die auf dem Gerät laufen, mit ihrer Fassung (Aufgabe 37).
    * Ältere Clients lassen das Feld weg.
    */
-  programme?: Programm[];
+  programs?: Program[];
 }
 
 /** Ein Programm, das der Server an die Geräte verteilt (Aufgabe 37). */
-export interface Programm {
+export interface Program {
   /** Der Programmname, z. B. `quiver-devops`. */
   name: string;
   /** Die Fassung aus dem Release; `unbekannt`, wenn der Betreiber sie selbst ablegt. */
   version: string;
-  groesse: number;
+  size: number;
   sha256: string;
   /** `windows`, `macos`, `linux`. */
   system: string;
@@ -306,66 +310,66 @@ export interface Programm {
 }
 
 /** Ein Gerät, wie die Verwaltung es sieht. */
-export interface GeraetStand {
-  geraet: Geraet;
-  soll_revision: string;
-  meldung: Meldung | null;
-  zuletzt_gesehen: string | null;
-  verbunden: boolean;
+export interface DeviceStatus {
+  device: Device;
+  desiredRevision: string;
+  report: Report | null;
+  lastSeen: string | null;
+  connected: boolean;
   /**
    * Wem das Gerät gehört, sofern der Server es nennt: als Objekt oder als
    * Anzeigename. Ältere Server lassen das Feld weg (Altgeräte mit Einmal-Code
    * haben keinen Besitzer).
    */
-  besitzer?: GeraetBesitzer | string | null;
+  owner?: DeviceOwner | string | null;
 }
 
 /** Zähler für die Überblicksseite. */
-export interface Ueberblick {
-  eintraege: number;
-  saetze: number;
-  gruppen: number;
-  geraete: number;
-  geraete_verbunden: number;
-  server_version: string;
+export interface Overview {
+  entries: number;
+  sets: number;
+  groups: number;
+  devices: number;
+  devicesConnected: number;
+  serverVersion: string;
 }
 
-/** Rumpf für `PUT /admin/geraete/{id}`. */
-export interface GeraetAendern {
+/** Rumpf für `PUT /api/v2/admin/devices/{id}`. */
+export interface DeviceChange {
   name: string;
-  gruppen: GruppeId[];
-  gesperrt: boolean;
+  groups: GroupId[];
+  locked: boolean;
 }
 
-/** Rumpf für `POST /admin/codes`. */
-export interface CodeAnlegen {
-  gruppen: GruppeId[];
-  minuten: number | null;
+/** Rumpf für `POST /api/v2/admin/codes`. */
+export interface CodeCreate {
+  groups: GroupId[];
+  minutes: number | null;
   /** Ohne Ablauf: gilt, bis ein Gerät ihn einlöst (einmalig bleibt er). */
-  unbegrenzt?: boolean;
+  unlimited?: boolean;
 }
 
-/** Antwort auf `POST /admin/codes`. */
-export interface Code {
+/** Antwort auf `POST /api/v2/admin/codes`. */
+export interface CodeAnswer {
   code: string;
   /** RFC 3339; `null` heißt: ohne Ablauf. */
-  gueltig_bis: string | null;
+  validUntil: string | null;
 }
 
 /** Fehlerantwort des Servers. */
-export interface Fehler {
-  fehler: string;
+export interface ErrorResponse {
+  error: string;
 }
 
 // ------------------------------------------------------------ Anmeldung
 //
 // Ohne Admin-Token (ADR 0002): Die Sitzung liegt in einem HttpOnly-Cookie,
-// Namen und Rolle kommen aus `/api/v1/auth/ich`. Die Formen stehen in
+// Namen und Rolle kommen aus `/api/v2/auth/me`. Die Formen stehen in
 // `crates/protocol/src/lib.rs` (`Rolle`, `Anmeldeart`, `Ich`, `BenutzerSicht`,
 // `Anmeldearten`, `RootAnmelden`) und in Aufgabe 25 (`AuthStand`, `Einrichten`).
 
 /** Rolle eines Benutzers; `root` ist der Notzugang, genau einer. */
-export type Rolle = "root" | "admin" | "benutzer";
+export type Role = "root" | "admin" | "user";
 
 /**
  * Was jemand darf (Aufgabe 24; in Rust `quiver_domain::Recht`).
@@ -373,259 +377,265 @@ export type Rolle = "root" | "admin" | "benutzer";
  * Eine Rolle ist eine **Menge** dieser Rechte (`logik/rollen.ts`); die
  * Prüfung am Server steht an genau einer Stelle je Route.
  */
-export type Recht =
-  | "eigenes-sehen"
-  | "eigene-geraete"
-  | "verwalten"
-  | "benutzer-verwalten"
-  | "rollen-vergeben"
-  | "pruefspur-sehen";
+export type Permission =
+  | "own-read"
+  | "own-devices"
+  | "manage"
+  | "manage-users"
+  | "assign-roles"
+  | "view-audit";
 
 /** Woher die Sitzung kommt. */
-export type Anmeldeart = "root" | "entra";
+export type SignInKind = "root" | "entra";
 
 /** Ein Benutzer, wie ihn die Verwaltung sieht (`BenutzerSicht`). */
-export interface BenutzerSicht {
+export interface UserView {
   oid: string;
   email: string | null;
   name: string | null;
-  rolle: Rolle;
-  gesperrt: boolean;
+  role: Role;
+  locked: boolean;
   /** Entra-Objekt-Ids der Gruppen aus dem letzten ID-Token. */
   entra: string[];
   /** RFC 3339, zuletzt gesehen. */
-  zuletzt: string | null;
-  /** `gueltig` oder `neu_anmelden`. */
-  token_stand: string;
-  geraete: number;
+  lastActive: string | null;
+  /** `valid` oder `sign-in-again`. */
+  tokenState: string;
+  devices: number;
   /** Alle wirksamen Gruppen mit Herkunft (Aufgabe 33). */
-  gruppen: BenutzerGruppe[];
+  groups: UserGroup[];
   /**
    * Woher die wirkende Rolle kommt, wenn über eine Gruppe (Aufgabe 24):
    * der Titel der Gruppe, z. B. „Admin über Gruppe Betrieb“.
    */
-  rolle_herkunft?: string | null;
+  roleOrigin?: string | null;
 }
 
 /**
- * `GET /api/v1/mir/profil` (Aufgabe 24): das eigene Profil.
+ * `GET /api/v2/me/profile` (Aufgabe 24): das eigene Profil.
  *
- * Eigener, kleinerer Typ als `BenutzerSicht`: kein `token_stand`, keine
+ * Eigener, kleinerer Typ als `UserView`: kein `tokenState`, keine
  * Entra-Ids, keine fremden Gruppen.
  */
-export interface MeinProfil {
+export interface MyProfile {
   oid: string;
   email: string | null;
   name: string | null;
   /** Die wirkende Rolle (höchste aus Benutzer und Gruppen). */
-  rolle: Rolle;
+  role: Role;
   /** „Admin über Gruppe X“, wenn die Rolle über eine Gruppe kommt. */
-  rolle_herkunft?: string | null;
+  roleOrigin?: string | null;
   /** Die eigenen wirksamen Gruppen – nur Kennung und Titel. */
-  gruppen: MeineGruppe[];
-  geraete: number;
+  groups: MyGroup[];
+  devices: number;
   tools: number;
 }
 
 /** Eine eigene Gruppe in der Mitarbeiter-Sicht. */
-export interface MeineGruppe {
-  gruppe: GruppeId;
-  titel: string;
+export interface MyGroup {
+  group: GroupId;
+  title: string;
 }
 
 /**
  * Ein eigenes zugewiesenes Tool – **nur** Kennung, Titel und Beschreibung.
  * Nie Befehl, Umgebung, Werte oder Vorgaben.
  */
-export interface MeinTool {
-  id: EintragId;
-  titel: string;
-  beschreibung: string;
+export interface MyTool {
+  id: EntryId;
+  title: string;
+  description: string;
 }
 
 /** Ein eigenes Gerät (`MeinGeraet`). */
-export interface MeinGeraet {
-  id: GeraetId;
+export interface MyDevice {
+  id: DeviceId;
   name: string;
-  gesperrt: boolean;
-  verbunden: boolean;
+  locked: boolean;
+  connected: boolean;
   /** RFC 3339; `null`, wenn es sich noch nie gemeldet hat. */
-  zuletzt_gesehen: string | null;
+  lastSeen: string | null;
   /** Wie viele Tools auf dem Gerät laufen (aus der letzten Meldung). */
   tools: number;
 }
 
-/** `PUT /api/v1/mir/geraete/{id}`: das eigene Gerät umbenennen. */
-export interface MeinGeraetAendern {
+/** `PUT /api/v2/me/devices/{id}`: das eigene Gerät umbenennen. */
+export interface MyDeviceChange {
   name: string;
 }
 
 /**
- * `PUT /api/v1/admin/gruppen/{id}/rolle` (Aufgabe 24): die Rolle, die
- * Mitglieder dieser Gruppe bekommen. `rolle: null` heißt: keine Rolle.
+ * `PUT /api/v2/admin/groups/{id}/role` (Aufgabe 24): die Rolle, die
+ * Mitglieder dieser Gruppe bekommen. `role: null` heißt: keine Rolle.
  */
-export interface GruppenRolleAendern {
-  rolle: Rolle | null;
+export interface GroupRoleChange {
+  role: Role | null;
   /** Nötig: die Rückfrage nennt die Zahl der betroffenen Benutzer. */
-  selbst_bestaetigt?: boolean;
+  selfConfirmed?: boolean;
 }
 
 /**
  * Eine wirksame Gruppenzugehörigkeit eines Benutzers (Aufgabe 33). Der
- * Schlüssel ist `gruppe`; `titel` und `entra_ids` sind nur Anzeige.
+ * Schlüssel ist `group`; `title` und `entraIds` sind nur Anzeige.
  */
-export interface BenutzerGruppe {
-  gruppe: GruppeId;
-  titel: string;
+export interface UserGroup {
+  group: GroupId;
+  title: string;
   /** Über eine Entra-Gruppe; nicht in der Verwaltung entfernbar. */
-  aus_entra: boolean;
+  fromEntra: boolean;
   /** Von Hand vergeben; entfernbar. */
-  von_hand: boolean;
+  byHand: boolean;
   /** Am Gerät gesetzt (Altweg); hier nicht entfernbar. */
-  aus_geraet: boolean;
+  fromDevice: boolean;
   /** Wer sie von Hand vergeben hat. */
-  von: string | null;
+  by: string | null;
   /** Wann (RFC 3339). */
-  seit: string | null;
+  since: string | null;
   /** Die Entra-Objekt-Ids, über die die Gruppe kommt. */
-  entra_ids: string[];
+  entraIds: string[];
 }
 
 /** Ein Mitglied einer Gruppe (Aufgabe 33). */
-export interface Gruppenmitglied {
+export interface GroupMember {
   oid: string;
   email: string | null;
   name: string | null;
-  gesperrt: boolean;
+  locked: boolean;
   /** Über Entra zugeordnet; nicht in der Verwaltung entfernbar. */
-  aus_entra: boolean;
+  fromEntra: boolean;
   /** Von Hand hinzugefügt; entfernbar. */
-  von_hand: boolean;
-  von: string | null;
-  seit: string | null;
+  byHand: boolean;
+  by: string | null;
+  since: string | null;
 }
 
 /**
- * `PUT /api/v1/admin/benutzer/{oid}/gruppen/{gruppe}` und
- * `PUT /api/v1/admin/gruppen/{id}/mitglieder/{oid}` (Aufgabe 33).
+ * `PUT /api/v2/admin/users/{oid}/groups/{group}` und
+ * `PUT /api/v2/admin/groups/{id}/members/{oid}` (Aufgabe 33).
  */
-export interface ZuordnungAendern {
+export interface MembershipChange {
   /** `true` = hinzufügen, `false` = entfernen. */
-  vorhanden: boolean;
+  present: boolean;
   /** Nötig, wenn sich ein Admin selbst die letzte Gruppe nimmt. */
-  selbst_bestaetigt?: boolean;
+  selfConfirmed?: boolean;
 }
 
-/** `GET /api/v1/auth/ich`: wer ist angemeldet? */
-export interface Ich {
-  benutzer: BenutzerSicht;
-  art: Anmeldeart;
+/** `GET /api/v2/auth/me`: wer ist angemeldet? */
+export interface Me {
+  user: UserView;
+  kind: SignInKind;
 }
 
-/** `GET /api/v1/anmeldearten`: welche Wege bietet dieser Server? */
-export interface Anmeldearten {
+/** `GET /api/v2/sign-in-methods`: welche Wege bietet dieser Server? */
+export interface SignInMethods {
   entra: boolean;
   root: boolean;
 }
 
-/** `PUT /api/v1/admin/benutzer/{oid}`; fehlende Felder bleiben, wie sie sind. */
-export interface BenutzerAendern {
-  rolle?: Rolle;
-  gesperrt?: boolean;
+/** `PUT /api/v2/admin/users/{oid}`; fehlende Felder bleiben, wie sie sind. */
+export interface UserChange {
+  role?: Role;
+  locked?: boolean;
   /** Nötig, wenn sich ein Admin selbst die Rolle entzieht oder sich sperrt. */
-  selbst_bestaetigt?: boolean;
+  selfConfirmed?: boolean;
 }
 
 /** Ist die Prüfspur unverändert? (`PruefspurStand`) */
-export interface PruefspurStand {
+export interface AuditStatus {
   /** Hängen alle Zeilen aneinander, wie sie sollen? */
-  unveraendert: boolean;
+  unchanged: boolean;
   /** Wie viele Zeilen geprüft wurden. */
-  zeilen: number;
+  lines: number;
 }
 
 /** Ein Eintrag der Prüfspur (`PruefspurEintrag`); ohne Geheimnisse. */
-export interface PruefspurEintrag {
+export interface AuditEntry {
   /** RFC 3339. */
-  zeit: string;
+  at: string;
   /** `anmeldung`, `fehlschlag`, `rolle`, `aenderung`, `geraet`, … */
-  art: string;
-  akteur: string;
+  kind: string;
+  actor: string;
   text: string;
   /** Wie oft dasselbe geschah (Fehlversuche einer Adresse in einer Stunde). */
-  anzahl: number;
+  count: number;
 }
 
-/** `POST /api/v1/auth/root`: Root-Anmeldung mit E-Mail und Passwort. */
-export interface RootAnmelden {
+/** `POST /api/v2/auth/root`: Root-Anmeldung mit E-Mail und Passwort. */
+export interface RootSignIn {
   email: string;
-  passwort: string;
+  password: string;
 }
 
 /**
- * `GET /auth/stand` (Aufgabe 25, offen): Gibt es einen Root, und ist die
- * Ersteinrichtung offen? `einrichtung` ist `null`, wenn die Frage nicht
- * anwendbar ist; die Verwaltung zeigt dann dieselbe Seite wie `geschlossen`.
+ * `GET /auth/status` (Aufgabe 25, offen): Gibt es einen Root, und ist die
+ * Ersteinrichtung offen? `setup` ist `null`, wenn die Frage nicht anwendbar
+ * ist; die Verwaltung zeigt dann dieselbe Seite wie `closed`.
  */
-export type Einrichtungslage = "offen" | "geschlossen" | null;
+export type SetupState = "open" | "closed" | null;
 
-export interface AuthStand {
-  eingerichtet: boolean;
-  einrichtung: Einrichtungslage;
-  code_noetig: boolean;
+export interface AuthStatus {
+  configured: boolean;
+  setup: SetupState;
+  codeRequired: boolean;
   entra: boolean;
 }
 
-/** `POST /auth/einrichten` (Aufgabe 25): den einen Root anlegen. */
-export interface Einrichten {
+/** `POST /auth/setup` (Aufgabe 25): den einen Root anlegen. */
+export interface SetupRequest {
   email: string;
-  passwort: string;
-  /** Nur nötig, wenn `AuthStand.code_noetig` gilt. */
+  password: string;
+  /** Nur nötig, wenn `AuthStatus.codeRequired` gilt. */
   code?: string;
 }
 
 // ---------------------------------------------------------------- Updates
 // (Aufgabe 34)
 
-/** Wie eine Gruppe mit Updates umgeht. */
 /** Ein Gerät, dessen Client älter ist als die neueste Veröffentlichung. */
-export interface VeralteterClient {
-  geraet: string;
+export interface OutdatedClient {
+  device: string;
   /** Der Anzeigename des Geräts (aus seiner Meldung). */
   name: string;
   /** Die Version, die es zuletzt gemeldet hat. */
   version: string;
 }
 
-/** `GET /api/v1/admin/updates`: Stand der Abfrage und was daraus folgt. */
-export interface UpdateStand {
+/** `GET /api/v2/admin/updates`: Stand der Abfrage und was daraus folgt. */
+export interface UpdateStatus {
   /** Die laufende Server-Version. */
-  server_version: string;
+  serverVersion: string;
   /** Ist die Abfrage der Veröffentlichungen an (`QUIVER_UPDATES`)? */
-  abfrage_an: boolean;
+  polling: boolean;
   /** RFC 3339; `null`, wenn noch nie gefragt wurde. */
-  zuletzt_geprueft?: string | null;
+  lastChecked?: string | null;
   /** Die neueste veröffentlichte Version; `null`, solange nichts vorliegt. */
-  neueste_version?: string | null;
+  latestVersion?: string | null;
   /** Die Seite mit den Änderungen, falls die Veröffentlichung eine nennt. */
-  aenderungen?: string | null;
+  changes?: string | null;
   /** Ist der Server selbst älter als die neueste Veröffentlichung? */
-  server_veraltet: boolean;
+  serverOutdated: boolean;
   /** Geräte, deren Client älter ist (der Server nennt höchstens 50). */
-  veraltete_clients: VeralteterClient[];
-  fehler?: string | null;
+  outdatedClients: OutdatedClient[];
+  error?: string | null;
 }
 
 /** Die Seiten der Verwaltung. */
-export type Seite =
-  | "ueberblick"
-  | "bibliothek"
-  | "saetze"
-  | "gruppen"
-  | "benutzer"
-  | "geraete"
-  | "meine-geraete"
-  | "pruefspur";
+export type Page =
+  | "overview"
+  | "library"
+  | "sets"
+  | "groups"
+  | "users"
+  | "devices"
+  | "my-devices"
+  | "audit";
 
 /** Die drei Themes, sonst nichts (AGENTS.md §2.7). */
-export type Thema = "dark" | "light" | "mono";
+export type Theme = "dark" | "light" | "mono";
+
+// ------------------------------------------------------- Innere Sicht
+//
+// Die Ansichten und die Logik sprechen die gewachsene deutsche Form. Sie wird
+// an der Grenze (`api/client.ts`) aus der englischen v2-Antwort erzeugt; damit
+// bleibt die Anzeige deutsch und der Vertrag englisch.
+export * from "./intern";

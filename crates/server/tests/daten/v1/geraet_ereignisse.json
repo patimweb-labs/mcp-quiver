@@ -1,0 +1,10 @@
+{
+  "data": "06249072f8b837955c087b9713879d6588c20baaeb7880588b8c77c8e1fdea64",
+  "event": "soll",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "text/event-stream",
+    "x-accel-buffering": "no"
+  },
+  "status": 200
+}

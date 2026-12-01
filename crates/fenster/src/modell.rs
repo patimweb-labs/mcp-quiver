@@ -103,6 +103,124 @@ impl Default for ProtokollEingaben {
     }
 }
 
+/// Der Wert einer Eingabe: ein Text oder ein Schalter.
+///
+/// Seit 0.8 ist ein Ja/Nein ein echter Wahrheitswert – im Dialog, in
+/// `state.json` und im Export. Alte Textwerte (`"an"`, `"aus"`) werden beim
+/// Lesen zu [`Eingabewert::Schalter`]; geschrieben wird nur noch
+/// `true`/`false`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Eingabewert {
+    /// Ein Text, wie er im Feld steht.
+    Text(String),
+    /// Ein Schalter: an oder aus.
+    Schalter(bool),
+}
+
+impl Default for Eingabewert {
+    fn default() -> Self {
+        Self::Text(String::new())
+    }
+}
+
+impl Eingabewert {
+    /// Ein Text.
+    pub fn text(wert: impl Into<String>) -> Self {
+        Self::Text(wert.into())
+    }
+
+    /// Ein Schalter.
+    pub fn schalter(an: bool) -> Self {
+        Self::Schalter(an)
+    }
+
+    /// Der Wert als Text. Ein Schalter wird `true`/`false` (wie in der
+    /// Umgebungsvariable eines Tools).
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Text(text) => text,
+            Self::Schalter(true) => "true",
+            Self::Schalter(false) => "false",
+        }
+    }
+
+    /// Der Wert ohne Leerzeichen am Rand.
+    pub fn trim(&self) -> &str {
+        self.as_str().trim()
+    }
+
+    /// Ist der Wert leer? (Ein Schalter ist nie leer.)
+    pub fn ist_leer(&self) -> bool {
+        matches!(self, Self::Text(text) if text.is_empty())
+    }
+
+    /// Steht der Schalter an? Ein Text gilt nie als Schalter.
+    pub fn an(&self) -> bool {
+        matches!(self, Self::Schalter(true))
+    }
+
+    /// Den Schalter setzen (ein Text wird dabei zum Schalter).
+    pub fn setze_schalter(&mut self, an: bool) {
+        *self = Self::Schalter(an);
+    }
+
+    /// Der Text zum Bearbeiten. Ein Schalter wird dabei zu seinem Text
+    /// (`true`/`false`) – das kommt nur vor, wenn ein Feld seine Art wechselt.
+    pub fn text_mut(&mut self) -> &mut String {
+        if matches!(self, Self::Schalter(_)) {
+            *self = Self::Text(self.as_str().to_string());
+        }
+        match self {
+            Self::Text(text) => text,
+            Self::Schalter(_) => unreachable!("oben zu Text gemacht"),
+        }
+    }
+
+    /// Als Wert der Domäne – ein Schalter bleibt ein Wahrheitswert.
+    pub fn als_wert(&self) -> quiver_domain::Wert {
+        match self {
+            Self::Text(text) => quiver_domain::Wert::Text(text.clone()),
+            Self::Schalter(an) => quiver_domain::Wert::Bool(*an),
+        }
+    }
+}
+
+impl From<&str> for Eingabewert {
+    fn from(wert: &str) -> Self {
+        Self::Text(wert.to_string())
+    }
+}
+
+impl From<String> for Eingabewert {
+    fn from(wert: String) -> Self {
+        Self::Text(wert)
+    }
+}
+
+impl From<bool> for Eingabewert {
+    fn from(an: bool) -> Self {
+        Self::Schalter(an)
+    }
+}
+
+impl PartialEq<str> for Eingabewert {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for Eingabewert {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<String> for Eingabewert {
+    fn eq(&self, other: &String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
 /// Ein Feld des Dialogs „Angaben": Beschriftung, Inhalt, und ob es ein
 /// Geheimnis ist (dann wird es als Passwort eingegeben und nie angezeigt).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,7 +234,7 @@ pub struct Feldeingabe {
     /// Schon ein Geheimnis hinterlegt? Dann steht „••••" als Hinweis im Feld.
     pub gesetzt: bool,
     /// Was im Feld steht. Leer heißt bei Geheimnissen „unverändert".
-    pub wert: String,
+    pub wert: Eingabewert,
     /// Hilfe-Link neben dem Feld (Aufgabe 13), z. B. „Token in Outline
     /// erstellen". Er darf die Eingaben des Dialogs als Platzhalter nutzen.
     pub link: Option<FeldLink>,
@@ -133,7 +251,7 @@ pub struct Feldvorgabe {
     /// Fest: sichtbar, aber nicht änderbar – „von deiner Firma vorgegeben“.
     pub fest: bool,
     /// Der vorgegebene Wert, wie er im Feld steht.
-    pub wert: String,
+    pub wert: Eingabewert,
 }
 
 /// Der offene Dialog — höchstens einer.
@@ -430,9 +548,9 @@ impl Sicht {
         let Some(eingabe) = eingaben.get_mut(index) else {
             return;
         };
-        let pfad = vorgabe.or_else(|| crate::datei::ordner_waehlen(&titel, &eingabe.wert));
+        let pfad = vorgabe.or_else(|| crate::datei::ordner_waehlen(&titel, eingabe.wert.trim()));
         if let Some(pfad) = pfad {
-            eingabe.wert = pfad.display().to_string();
+            eingabe.wert = Eingabewert::Text(pfad.display().to_string());
         }
     }
 
@@ -453,6 +571,11 @@ impl Sicht {
         // Der Server hat das Gerät abgelehnt: das sagt der Hinweis oben.
         if neu.abgelehnt && !self.modell.abgelehnt {
             self.hinweis = Some(crate::texte::t(self.sprache, "verbindung.abgelehnt"));
+        }
+        // Der Server ist älter als dieser Client (keine API v2): klar sagen,
+        // dass zuerst der Server aktualisiert werden muss.
+        if neu.server_zu_alt && !self.modell.server_zu_alt {
+            self.hinweis = Some(crate::texte::t(self.sprache, "verbindung.server_zu_alt"));
         }
         // Der Tresor ist nicht lesbar (Paket 3): das Fenster sagt es, und der
         // Knopf „Neu beginnen“ steht daneben. Nichts wird überschrieben.
@@ -638,6 +761,7 @@ mod tests {
             agenten: Vec::new(),
             endpunkt: "http://127.0.0.1:8741/mcp".into(),
             abgelehnt: false,
+            server_zu_alt: false,
             anmelde_grund: None,
             benutzer: None,
             server_url: None,
@@ -676,6 +800,27 @@ mod tests {
         neu.endpunkt = "http://127.0.0.1:9/mcp".into();
         sicht.modell_setzen(neu);
         assert_eq!(sicht.hinweis, None);
+    }
+
+    /// Ein Server ohne API v2 wird klar benannt – auf Deutsch und Englisch.
+    #[test]
+    fn ein_zu_alter_server_bekommt_einen_klaren_hinweis() {
+        let mut sicht = Sicht::neu(leeres_modell(), &Einstellungen::default());
+        let mut neu = leeres_modell();
+        neu.server_zu_alt = true;
+        sicht.modell_setzen(neu.clone());
+        let hinweis = sicht.hinweis.clone().expect("Hinweis");
+        assert!(hinweis.contains("älter als dieser Client"), "{hinweis}");
+        assert!(hinweis.contains("0.8"), "{hinweis}");
+
+        let englisch = Einstellungen {
+            sprache: "en".into(),
+            ..Einstellungen::default()
+        };
+        let mut sicht = Sicht::neu(leeres_modell(), &englisch);
+        sicht.modell_setzen(neu);
+        let hinweis = sicht.hinweis.clone().expect("Hinweis");
+        assert!(hinweis.contains("older than this client"), "{hinweis}");
     }
 
     /// Die Uhr der Fortschrittsanzeige (Nachtrag zu Aufgabe 37): sie beginnt

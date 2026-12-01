@@ -319,7 +319,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
         laufzeit: Laufzeit::Stdio {
             befehl: attrappe_bin(),
             argumente: vec!["mcp".to_string()],
-            umgebung: Werte::from([
+            umgebung: quiver_domain::werte_aus_strings([
                 ("QUIVER_MOCK_MCP".to_string(), demo_bin()),
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
@@ -351,10 +351,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
 }
 
 fn werte(paare: &[(&str, &str)]) -> Werte {
-    paare
-        .iter()
-        .map(|(name, wert)| ((*name).to_string(), (*wert).to_string()))
-        .collect()
+    quiver_domain::werte(paare)
 }
 
 // ------------------------------------------------------------------ Die Tests
@@ -427,18 +424,18 @@ async fn zwei_zugaenge_stehen_beim_start_im_tool_einer_weniger_nach_dem_loeschen
         ("port", "22"),
     ] {
         assert_eq!(
-            web.werte.get(name).map(String::as_str),
+            web.werte.get(name).map(|wert| wert.as_str()),
             Some(wert),
             "der Wert {name} steht im JSON"
         );
     }
     assert_eq!(
-        web.werte.get("anmelde_passwort").map(String::as_str),
+        web.werte.get("anmelde_passwort").map(|wert| wert.as_str()),
         Some("geheim-1"),
         "das Geheimnis ist beim Start eingesetzt"
     );
     assert_eq!(
-        web.werte.get("sudo_passwort").map(String::as_str),
+        web.werte.get("sudo_passwort").map(|wert| wert.as_str()),
         Some("geheim-2")
     );
     let db = liste
@@ -446,7 +443,7 @@ async fn zwei_zugaenge_stehen_beim_start_im_tool_einer_weniger_nach_dem_loeschen
         .find(|zugang| zugang.name == "db-01")
         .expect("db-01");
     assert_eq!(
-        db.werte.get("anmelde_passwort").map(String::as_str),
+        db.werte.get("anmelde_passwort").map(|wert| wert.as_str()),
         Some("geheim-3")
     );
     assert!(
@@ -464,7 +461,7 @@ async fn zwei_zugaenge_stehen_beim_start_im_tool_einer_weniger_nach_dem_loeschen
         .find(|zugang| zugang.name == "web-01")
         .expect("web-01 in der Sicht");
     assert_eq!(
-        web.werte.get("host").map(String::as_str),
+        web.werte.get("host").map(|wert| wert.as_str()),
         Some("web-01.example")
     );
     assert!(
@@ -482,7 +479,7 @@ async fn zwei_zugaenge_stehen_beim_start_im_tool_einer_weniger_nach_dem_loeschen
     assert_eq!(
         abgelegt
             .get("zugang/ssh/web-01/anmelde_passwort")
-            .map(String::as_str),
+            .map(|wert| wert.as_str()),
         Some("geheim-1")
     );
     let profil = std::fs::read_to_string(p.ordner.join("profil/state.json")).expect("Profil");
@@ -515,7 +512,7 @@ async fn zwei_zugaenge_stehen_beim_start_im_tool_einer_weniger_nach_dem_loeschen
     assert_eq!(
         abgelegt
             .get("zugang/ssh/db-01/anmelde_passwort")
-            .map(String::as_str),
+            .map(|wert| wert.as_str()),
         Some("geheim-3"),
         "die Geheimnisse des anderen Zugangs bleiben"
     );
@@ -576,22 +573,26 @@ async fn regeln_fuer_namen_pflichtfelder_und_leere_geheimnisse() {
         p.tresor
             .alles()
             .get("zugang/ssh/web-01/anmelde_passwort")
-            .map(String::as_str),
+            .map(|wert| wert.as_str()),
         Some("geheim-1"),
         "ein leeres Geheimfeld überschreibt nichts"
     );
     let liste = p
         .warte_auf_zugaenge("geänderter Benutzer", |liste| {
-            liste.len() == 1 && liste[0].werte.get("benutzer").map(String::as_str) == Some("admin")
+            liste.len() == 1
+                && liste[0].werte.get("benutzer").map(|wert| wert.as_str()) == Some("admin")
         })
         .await;
     assert_eq!(
-        liste[0].werte.get("benutzer").map(String::as_str),
+        liste[0].werte.get("benutzer").map(|wert| wert.as_str()),
         Some("admin"),
         "der geänderte lokale Wert steht im JSON"
     );
     assert_eq!(
-        liste[0].werte.get("anmelde_passwort").map(String::as_str),
+        liste[0]
+            .werte
+            .get("anmelde_passwort")
+            .map(|wert| wert.as_str()),
         Some("geheim-1")
     );
 

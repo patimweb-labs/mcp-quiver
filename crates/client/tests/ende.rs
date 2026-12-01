@@ -243,13 +243,13 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
     let echo = eintrag(
         &p,
         "echo",
-        Werte::from([("QUIVER_ECHO_PREFIX".to_string(), "${PRAEFIX}".to_string())]),
+        quiver_domain::werte(&[("QUIVER_ECHO_PREFIX", "${PRAEFIX}")]),
         vec![feld("PRAEFIX", Quelle::Server, false)],
     );
     let geheim = eintrag(
         &p,
         "geheim",
-        Werte::from([("QUIVER_ECHO_PREFIX".to_string(), "${TOKEN}".to_string())]),
+        quiver_domain::werte(&[("QUIVER_ECHO_PREFIX", "${TOKEN}")]),
         vec![feld("TOKEN", Quelle::Geheim, true)],
     );
     p.put("/admin/eintraege/echo", &echo).await;
@@ -394,7 +394,7 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
         .werte_setzen(
             &geheim_id,
             Werte::new(),
-            Werte::from([("TOKEN".to_string(), "geheim-".to_string())]),
+            quiver_domain::werte(&[("TOKEN", "geheim-")]),
         )
         .await
         .expect("Werte gesetzt");
@@ -457,7 +457,7 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
     let profil =
         std::fs::read_to_string(p.ordner.join("profil").join("state.json")).expect("state.json");
     assert!(
-        profil.contains("token_hash"),
+        profil.contains("tokenHash"),
         "der Hash des Agent-Tokens wird gespeichert"
     );
     assert!(

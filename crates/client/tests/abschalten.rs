@@ -417,7 +417,7 @@ fn eintrag(p: &Pruefung, id: &str, titel: &str) -> Eintrag {
         laufzeit: Laufzeit::Stdio {
             befehl: demo_bin(),
             argumente: Vec::new(),
-            umgebung: Werte::from([
+            umgebung: quiver_domain::werte_aus_strings([
                 (
                     "QUIVER_DEMO_TOOLS".to_string(),
                     "echo=Gibt den Text zurück;ping=Antwortet".to_string(),
@@ -570,7 +570,7 @@ async fn aus_bleibt_aus_ueber_neustart_server_werte_und_import() {
     p.kern
         .werte_setzen(
             &id,
-            Werte::from([("PFAD".to_string(), "/tmp/echo".to_string())]),
+            quiver_domain::werte(&[("PFAD", "/tmp/echo")]),
             Werte::new(),
         )
         .await
@@ -619,7 +619,7 @@ async fn aus_bleibt_aus_ueber_neustart_server_werte_und_import() {
         .expect("Export klappt");
     let text = std::fs::read_to_string(&sicherung).expect("lesbar");
     assert!(
-        text.contains("\"disabled_on_device\": true"),
+        text.contains("\"disabledOnDevice\": true"),
         "die Wahl gehört in die Sicherung: {text}"
     );
     let vorschau = p

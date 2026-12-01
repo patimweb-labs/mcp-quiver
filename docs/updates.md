@@ -14,7 +14,7 @@ is in [ADR 0005](adr/0005-client-update.md), the step-by-step for Intune is in
 | Piece | Where |
 | --- | --- |
 | Server asks | GitHub release of the repository, at most every 6 hours, jitter up to 30 min |
-| Switch | `QUIVER_UPDATES=an\|aus` (default `an`) — switches the query **and** the package delivery |
+| Switch | `QUIVER_UPDATES=true\|false` (default `true`; old values `an`/`aus` are still read) — switches the query **and** the package delivery |
 | Identifier / payload | none — one anonymous GET, nothing else |
 | Remembered in | table `update_stand` (schema 6), so a restart does not ask again |
 | Server keeps | the package under `<data>/updates/<version>/`, checked against `SHA256SUMS` |
@@ -132,7 +132,7 @@ The server never updates itself; if it is older, it is rebuilt and redeployed
 | Case | Behaviour |
 | --- | --- |
 | GitHub not reachable | last known state stays, the error appears in the administration; no buttons |
-| `QUIVER_UPDATES=aus` | nobody asks and nothing is delivered; the administration says so |
+| `QUIVER_UPDATES=false` | nobody asks and nothing is delivered; the administration says so |
 | no answer yet | client shows nothing; administration says "not asked yet" |
 | unreadable version | rejected, logged, nothing shown |
 | checksum wrong | server does not deliver, client does not swap; message in the window |
@@ -157,7 +157,7 @@ profile once on first start, and old names are still read.
 
 | 0.7 | 0.8 |
 | --- | --- |
-| `<profile>/zustand.json` | `<profile>/state.json` (English keys; old ones are read) |
+| `<profile>/zustand.json` | `<profile>/state.json` (camelCase English keys; old ones are read; truth values `true`/`false`) |
 | `<profile>/oberflaeche.json` | `<profile>/ui.json` |
 | `<profile>/tresor/` | `<profile>/vault/` (`tresor.json` → `vault.json`, `tresor.schluessel` → `vault.key`, `tresor.sperre` → `vault.lock`) |
 | `<profile>/protokoll/` | `<profile>/logs/` (`aufrufe-*` → `calls-*`, `prozesse-*` → `processes-*`) |

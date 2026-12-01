@@ -1,0 +1,31 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "device": {
+        "id": "<geraete-id>",
+        "name": "Testrechner",
+        "groups": [
+          "team"
+        ],
+        "locked": false
+      },
+      "desiredRevision": "<revision>",
+      "report": {
+        "revision": "<revision>",
+        "clientVersion": "0.7.0",
+        "entries": [
+          [
+            "wetter",
+            {
+              "state": "unbekannt"
+            }
+          ]
+        ]
+      },
+      "lastSeen": "<zeit>",
+      "connected": false,
+      "owner": null
+    }
+  ]
+}

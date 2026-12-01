@@ -79,14 +79,16 @@ impl Recht {
 
 /// Rolle eines Benutzers. `Root` ist der Notzugang ohne Entra, genau einer.
 ///
-/// Die JSON-Namen (`root`, `admin`, `benutzer`) sind Vertrag: sie stehen in der
-/// Datenbank, in der Prüfspur und in der Verwaltung. „Mitarbeiter“ heißt in den
-/// Daten `benutzer` – umbenannt wird hier nichts.
+/// Die JSON-Namen (`root`, `admin`, `user`) sind Vertrag; der alte deutsche
+/// Name `benutzer` wird weiter gelesen. In der Datenbank und in der Prüfspur
+/// steht weiter `benutzer` ([`Rolle::als_str`]) – die Speicherform bleibt, nur
+/// die API spricht englisch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Rolle {
     Root,
     Admin,
+    #[serde(rename = "user", alias = "benutzer")]
     Benutzer,
 }
 
@@ -240,20 +242,27 @@ mod tests {
         assert_eq!(Rolle::Benutzer.als_gruppenrolle(), Some(Rolle::Benutzer));
     }
 
-    /// Der JSON-Name ist Vertrag (Datenbank, Verwaltung, Prüfspur).
+    /// Der JSON-Name ist Vertrag: englisch in der API, der alte deutsche Name
+    /// bleibt lesbar. In der Datenbank steht weiter `benutzer`
+    /// ([`Rolle::als_str`]).
     #[test]
-    fn json_namen_bleiben() {
-        assert_eq!(
-            serde_json::to_string(&Rolle::Benutzer).unwrap(),
-            "\"benutzer\""
-        );
+    fn json_namen_sind_englisch_und_lesen_das_alte() {
+        assert_eq!(serde_json::to_string(&Rolle::Benutzer).unwrap(), "\"user\"");
         assert_eq!(serde_json::to_string(&Rolle::Admin).unwrap(), "\"admin\"");
         assert_eq!(serde_json::to_string(&Rolle::Root).unwrap(), "\"root\"");
         assert_eq!(
             serde_json::to_string(&Recht::EigeneGeraete).unwrap(),
             "\"eigene-geraete\""
         );
+        assert_eq!(Rolle::Benutzer.als_str(), "benutzer");
         let gelesen: Rolle = serde_json::from_str("\"admin\"").unwrap();
         assert_eq!(gelesen, Rolle::Admin);
+        for alt in ["\"user\"", "\"benutzer\""] {
+            assert_eq!(
+                serde_json::from_str::<Rolle>(alt).unwrap(),
+                Rolle::Benutzer,
+                "{alt}"
+            );
+        }
     }
 }

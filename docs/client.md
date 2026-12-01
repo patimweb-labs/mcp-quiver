@@ -433,6 +433,12 @@ in total. The server receives no calls.
 
 ![Protocol page](../docs/bilder/fenster-dark-protokoll-800.png)
 
+Every JSON file of the client is **camelCase** (`localValues`,
+`disabledOnDevice`, `logForAgents`, `callTimeouts`, `durationMs`). A truth value
+is always JSON `true`/`false`, never `"an"`/`"aus"`; old text values from 0.7
+are read as booleans. The only exception is the policy names in `policy.json`
+(`ServerUrl`, `UpdateOffer`, …), because they mirror ADMX/Intune.
+
 **Who may read it.** The profile folder is `0700`; everything inside — the
 profile state (`state.json`), the window settings (`ui.json`), the
 protocols, the vault files and the lock file — is `0600`. That holds when the
@@ -454,6 +460,12 @@ Agents can read the protocol themselves through two read-only tools,
 “Agents may see log contents” is switched on under *Agents* (stored in
 `state.json`); error texts stay masked either way, and calls to these two
 tools never appear in the protocol themselves.
+
+**Older server.** The client speaks API v2 only. If the server answers a v2
+path with 404, it is older than the client: the window says “The server is older
+than this client – please update the server first (version 0.8 or newer)”,
+running tools keep running, the profile is left untouched, and the client
+retries periodically. There is no silent fallback to v1.
 
 ## Window and layout
 

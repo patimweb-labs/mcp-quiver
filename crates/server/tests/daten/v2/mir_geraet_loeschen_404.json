@@ -1,0 +1,6 @@
+{
+  "status": 404,
+  "body": {
+    "error": "Gerät <geraete-id> gibt es nicht"
+  }
+}

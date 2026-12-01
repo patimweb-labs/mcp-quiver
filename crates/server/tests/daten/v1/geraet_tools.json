@@ -1,0 +1,12 @@
+{
+  "body": null,
+  "bytes": 11,
+  "headers": {
+    "cache-control": "no-store",
+    "content-length": "11",
+    "content-type": "application/octet-stream",
+    "etag": "\"5bbdc1c4a5d133287721706e591f7775ec9b36bc5d6037ab30028af4a8cc75bf\""
+  },
+  "sha256": "5bbdc1c4a5d133287721706e591f7775ec9b36bc5d6037ab30028af4a8cc75bf",
+  "status": 200
+}

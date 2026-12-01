@@ -326,7 +326,7 @@ fn feld(name: &str, quelle: Quelle, pflicht: bool) -> Feld {
 
 /// Ein Eintrag, der den Demo-MCP startet. `umgebung` kommt oben drauf.
 fn eintrag(p: &Pruefung, id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintrag {
-    let mut alle = Werte::from([
+    let mut alle = quiver_domain::werte_aus_strings([
         (
             "QUIVER_DEMO_TOOLS".to_string(),
             "echo=Gibt den Text zurück".to_string(),
@@ -540,10 +540,10 @@ async fn ein_tresorwert_erscheint_in_keiner_datei_und_keiner_antwort() {
     p.einbinden(eintrag(
         &p,
         "echo",
-        Werte::from([
-            ("QUIVER_DEMO_SECRET".to_string(), "${TOKEN}".to_string()),
-            ("QUIVER_DEMO_SECRET_ECHO".to_string(), "1".to_string()),
-            ("QUIVER_DEMO_COLOR".to_string(), "1".to_string()),
+        quiver_domain::werte(&[
+            ("QUIVER_DEMO_SECRET", "${TOKEN}"),
+            ("QUIVER_DEMO_SECRET_ECHO", "1"),
+            ("QUIVER_DEMO_COLOR", "1"),
         ]),
         vec![feld("TOKEN", Quelle::Geheim, true)],
     ))
@@ -557,7 +557,7 @@ async fn ein_tresorwert_erscheint_in_keiner_datei_und_keiner_antwort() {
         .werte_setzen(
             &id,
             Werte::new(),
-            Werte::from([("TOKEN".to_string(), GEHEIM.to_string())]),
+            quiver_domain::werte_aus_strings([("TOKEN".to_string(), GEHEIM.to_string())]),
         )
         .await
         .expect("Werte gesetzt");
@@ -636,7 +636,7 @@ async fn stderr_zeilen_landen_je_eintrag_ohne_ansi_codes() {
     p.einbinden(eintrag(
         &p,
         "echo",
-        Werte::from([("QUIVER_DEMO_COLOR".to_string(), "1".to_string())]),
+        quiver_domain::werte(&[("QUIVER_DEMO_COLOR", "1")]),
         Vec::new(),
     ))
     .await;

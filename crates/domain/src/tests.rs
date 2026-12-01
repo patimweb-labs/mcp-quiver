@@ -1,5 +1,19 @@
 use super::*;
 
+/// `["k".to_string(), "v".to_string()]` als Wertkarte – die Kurzform, die es
+/// vor dem Wertetyp gab.
+trait InWerte {
+    fn in_werte(self) -> Werte;
+}
+
+impl<const N: usize> InWerte for [(String, String); N] {
+    fn in_werte(self) -> Werte {
+        self.into_iter()
+            .map(|(name, wert)| (name, Wert::Text(wert)))
+            .collect()
+    }
+}
+
 fn feld(name: &str, quelle: Quelle) -> Feld {
     Feld {
         name: name.into(),
@@ -22,7 +36,7 @@ fn eintrag(id: &str) -> Eintrag {
         laufzeit: Laufzeit::Stdio {
             befehl: "${pfad}/tool".into(),
             argumente: vec!["--tenant".into(), "${tenant}".into()],
-            umgebung: [("TOKEN".to_string(), "${token}".to_string())].into(),
+            umgebung: [("TOKEN".to_string(), "${token}".to_string())].in_werte(),
         },
         felder: vec![
             feld("tenant", Quelle::Server),
@@ -45,7 +59,7 @@ fn satz(id: &str, prio: i32, werte: &[(&str, &str)]) -> Satz {
             eintrag: EintragId::neu("mail"),
             werte: werte
                 .iter()
-                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .map(|(k, v)| (k.to_string(), Wert::Text(v.to_string())))
                 .collect(),
             fest: Default::default(),
         }],
@@ -146,22 +160,22 @@ fn konfig_meldet_fehlende_felder() {
 fn konfig_ersetzt_platzhalter() {
     let (g, gr, s, e) = welt(vec![satz("a", 0, &[("tenant", "x")])]);
     let soll = soll_berechnen(&g, &gr, &s, &e).unwrap();
-    let lokal = [("pfad".to_string(), "/opt".to_string())].into();
-    let geheim = [("token".to_string(), "t0p".to_string())].into();
+    let lokal = [("pfad".to_string(), "/opt".to_string())].in_werte();
+    let geheim = [("token".to_string(), "t0p".to_string())].in_werte();
     let lz = konfig_zusammensetzen(&soll.eintraege[0], &lokal, &geheim).unwrap();
     assert_eq!(
         lz,
         Laufzeit::Stdio {
             befehl: "/opt/tool".into(),
             argumente: vec!["--tenant".into(), "x".into()],
-            umgebung: [("TOKEN".to_string(), "t0p".to_string())].into(),
+            umgebung: [("TOKEN".to_string(), "t0p".to_string())].in_werte(),
         }
     );
 }
 
 #[test]
 fn ersetzen_laesst_unbekanntes_stehen() {
-    let w = [("a".to_string(), "1".to_string())].into();
+    let w = [("a".to_string(), "1".to_string())].in_werte();
     assert_eq!(ersetzen("${a}-${b}-${", &w), "1-${b}-${");
 }
 
@@ -275,12 +289,12 @@ fn link_wird_aus_feldern_gebaut() {
     };
     let leer = Werte::new();
     assert_eq!(link_aufloesen(&link, &leer), None, "ohne URL kein Knopf");
-    let w: Werte = [("url".to_string(), " https://wiki.example.de/ ".to_string())].into();
+    let w: Werte = [("url".to_string(), " https://wiki.example.de/ ".to_string())].in_werte();
     assert_eq!(
         link_aufloesen(&link, &w).as_deref(),
         Some("https://wiki.example.de/settings/api-and-access")
     );
-    let boese: Werte = [("url".to_string(), "javascript:alert(1)".to_string())].into();
+    let boese: Werte = [("url".to_string(), "javascript:alert(1)".to_string())].in_werte();
     assert_eq!(link_aufloesen(&link, &boese), None, "nur http(s)");
 }
 
@@ -297,16 +311,34 @@ fn zugangsnamen() {
     assert!(!zugangsname_gueltig(&"a".repeat(41)));
 }
 
+/// **Tool-Vertrag**: die Zugänge stehen in `QUIVER_ZUGAENGE` als
+/// `[{"name": …, "werte": {…}}]` mit Zeichenketten. Daran hängen die Werkzeuge
+/// in quiver-tools; der Abzug ist fest.
 #[test]
-fn zugaenge_json_form() {
+fn zugaenge_json_form_ist_tool_vertrag() {
     let z = vec![Zugang {
         name: "web-01".into(),
-        werte: [("host".to_string(), "10.0.0.1".to_string())].into(),
+        werte: [("host".to_string(), "10.0.0.1".to_string())].in_werte(),
     }];
     assert_eq!(
         serde_json::to_string(&z).unwrap(),
         r#"[{"name":"web-01","werte":{"host":"10.0.0.1"}}]"#
     );
+
+    // Auch ein Wahrheitswert geht als Zeichenkette hinaus – ein Werkzeug liest
+    // `BTreeMap<String, String>`.
+    let mit_schalter = vec![Zugang {
+        name: "web-02".into(),
+        werte: [("schreiben".to_string(), "true".to_string())].in_werte(),
+    }];
+    assert_eq!(
+        serde_json::to_string(&mit_schalter).unwrap(),
+        r#"[{"name":"web-02","werte":{"schreiben":"true"}}]"#
+    );
+    // Und die alte Schreibweise `values` wird weiter gelesen.
+    let gelesen: Vec<Zugang> =
+        serde_json::from_str(r#"[{"name":"web-01","values":{"host":"10.0.0.1"}}]"#).unwrap();
+    assert_eq!(gelesen[0].name, "web-01");
 }
 
 #[test]
@@ -328,13 +360,13 @@ fn feldart_und_titel_gehen_durch_json() {
         ..Default::default()
     };
     let json = serde_json::to_string(&auswahl).unwrap();
-    assert!(json.contains(r#""auswahl""#), "{json}");
+    assert!(json.contains(r#""choice""#), "{json}");
     assert_eq!(serde_json::from_str::<Feld>(&json).unwrap(), auswahl);
 }
 
 #[test]
 fn altes_feld_ohne_art_und_titel_ist_text() {
-    let json = r#"{"name":"pfad","beschreibung":"Ordner","quelle":"client","pflicht":true}"#;
+    let json = r#"{"name":"pfad","description":"Ordner","source":"client","required":true}"#;
     let feld: Feld = serde_json::from_str(json).unwrap();
     assert_eq!(feld.art, FeldArt::Text);
     assert_eq!(feld.titel, None);
@@ -457,7 +489,7 @@ fn programme_aendern_die_revision() {
         prioritaet: 0,
         eintraege: vec![SatzEintrag {
             eintrag: e.id.clone(),
-            werte: [("tenant".to_string(), "acme".to_string())].into(),
+            werte: [("tenant".to_string(), "acme".to_string())].in_werte(),
             fest: Default::default(),
         }],
     }];
@@ -517,7 +549,7 @@ fn system_und_architektur_sind_eng() {
 fn werte(paare: &[(&str, &str)]) -> Werte {
     paare
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.to_string(), Wert::Text(v.to_string())))
         .collect()
 }
 
@@ -721,7 +753,7 @@ fn vorgaben_werden_geprueft() {
     // Ein Schalter, dessen Standard „an“ ist (etwa „Zertifikat prüfen“), lässt
     // sich nicht auf „aus“ vorbelegen – das schwächte die Sicherheit.
     let mut pruefen = eintrag_mit_schalter();
-    pruefen.felder[0].standard = Some("an".into());
+    pruefen.felder[0].standard = Some(Wert::Text("an".into()));
     assert!(vorgaben_pruefen(&pruefen, &satz_eintrag(&[("schreiben", "aus")], &[])).is_err());
     assert_eq!(
         vorgaben_pruefen(

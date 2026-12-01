@@ -37,8 +37,8 @@ describe("Köpfe einer Anfrage", () => {
 });
 
 describe("Pfade", () => {
-  it("hält die Verwaltung unter /api/v1", () => {
-    expect(API_BASIS).toBe("/api/v1");
+  it("hält die Verwaltung unter /api/v2", () => {
+    expect(API_BASIS).toBe("/api/v2");
   });
 
   it("legt die Anmeldung auf dieselbe Wurzel wie die Seite", () => {

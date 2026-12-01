@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "body": {
+    "serverVersion": "0.7.0",
+    "polling": true,
+    "lastChecked": null,
+    "latestVersion": null,
+    "serverOutdated": false,
+    "outdatedClients": []
+  }
+}

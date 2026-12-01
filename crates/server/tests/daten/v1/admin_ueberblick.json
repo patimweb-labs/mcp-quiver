@@ -1,0 +1,11 @@
+{
+  "body": {
+    "eintraege": 2,
+    "geraete": 1,
+    "geraete_verbunden": 0,
+    "gruppen": 2,
+    "saetze": 1,
+    "server_version": "0.7.0"
+  },
+  "status": 200
+}

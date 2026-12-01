@@ -1,0 +1,15 @@
+{
+  "body": {
+    "email": "test@example.test",
+    "entra": [],
+    "geraete": 0,
+    "gesperrt": false,
+    "gruppen": [],
+    "name": "Test Person",
+    "oid": "66666666-7777-8888-9999-000000000000",
+    "rolle": "admin",
+    "token_stand": "gueltig",
+    "zuletzt": null
+  },
+  "status": 200
+}

@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "oid": "66666666-7777-8888-9999-000000000000",
+    "email": "test@example.test",
+    "name": "Test Person",
+    "role": "admin",
+    "locked": false,
+    "entra": [],
+    "lastActive": null,
+    "tokenState": "valid",
+    "devices": 0,
+    "groups": []
+  }
+}

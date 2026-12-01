@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "body": {
+    "user": {
+      "oid": "root",
+      "email": "root@example.test",
+      "name": "Root",
+      "role": "root",
+      "locked": false,
+      "entra": [],
+      "lastActive": "<zeit>",
+      "tokenState": "sign-in-again",
+      "devices": 0,
+      "groups": []
+    },
+    "kind": "root"
+  }
+}

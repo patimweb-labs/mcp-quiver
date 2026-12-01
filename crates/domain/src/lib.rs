@@ -22,8 +22,165 @@ pub use rechte::{Recht, Rolle};
 
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Ein Wert eines Felds: Text oder Wahrheitswert.
+///
+/// Seit 0.8 ist ein Ja/Nein in der API und in allen Konfigurationsdateien ein
+/// echtes JSON-`true`/`false`. Ein Text bleibt Text; die beiden Fälle sind
+/// sauber getrennt, statt `"an"`/`"aus"` als Text zu führen. Alte Daten
+/// (`"an"`, `"aus"`, `"ja"`, `"nein"`, `"true"`, `"false"`) werden bei
+/// Schalterfeldern als Wahrheitswert gelesen ([`Wert::ist_wahr`]).
+///
+/// In der JSON-Form ist ein [`Wert::Bool`] ein Boolean und ein [`Wert::Text`]
+/// eine Zeichenkette.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Wert {
+    Bool(bool),
+    Text(String),
+}
+
+impl Wert {
+    /// Ein Text.
+    pub fn text(wert: impl Into<String>) -> Self {
+        Wert::Text(wert.into())
+    }
+
+    /// Ein Wahrheitswert.
+    pub fn schalter(wahr: bool) -> Self {
+        Wert::Bool(wahr)
+    }
+
+    /// Der Wert als Text: ein Wahrheitswert wird `true`/`false`.
+    ///
+    /// Das ist die Form, die ein Tool in einer Umgebungsvariable sieht.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Wert::Bool(true) => "true",
+            Wert::Bool(false) => "false",
+            Wert::Text(text) => text,
+        }
+    }
+
+    /// Der Wert ohne Leerzeichen am Rand (wie auf `str`).
+    pub fn trim(&self) -> &str {
+        self.as_str().trim()
+    }
+
+    /// Ist der Wert leer? (Ein Wahrheitswert ist nie leer.)
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Wert::Bool(_) => false,
+            Wert::Text(text) => text.is_empty(),
+        }
+    }
+
+    /// Wie ein Schalter gemeint ist: `true` nur bei ausdrücklichem Einschalten
+    /// (`an`, `ja`, `1`, `true`, `ein`, `on`); alles andere ist aus.
+    ///
+    /// Damit werden alte Werte aus 0.7 (`"an"`/`"aus"`) richtig gelesen.
+    pub fn ist_wahr(&self) -> bool {
+        match self {
+            Wert::Bool(wahr) => *wahr,
+            Wert::Text(text) => matches!(
+                text.trim().to_ascii_lowercase().as_str(),
+                "an" | "ja" | "1" | "true" | "ein" | "on" | "yes"
+            ),
+        }
+    }
+
+    /// Für ein Schalterfeld: Text, der ein alter Wahrheitswert ist, wird zum
+    /// Wahrheitswert; alles andere bleibt Text.
+    pub fn als_schalter(self) -> Self {
+        match self {
+            Wert::Text(text) if ist_alte_schalterform(&text) => Wert::Bool(!matches!(
+                text.trim().to_ascii_lowercase().as_str(),
+                "aus" | "nein" | "0" | "false" | "off" | ""
+            )),
+            anderes => anderes,
+        }
+    }
+}
+
+/// Ist der Text eine der alten Schreibweisen eines Wahrheitswerts?
+pub fn ist_alte_schalterform(text: &str) -> bool {
+    matches!(
+        text.trim().to_ascii_lowercase().as_str(),
+        "an" | "aus" | "ja" | "nein" | "1" | "0" | "true" | "false" | "ein" | "on" | "off" | "yes"
+    )
+}
+
+impl std::fmt::Display for Wert {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl AsRef<str> for Wert {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl From<String> for Wert {
+    fn from(wert: String) -> Self {
+        Wert::Text(wert)
+    }
+}
+
+impl From<&str> for Wert {
+    fn from(wert: &str) -> Self {
+        Wert::Text(wert.to_string())
+    }
+}
+
+impl PartialEq<str> for Wert {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for Wert {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<Wert> for &str {
+    fn eq(&self, other: &Wert) -> bool {
+        *self == other.as_str()
+    }
+}
+
+impl PartialEq<String> for Wert {
+    fn eq(&self, other: &String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl From<bool> for Wert {
+    fn from(wert: bool) -> Self {
+        Wert::Bool(wert)
+    }
+}
+
 /// Name eines Felds → Wert.
-pub type Werte = BTreeMap<String, String>;
+pub type Werte = BTreeMap<String, Wert>;
+
+/// Eine Wertkarte aus berechneten Textpaaren.
+pub fn werte_aus_strings(paare: impl IntoIterator<Item = (String, String)>) -> Werte {
+    paare
+        .into_iter()
+        .map(|(name, wert)| (name, Wert::Text(wert)))
+        .collect()
+}
+
+/// Eine Wertkarte aus Textpaaren – die kurze Form für Vorgaben und Tests.
+pub fn werte(paare: &[(&str, &str)]) -> Werte {
+    paare
+        .iter()
+        .map(|(name, wert)| ((*name).to_string(), Wert::Text((*wert).to_string())))
+        .collect()
+}
 
 macro_rules! kennung {
     ($name:ident, $doku:literal) => {
@@ -62,29 +219,110 @@ kennung!(GeraetId, "Kennung eines Geräts (vom Server vergeben).");
 #[serde(rename_all = "kebab-case")]
 pub enum Herkunft {
     /// Von uns gebaut.
+    #[serde(rename = "own", alias = "eigen")]
     Eigen,
     /// Übernommen (Registry, npm, PyPI, Remote). Muss freigegeben sein.
+    #[serde(rename = "external", alias = "fremd")]
     Fremd,
 }
 
 /// Wie ein Eintrag läuft. Werte dürfen Platzhalter `${feld}` enthalten.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "art", rename_all = "kebab-case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Laufzeit {
     /// Ein Prozess, MCP über stdin/stdout (eigene Binaries, `npx`, `uvx`, …).
     Stdio {
+        #[serde(rename = "command", alias = "befehl")]
         befehl: String,
-        #[serde(default)]
+        #[serde(rename = "arguments", alias = "argumente", default)]
         argumente: Vec<String>,
-        #[serde(default)]
+        #[serde(rename = "environment", alias = "umgebung", default)]
         umgebung: Werte,
     },
     /// Ein entfernter MCP-Server über Streamable HTTP.
     Remote {
         url: String,
-        #[serde(default)]
+        #[serde(rename = "headers", alias = "kopfzeilen", default)]
         kopfzeilen: Werte,
     },
+}
+
+/// Serde kann den Namen eines Tag-Schlüssels nicht mit `alias` lesen. Alte
+/// Daten und alte Clients schreiben aber `art`; deshalb wird der Schlüssel vor
+/// dem Lesen umgeschrieben. Die Schattenform hält die Varianten und Felder
+/// fest; der Test `laufzeit_und_zustand_lesen_beide_schreibweisen` prüft beide
+/// Wege für jede Variante.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+enum LaufzeitDe {
+    Stdio {
+        #[serde(rename = "command", alias = "befehl")]
+        befehl: String,
+        #[serde(rename = "arguments", alias = "argumente", default)]
+        argumente: Vec<String>,
+        #[serde(rename = "environment", alias = "umgebung", default)]
+        umgebung: Werte,
+    },
+    Remote {
+        url: String,
+        #[serde(rename = "headers", alias = "kopfzeilen", default)]
+        kopfzeilen: Werte,
+    },
+}
+
+impl From<LaufzeitDe> for Laufzeit {
+    fn from(wert: LaufzeitDe) -> Self {
+        match wert {
+            LaufzeitDe::Stdio {
+                befehl,
+                argumente,
+                umgebung,
+            } => Laufzeit::Stdio {
+                befehl,
+                argumente,
+                umgebung,
+            },
+            LaufzeitDe::Remote { url, kopfzeilen } => Laufzeit::Remote { url, kopfzeilen },
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Laufzeit {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let wert = tag_schluessel_umbenennen(deserializer, "kind", &["art"])?;
+        use serde::de::Error as _;
+        LaufzeitDe::deserialize(wert)
+            .map(Into::into)
+            .map_err(D::Error::custom)
+    }
+}
+
+/// Liest einen JSON-Wert und benennt den Tag-Schlüssel um, bevor der
+/// Summentyp gelesen wird. Das ist die Verträglichkeit für Daten und Clients,
+/// die noch den deutschen Namen schreiben.
+fn tag_schluessel_umbenennen<'de, D>(
+    deserializer: D,
+    neu: &str,
+    alt: &[&str],
+) -> Result<serde_json::Value, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let mut wert = serde_json::Value::deserialize(deserializer)?;
+    if let Some(karte) = wert.as_object_mut() {
+        if !karte.contains_key(neu) {
+            for name in alt {
+                if let Some(inhalt) = karte.remove(*name) {
+                    karte.insert(neu.to_string(), inhalt);
+                    break;
+                }
+            }
+        }
+    }
+    Ok(wert)
 }
 
 /// Wer ein Feld füllt (SPEC.md §6).
@@ -96,62 +334,84 @@ pub enum Quelle {
     /// User am Gerät, steht in der Client-Konfiguration.
     Client,
     /// User am Gerät, liegt in der Tresor-Datei und verlässt das Gerät nie.
+    #[serde(rename = "secret", alias = "geheim")]
     Geheim,
 }
 
 /// Wie ein Feld im Dialog dargestellt wird (Aufgabe 16).
 ///
-/// Die JSON-Form ist extern getaggt: `"text"`, `"zahl"` … und für die
-/// Auswahl `{"auswahl":{"optionen":[{"wert":"a","anzeige":"A"}]}}`.
-/// Alte Daten ohne `art` gelten als [`FeldArt::Text`].
+/// Die JSON-Form ist extern getaggt: `"text"`, `"number"` … und für die
+/// Auswahl `{"choice":{"options":[{"value":"a","label":"A"}]}}`.
+/// Alte Daten ohne `kind` gelten als [`FeldArt::Text`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
 pub enum FeldArt {
     /// Freie Texteingabe (Standard).
     #[default]
+    #[serde(rename = "text")]
     Text,
     /// Wie Text, aber als Passwortfeld eingegeben.
+    #[serde(rename = "password", alias = "passwort")]
     Passwort,
     /// Nur Ziffern; die Prüfung geschieht beim Speichern.
+    #[serde(rename = "number", alias = "zahl")]
     Zahl,
-    /// Ein Häkchen: Wert `an` oder `aus`.
+    /// Ein Häkchen: Wert `true` oder `false`.
+    #[serde(rename = "switch", alias = "schalter")]
     Schalter,
     /// Eine Adresse, geprüft auf `http(s)://`.
     Url,
     /// Ein Ordner auf dem Gerät, gewählt über den Datei-Dialog.
+    #[serde(rename = "folder", alias = "ordner")]
     Ordner,
     /// Eine Auswahlliste aus festen Optionen.
-    Auswahl { optionen: Vec<FeldOption> },
+    #[serde(rename = "choice", alias = "auswahl")]
+    Auswahl {
+        #[serde(rename = "options", alias = "optionen")]
+        optionen: Vec<FeldOption>,
+    },
 }
 
 /// Eine Option einer [`FeldArt::Auswahl`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeldOption {
     /// Der gespeicherte Wert.
+    #[serde(rename = "value", alias = "wert")]
     pub wert: String,
     /// Was der User in der Liste sieht.
+    #[serde(rename = "label", alias = "anzeige")]
     pub anzeige: String,
 }
 
 /// Ein Konfigurationsfeld eines Eintrags.
+///
+/// Gelesen wird über [`FeldRoh`]: nur so kann der Standard eines **Schalters**
+/// nach dem Lesen zum Wahrheitswert werden – ob ein Feld ein Schalter ist,
+/// weiß man erst, wenn `kind` gelesen ist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "FeldRoh")]
 pub struct Feld {
     pub name: String,
-    #[serde(default)]
+    #[serde(rename = "description", alias = "beschreibung", default)]
     pub beschreibung: String,
+    #[serde(rename = "source", alias = "quelle")]
     pub quelle: Quelle,
-    #[serde(default = "wahr")]
+    #[serde(rename = "required", alias = "pflicht", default = "wahr")]
     pub pflicht: bool,
-    #[serde(default)]
-    pub standard: Option<String>,
+    #[serde(rename = "default", alias = "standard", default)]
+    pub standard: Option<Wert>,
     /// Optionaler Hilfe-Link neben dem Feld, z. B. „Token in Outline erstellen“.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<FeldLink>,
     /// Wie das Feld dargestellt wird; fehlt der Wert in alten Daten, gilt Text.
-    #[serde(default)]
+    #[serde(rename = "kind", alias = "art", default)]
     pub art: FeldArt,
     /// Anzeige statt des Feldnamens, z. B. „SAP-Benutzer“.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "title",
+        alias = "titel",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub titel: Option<String>,
 }
 
@@ -186,7 +446,12 @@ pub struct FeldLink {
 pub fn link_aufloesen(link: &FeldLink, werte: &Werte) -> Option<String> {
     let bereinigt: Werte = werte
         .iter()
-        .map(|(k, v)| (k.clone(), v.trim().trim_end_matches('/').to_string()))
+        .map(|(k, v)| {
+            (
+                k.clone(),
+                Wert::Text(v.as_str().trim().trim_end_matches('/').to_string()),
+            )
+        })
         .filter(|(_, v)| !v.is_empty())
         .collect();
     let url = ersetzen(&link.url, &bereinigt);
@@ -199,33 +464,118 @@ fn wahr() -> bool {
     true
 }
 
+/// Die Leseform eines Felds. Sie ist absichtlich dieselbe Struktur: gelesen
+/// wird erst, dann wird der Standard eines Schalters zum Wahrheitswert.
+#[derive(Debug, Clone, Deserialize)]
+struct FeldRoh {
+    name: String,
+    #[serde(rename = "description", alias = "beschreibung", default)]
+    beschreibung: String,
+    #[serde(rename = "source", alias = "quelle")]
+    quelle: Quelle,
+    #[serde(rename = "required", alias = "pflicht", default = "wahr")]
+    pflicht: bool,
+    #[serde(rename = "default", alias = "standard", default)]
+    standard: Option<Wert>,
+    #[serde(default)]
+    link: Option<FeldLink>,
+    #[serde(rename = "kind", alias = "art", default)]
+    art: FeldArt,
+    #[serde(rename = "title", alias = "titel", default)]
+    titel: Option<String>,
+}
+
+impl From<FeldRoh> for Feld {
+    fn from(roh: FeldRoh) -> Self {
+        let standard = if roh.art == FeldArt::Schalter {
+            roh.standard.map(Wert::als_schalter)
+        } else {
+            roh.standard
+        };
+        Feld {
+            name: roh.name,
+            beschreibung: roh.beschreibung,
+            quelle: roh.quelle,
+            pflicht: roh.pflicht,
+            standard,
+            link: roh.link,
+            art: roh.art,
+            titel: roh.titel,
+        }
+    }
+}
+
+impl Eintrag {
+    /// Die Werte der Schalterfelder dieses Eintrags als Wahrheitswert führen.
+    ///
+    /// Alte Daten schreiben `"an"`/`"aus"`; die API (v2) und alle
+    /// Konfigurationsdateien schreiben `true`/`false`. Unbekannte Feldnamen
+    /// bleiben, wie sie sind – was nicht zu einem Feld gehört, ist keine
+    /// Struktur, die dieser Eintrag kennt.
+    pub fn schalter_normalisieren(&self, werte: &mut Werte) {
+        for feld in &self.felder {
+            if feld.art != FeldArt::Schalter {
+                continue;
+            }
+            if let Some(wert) = werte.remove(&feld.name) {
+                werte.insert(feld.name.clone(), wert.als_schalter());
+            }
+        }
+    }
+
+    /// Ist das Feld ein Schalter?
+    pub fn ist_schalter(&self, name: &str) -> bool {
+        self.felder
+            .iter()
+            .any(|feld| feld.name == name && feld.art == FeldArt::Schalter)
+    }
+}
+
 /// Ein MCP-Tool in der Bibliothek.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Eintrag {
     pub id: EintragId,
     pub version: String,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
-    #[serde(default)]
+    #[serde(rename = "description", alias = "beschreibung", default)]
     pub beschreibung: String,
+    #[serde(rename = "origin", alias = "herkunft")]
     pub herkunft: Herkunft,
+    #[serde(rename = "runtime", alias = "laufzeit")]
     pub laufzeit: Laufzeit,
-    #[serde(default)]
+    #[serde(rename = "fields", alias = "felder", default)]
     pub felder: Vec<Feld>,
     /// Abgeschaltet: bleibt in Bibliothek und Sätzen, wird aber auf keinem Gerät
     /// ausgeführt. Fehlt das Feld (ältere Daten), gilt der Eintrag als aktiv.
-    #[serde(default = "wahr")]
+    #[serde(rename = "active", alias = "aktiv", default = "wahr")]
     pub aktiv: bool,
     /// Braucht das Tool eine Anmeldung des Users (z. B. Microsoft im Browser)?
     /// Dann bietet das Client-Fenster „Anmelden“ an; ein Agent löst sie nie aus.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "signIn",
+        alias = "anmeldung",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub anmeldung: Option<Anmeldung>,
     /// Hat das Tool eine eigene Einrichtungsseite (Profile, Zugänge)? Dann bietet
     /// das Client-Fenster „Einrichten“ an. Zugangsdaten gehen so nie durch einen Agenten.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "setup",
+        alias = "einrichtung",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub einrichtung: Option<Einrichtung>,
     /// Mehrere gleichartige Zugänge (z. B. SSH-Verbindungen), die der User im
     /// Client-Fenster nach und nach anlegt. Siehe [`Mehrfach`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "multiple",
+        alias = "mehrfach",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub mehrfach: Option<Mehrfach>,
 }
 
@@ -240,9 +590,12 @@ pub struct Eintrag {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mehrfach {
     /// Überschrift der Liste, z. B. „Verbindungen“.
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
     /// Bezeichnung eines Elements, z. B. „Verbindung“.
+    #[serde(rename = "singular", alias = "einzahl")]
     pub einzahl: String,
+    #[serde(rename = "fields", alias = "felder")]
     pub felder: Vec<Feld>,
 }
 
@@ -253,7 +606,23 @@ pub const MEHRFACH_UMGEBUNG: &str = "QUIVER_ZUGAENGE";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Zugang {
     pub name: String,
+    /// **Tool-Vertrag, unverändert:** der Schlüssel heißt `werte`, die Werte
+    /// sind Zeichenketten. Ein Schalter wird hier `true`/`false` geschrieben.
+    #[serde(rename = "werte", alias = "values", serialize_with = "als_text_karte")]
     pub werte: Werte,
+}
+
+/// Eine Wertkarte als Karte von Zeichenketten schreiben (Tool-Vertrag).
+fn als_text_karte<S>(karte: &Werte, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    use serde::ser::SerializeMap;
+    let mut karte_aus = serializer.serialize_map(Some(karte.len()))?;
+    for (name, wert) in karte {
+        karte_aus.serialize_entry(name, wert.as_str())?;
+    }
+    karte_aus.end()
 }
 
 /// Namen von Zugängen: `a-z0-9-_`, 1–40 Zeichen, eindeutig.
@@ -279,6 +648,7 @@ pub fn zugangsname_gleich(a: &str, b: &str) -> bool {
 /// Beispiel quiver-outline: `["einrichten"]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Einrichtung {
+    #[serde(rename = "run", alias = "einrichten")]
     pub einrichten: Vec<String>,
 }
 
@@ -290,11 +660,13 @@ pub struct Einrichtung {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Anmeldung {
     /// Öffnet den Browser, wartet auf die Anmeldung, Exit 0 = angemeldet.
+    #[serde(rename = "login", alias = "anmelden")]
     pub anmelden: Vec<String>,
     /// Exit 0 = angemeldet, Exit 1 = nicht angemeldet, sonst Fehler.
     /// Die erste Zeile von stdout ist der Anzeigename des Kontos (optional).
     pub status: Vec<String>,
     /// Exit 0 = abgemeldet.
+    #[serde(rename = "logout", alias = "abmelden")]
     pub abmelden: Vec<String>,
 }
 
@@ -303,23 +675,31 @@ pub struct Anmeldung {
 #[serde(rename_all = "kebab-case")]
 pub enum Vorgabe {
     /// Vorbelegt, der User darf sie am Gerät ändern.
+    #[serde(rename = "suggestion", alias = "vorschlag")]
     Vorschlag,
     /// Sichtbar, aber nicht änderbar: „von deiner Firma vorgegeben“.
+    #[serde(rename = "fixed", alias = "fest")]
     Fest,
 }
 
 /// Ein Eintrag in einem Satz, mit den Werten, die der Admin vorbelegt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SatzEintrag {
+    #[serde(rename = "entry", alias = "eintrag")]
     pub eintrag: EintragId,
     /// Vorbelegte Werte. Geheime Felder gehören nicht hierher (der Server
     /// lehnt sie ab, [`vorgaben_pruefen`]).
-    #[serde(default)]
+    #[serde(rename = "values", alias = "werte", default)]
     pub werte: Werte,
     /// Felder aus `werte`, die **fest** gelten (Aufgabe 36). Alle übrigen
     /// Werte sind Vorschläge. Fehlt die Liste (ältere Daten), ist alles ein
     /// Vorschlag.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(
+        rename = "fixed",
+        alias = "fest",
+        default,
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
     pub fest: BTreeSet<String>,
 }
 
@@ -338,11 +718,12 @@ impl SatzEintrag {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Satz {
     pub id: SatzId,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
     /// Bei widersprüchlichen Werten gewinnt die höhere Priorität (SPEC.md §5).
-    #[serde(default)]
+    #[serde(rename = "priority", alias = "prioritaet", default)]
     pub prioritaet: i32,
-    #[serde(default)]
+    #[serde(rename = "entries", alias = "eintraege", default)]
     pub eintraege: Vec<SatzEintrag>,
 }
 
@@ -350,8 +731,9 @@ pub struct Satz {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Gruppe {
     pub id: GruppeId,
+    #[serde(rename = "title", alias = "titel")]
     pub titel: String,
-    #[serde(default)]
+    #[serde(rename = "sets", alias = "saetze", default)]
     pub saetze: Vec<SatzId>,
     /// Entra-Objekt-Ids, die auf diese Gruppe abgebildet werden (Aufgabe 20).
     /// Namen sind änderbar und deshalb keine Grundlage für Rechte.
@@ -360,7 +742,12 @@ pub struct Gruppe {
     /// Rolle, die Mitglieder dieser Gruppe bekommen (Aufgabe 24). Höchste
     /// gilt. `None` heißt: diese Gruppe vergibt keine Rolle. Der Server legt
     /// eine Gruppe aus Entra **nie** mit einer Rolle an.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "role",
+        alias = "rolle",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rolle: Option<Rolle>,
 }
 
@@ -369,9 +756,9 @@ pub struct Gruppe {
 pub struct Geraet {
     pub id: GeraetId,
     pub name: String,
-    #[serde(default)]
+    #[serde(rename = "groups", alias = "gruppen", default)]
     pub gruppen: Vec<GruppeId>,
-    #[serde(default)]
+    #[serde(rename = "locked", alias = "gesperrt", default)]
     pub gesperrt: bool,
 }
 
@@ -440,6 +827,7 @@ pub struct Programm {
     /// Betreiber selbst abgelegt hat.
     pub version: String,
     /// Größe in Bytes.
+    #[serde(rename = "size", alias = "groesse")]
     pub groesse: u64,
     /// SHA-256 über die Datei, klein und hexadezimal.
     pub sha256: String,
@@ -504,13 +892,20 @@ pub fn verteiltes_programm(befehl: &str) -> Option<String> {
 /// Was auf einem Gerät laufen soll: Eintrag + vom Server gefüllte Werte.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SollEintrag {
+    #[serde(rename = "entry", alias = "eintrag")]
     pub eintrag: Eintrag,
     /// Felder mit `Quelle::Server` und die Vorschläge bzw. festen Vorgaben
     /// für Felder mit Quelle „Gerät“ (Aufgabe 36). Geheimes steht hier nie.
+    #[serde(rename = "values", alias = "werte")]
     pub werte: Werte,
     /// Felder aus `werte`, die fest gelten. Fehlt die Liste (ältere Server),
     /// ist alles ein Vorschlag.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[serde(
+        rename = "fixed",
+        alias = "fest",
+        default,
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
     pub fest: BTreeSet<String>,
 }
 
@@ -538,7 +933,7 @@ impl SollEintrag {
         let wert = self
             .werte
             .get(name)
-            .map(String::as_str)
+            .map(|wert| wert.as_str())
             .filter(|wert| !wert.is_empty())?;
         let art = if self.fest.contains(name) {
             Vorgabe::Fest
@@ -571,10 +966,20 @@ impl SollEintrag {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vorgaben {
     /// Fest: sichtbar, nicht änderbar („von deiner Firma vorgegeben“).
-    #[serde(default, skip_serializing_if = "Werte::is_empty")]
+    #[serde(
+        rename = "fixed",
+        alias = "fest",
+        default,
+        skip_serializing_if = "Werte::is_empty"
+    )]
     pub fest: Werte,
     /// Vorschlag: vorbelegt, der User darf ihn ändern.
-    #[serde(default, skip_serializing_if = "Werte::is_empty")]
+    #[serde(
+        rename = "suggestion",
+        alias = "vorschlag",
+        default,
+        skip_serializing_if = "Werte::is_empty"
+    )]
     pub vorschlag: Werte,
 }
 
@@ -595,12 +1000,13 @@ impl Vorgaben {
 pub struct Soll {
     /// Fingerabdruck über alle Einträge und Programme; gleich = nichts zu tun.
     pub revision: String,
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: Vec<SollEintrag>,
     /// Die Programme, die der Server für dieses Gerät und **sein** System
     /// bereithält (Aufgabe 37). Welches Programm zu welchem Eintrag gehört,
     /// sagt der Programmname im Befehl des Eintrags. Ein Eintrag, dessen
     /// Programm hier fehlt, gibt es für dieses System nicht.
-    #[serde(default)]
+    #[serde(rename = "programs", alias = "programme", default)]
     pub programme: Vec<Programm>,
 }
 
@@ -733,13 +1139,18 @@ pub fn soll_berechnen(
                 if feld.quelle == Quelle::Geheim || wert.is_empty() {
                     continue;
                 }
+                let wert = if feld.art == FeldArt::Schalter {
+                    wert.clone().als_schalter()
+                } else {
+                    wert.clone()
+                };
                 let fest = se.fest.contains(name);
                 match felder
                     .get(name)
                     .map(|g| (g.prioritaet, g.wert.clone(), g.fest))
                 {
                     Some((p, _, _)) if p > satz.prioritaet => {}
-                    Some((p, alt, _)) if p == satz.prioritaet && alt != *wert => {
+                    Some((p, alt, _)) if p == satz.prioritaet && alt != wert => {
                         return Err(SollFehler::Widerspruch {
                             eintrag: eintrag.id.clone(),
                             feld: name.clone(),
@@ -762,7 +1173,7 @@ pub fn soll_berechnen(
                             Gewaehlt {
                                 prioritaet: satz.prioritaet,
                                 satz: satz.id.clone(),
-                                wert: wert.clone(),
+                                wert,
                                 fest,
                             },
                         );
@@ -797,7 +1208,7 @@ pub fn soll_berechnen(
 struct Gewaehlt {
     prioritaet: i32,
     satz: SatzId,
-    wert: String,
+    wert: Wert,
     fest: bool,
 }
 
@@ -833,8 +1244,13 @@ pub fn vorgaben_pruefen(eintrag: &Eintrag, satz_eintrag: &SatzEintrag) -> Result
         }
         if feld.art == FeldArt::Schalter && feld.quelle != Quelle::Server {
             if let Some(wert) = wert.filter(|wert| !wert.is_empty()) {
-                let sicher = schalter_stellung(feld.standard.as_deref().unwrap_or("aus"));
-                if schalter_stellung(wert) != sicher {
+                let sicher = schalter_stellung(
+                    feld.standard
+                        .as_ref()
+                        .map(|wert| wert.as_str())
+                        .unwrap_or("aus"),
+                );
+                if schalter_stellung(wert.as_str()) != sicher {
                     return Err(format!(
                         "Der Schalter „{}“ von {} lässt sich nur auf „{sicher}“ vorbelegen",
                         feld.name, eintrag.id
@@ -859,7 +1275,9 @@ pub fn vorgaben_pruefen(eintrag: &Eintrag, satz_eintrag: &SatzEintrag) -> Result
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FehlendesFeld {
     pub name: String,
+    #[serde(rename = "description", alias = "beschreibung")]
     pub beschreibung: String,
+    #[serde(rename = "source", alias = "quelle")]
     pub quelle: Quelle,
 }
 
@@ -886,7 +1304,7 @@ pub fn konfig_zusammensetzen(
             Quelle::Server => None,
         }
         .cloned()
-        .filter(|w| !w.is_empty());
+        .filter(|wert| !wert.is_empty());
         // Geheimes gibt der Server nie vor – auch nicht, wenn alte Daten es
         // enthielten.
         let vom_server = if feld.quelle == Quelle::Geheim {
@@ -895,9 +1313,9 @@ pub fn konfig_zusammensetzen(
             soll.vorgabe(&feld.name)
         };
         let wert = match (vom_server, am_geraet) {
-            (Some((Vorgabe::Fest, wert)), _) => Some(wert.to_string()),
+            (Some((Vorgabe::Fest, wert)), _) => Some(Wert::Text(wert.to_string())),
             (_, Some(wert)) => Some(wert),
-            (Some((Vorgabe::Vorschlag, wert)), None) => Some(wert.to_string()),
+            (Some((Vorgabe::Vorschlag, wert)), None) => Some(Wert::Text(wert.to_string())),
             (None, None) => None,
         }
         .or_else(|| feld.standard.clone());
@@ -911,15 +1329,19 @@ pub fn konfig_zusammensetzen(
                 quelle: feld.quelle,
             }),
             None => {
-                werte.insert(feld.name.clone(), String::new());
+                werte.insert(feld.name.clone(), Wert::Text(String::new()));
             }
         }
     }
     if !fehlend.is_empty() {
         return Err(fehlend);
     }
-    let r = |s: &String| ersetzen(s, &werte);
-    let rm = |m: &Werte| m.iter().map(|(k, v)| (k.clone(), r(v))).collect();
+    let r = |s: &str| ersetzen(s, &werte);
+    let rm = |m: &Werte| {
+        m.iter()
+            .map(|(k, v)| (k.clone(), Wert::Text(r(v.as_str()))))
+            .collect()
+    };
     Ok(match &soll.eintrag.laufzeit {
         Laufzeit::Stdio {
             befehl,
@@ -927,7 +1349,7 @@ pub fn konfig_zusammensetzen(
             umgebung,
         } => Laufzeit::Stdio {
             befehl: r(befehl),
-            argumente: argumente.iter().map(r).collect(),
+            argumente: argumente.iter().map(|a| r(a)).collect(),
             umgebung: rm(umgebung),
         },
         Laufzeit::Remote { url, kopfzeilen } => Laufzeit::Remote {
@@ -948,7 +1370,7 @@ pub fn ersetzen(text: &str, werte: &Werte) -> String {
             Some(ende) => {
                 let name = &nach[..ende];
                 match werte.get(name) {
-                    Some(w) => aus.push_str(w),
+                    Some(w) => aus.push_str(w.as_str()),
                     None => aus.push_str(&rest[start..start + 2 + ende + 1]),
                 }
                 rest = &nach[ende + 1..];
@@ -965,10 +1387,13 @@ pub fn ersetzen(text: &str, werte: &Werte) -> String {
 
 /// Was der Client tun muss.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "art", content = "eintrag", rename_all = "kebab-case")]
+#[serde(tag = "kind", content = "entry", rename_all = "kebab-case")]
 pub enum Aktion {
+    #[serde(rename = "start", alias = "starten")]
     Starten(EintragId),
+    #[serde(rename = "restart", alias = "neustarten")]
     Neustarten(EintragId),
+    #[serde(rename = "stop", alias = "stoppen")]
     Stoppen(EintragId),
 }
 

@@ -1,0 +1,6 @@
+{
+  "status": 403,
+  "body": {
+    "error": "diese Rolle darf nicht: Bibliothek, Sätze, Gruppen und alle Geräte verwalten"
+  }
+}

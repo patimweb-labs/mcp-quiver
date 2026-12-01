@@ -15,7 +15,7 @@ des Releases aktualisieren; den Entwurf begründet
 | Stück | Wo |
 | --- | --- |
 | Server fragt | GitHub-Release des Repositories, höchstens alle 6 Stunden, Streuung bis 30 min |
-| Schalter | `QUIVER_UPDATES=an\|aus` (Vorgabe `an`) — schaltet die Abfrage **und** die Paketauslieferung |
+| Schalter | `QUIVER_UPDATES=true\|false` (Vorgabe `true`; alte Werte `an`/`aus` werden weiter gelesen) — schaltet die Abfrage **und** die Paketauslieferung |
 | Kennung / Nutzdaten | keine — ein anonymer GET, sonst nichts |
 | Gemerkt in | Tabelle `update_stand` (Schema 6), damit ein Neustart nicht sofort wieder fragt |
 | Server legt ab | das Paket unter `<data>/updates/<version>/`, geprüft gegen `SHA256SUMS` |
@@ -140,7 +140,7 @@ ausgerollt (Container-Abbild) — siehe [betrieb.de.md](betrieb.de.md).
 | Fall | Verhalten |
 | --- | --- |
 | GitHub nicht erreichbar | letzter bekannter Stand bleibt, der Fehler steht in der Verwaltung; keine Knöpfe |
-| `QUIVER_UPDATES=aus` | niemand fragt und nichts wird ausgeliefert; die Verwaltung sagt es |
+| `QUIVER_UPDATES=false` | niemand fragt und nichts wird ausgeliefert; die Verwaltung sagt es |
 | noch keine Antwort | Client zeigt nichts; Verwaltung sagt „noch nicht gefragt“ |
 | unlesbare Version | abgelehnt, protokolliert, nichts wird gezeigt |
 | Prüfsumme falsch | der Server liefert nicht, der Client tauscht nicht; Meldung im Fenster |
@@ -167,7 +167,7 @@ Profil beim ersten Start einmalig um, und alte Namen werden weiter gelesen.
 
 | 0.7 | 0.8 |
 | --- | --- |
-| `<Profil>/zustand.json` | `<Profil>/state.json` (Schlüssel englisch; alte werden gelesen) |
+| `<Profil>/zustand.json` | `<Profil>/state.json` (Schlüssel camelCase/englisch; alte werden gelesen; Wahrheitswerte `true`/`false`) |
 | `<Profil>/oberflaeche.json` | `<Profil>/ui.json` |
 | `<Profil>/tresor/` | `<Profil>/vault/` (`tresor.json` → `vault.json`, `tresor.schluessel` → `vault.key`, `tresor.sperre` → `vault.lock`) |
 | `<Profil>/protokoll/` | `<Profil>/logs/` (`aufrufe-*` → `calls-*`, `prozesse-*` → `processes-*`) |

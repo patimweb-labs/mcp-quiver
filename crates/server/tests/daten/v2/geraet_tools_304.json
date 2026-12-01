@@ -1,0 +1,12 @@
+{
+  "status": 304,
+  "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "content-length": "0",
+    "etag": "\"5bbdc1c4a5d133287721706e591f7775ec9b36bc5d6037ab30028af4a8cc75bf\"",
+    "cache-control": "no-store"
+  },
+  "bytes": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "body": null
+}

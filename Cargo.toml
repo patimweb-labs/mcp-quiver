@@ -28,7 +28,11 @@ quiver-client = { path = "crates/client" }
 quiver-oberflaeche = { path = "crates/oberflaeche" }
 
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `preserve_order`: die Reihenfolge der Schlüssel bleibt, wie sie entsteht.
+# Die Übersetzung nach v1 baut die Antwort Schlüssel für Schlüssel um; ohne
+# diese Zusage käme sie alphabetisch sortiert heraus und wäre nicht mehr
+# byte-gleich zu dem, was 0.7.0 ausgeliefert hat.
+serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 anyhow = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync", "process", "fs", "io-util"] }

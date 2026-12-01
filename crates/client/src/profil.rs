@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 pub struct Agent {
     pub id: String,
     pub name: String,
+    /// Der Hash des Agent-Tokens (nie das Token selbst).
+    #[serde(rename = "tokenHash", alias = "token_hash")]
     pub token_hash: String,
 }
 
@@ -27,7 +29,12 @@ pub struct Agent {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Profil {
     /// Adresse des Servers, z. B. `http://127.0.0.1:8080`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "serverUrl",
+        alias = "server_url",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub server_url: Option<String>,
     /// Das eigene Gerät (kommt aus der Anmeldung).
     #[serde(
@@ -48,7 +55,7 @@ pub struct Profil {
     pub benutzer: Option<String>,
     /// Werte von Feldern mit `Quelle::Client`, je Eintrag.
     #[serde(
-        rename = "local_values",
+        rename = "localValues",
         alias = "lokale_werte",
         default,
         skip_serializing_if = "BTreeMap::is_empty"
@@ -81,7 +88,7 @@ pub struct Profil {
     pub soll: Option<Soll>,
     /// Dürfen Agenten Inhalte im Protokoll sehen (Aufgabe 17)? Standard: aus.
     #[serde(
-        rename = "log_for_agents",
+        rename = "logForAgents",
         alias = "protokoll_fuer_agenten",
         default,
         skip_serializing_if = "is_false"
@@ -92,7 +99,7 @@ pub struct Profil {
     /// startet einen Eintrag, der hier steht. `serde(default)` hält alte
     /// Dateien lesbar.
     #[serde(
-        rename = "disabled_on_device",
+        rename = "disabledOnDevice",
         alias = "am_geraet_aus",
         default,
         skip_serializing_if = "BTreeSet::is_empty"
@@ -101,7 +108,7 @@ pub struct Profil {
     /// Frist je Werkzeugaufruf in Sekunden, je Eintrag (Paket 3). Fehlt ein
     /// Eintrag, gelten 120 s; erlaubt sind 1–900 s.
     #[serde(
-        rename = "call_timeouts",
+        rename = "callTimeouts",
         alias = "aufruf_fristen",
         default,
         skip_serializing_if = "BTreeMap::is_empty"
@@ -250,15 +257,14 @@ mod tests {
         assert_eq!(profil.server_url, None);
         profil.server_url = Some("http://127.0.0.1:8080".into());
         profil.benutzer = Some("test@example.test".into());
-        profil.lokale_werte.insert(
-            "echo".into(),
-            Werte::from([("PFAD".to_string(), "/tmp".to_string())]),
-        );
+        profil
+            .lokale_werte
+            .insert("echo".into(), quiver_domain::werte(&[("PFAD", "/tmp")]));
         profil.zugaenge.insert(
             "ssh".into(),
             BTreeMap::from([(
                 "web-01".to_string(),
-                Werte::from([("host".to_string(), "web-01.example".to_string())]),
+                quiver_domain::werte(&[("host", "web-01.example")]),
             )]),
         );
         profil.agenten.push(Agent {
@@ -318,20 +324,22 @@ mod tests {
             protokoll_fuer_agenten: true,
             ..Profil::default()
         };
-        profil.lokale_werte.insert(
-            "echo".into(),
-            Werte::from([("PFAD".to_string(), "/tmp".to_string())]),
-        );
+        profil
+            .lokale_werte
+            .insert("echo".into(), quiver_domain::werte(&[("PFAD", "/tmp")]));
         profil.am_geraet_aus.insert("graph".into());
         profil.speichern(&ordner).expect("schreibbar");
         let text = std::fs::read_to_string(ordner.join(crate::migration::STATE)).unwrap();
         let wert: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(wert["user"], "test@example.test");
-        assert!(wert["local_values"]["echo"]["PFAD"].is_string());
-        assert_eq!(wert["disabled_on_device"][0], "graph");
-        assert_eq!(wert["log_for_agents"], true);
+        assert!(wert["localValues"]["echo"]["PFAD"].is_string());
+        assert_eq!(wert["disabledOnDevice"][0], "graph");
+        assert_eq!(wert["logForAgents"], true);
         assert!(wert.get("benutzer").is_none(), "{text}");
         assert!(wert.get("lokale_werte").is_none(), "{text}");
+        assert!(wert.get("local_values").is_none(), "{text}");
+        assert!(wert.get("disabled_on_device").is_none(), "{text}");
+        assert!(wert.get("log_for_agents").is_none(), "{text}");
         std::fs::remove_dir_all(&ordner).ok();
     }
 

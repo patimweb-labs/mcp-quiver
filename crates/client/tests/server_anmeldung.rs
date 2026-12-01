@@ -890,7 +890,7 @@ async fn stummer_server(erste_revision: String) -> String {
     let abrufe = Arc::new(AtomicUsize::new(0));
     let router = Router::new()
         .route(
-            "/api/v1/geraet/soll",
+            "/api/v2/device/desired",
             get({
                 let abrufe = abrufe.clone();
                 move || {
@@ -916,14 +916,14 @@ async fn stummer_server(erste_revision: String) -> String {
             }),
         )
         .route(
-            "/api/v1/geraet/ereignisse",
+            "/api/v2/device/events",
             get({
                 let revision = erste_revision.clone();
                 move || {
                     let revision = revision.clone();
                     async move {
                         let anfang = futures_util::stream::once(async move {
-                            Ok::<_, std::io::Error>(format!("event: soll\ndata: {revision}\n\n"))
+                            Ok::<_, std::io::Error>(format!("event: desired\ndata: {revision}\n\n"))
                         });
                         // Danach offen und still: kein Ereignis, kein Byte.
                         let koerper = anfang.chain(futures_util::stream::pending()).boxed();
@@ -937,7 +937,7 @@ async fn stummer_server(erste_revision: String) -> String {
             }),
         )
         .route(
-            "/api/v1/geraet/meldung",
+            "/api/v2/device/report",
             post(|| async { StatusCode::NO_CONTENT }),
         );
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))

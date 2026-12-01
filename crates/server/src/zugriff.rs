@@ -201,7 +201,12 @@ pub const ROUTEN: &[Route] = &[
 ];
 
 /// Das Recht zu Methode und Pfadmuster. `None` heißt: **gesperrt**.
+///
+/// Ein v2-Weg wird auf seinen v1-Weg zurückgeführt ([`crate::pfade::als_v1`]):
+/// beide Fassungen haben **ein** Recht, und eine Route kann nicht in der einen
+/// Fassung ohne Eintrag dastehen.
 pub fn zugriff(methode: &str, pfad: &str) -> Option<Zugriff> {
+    let pfad = crate::pfade::als_v1(pfad);
     ROUTEN
         .iter()
         .find(|route| route.methode == methode && route.pfad == pfad)
@@ -233,18 +238,20 @@ pub(crate) async fn wache(
     else {
         return Ok(next.run(req).await);
     };
+    // In der Tabelle stehen die v1-Wege; v2 wird darauf zurückgeführt.
+    let kanonisch = crate::pfade::als_v1(&pfad).to_string();
     // Genau diese Methode auf genau diesem Pfad – sonst gesperrt. Eine Methode,
     // die nicht in der Tabelle steht, erbt **nie** das Recht einer anderen
     // Methode desselben Pfades (wer eine Route anhängt und die Tabelle
     // vergisst, merkt es hier mit 403 statt mit einer stillen Freigabe).
-    let Some(zugriff) = zugriff(&methode, &pfad) else {
+    let Some(zugriff) = zugriff(&methode, &kanonisch) else {
         // Den Pfad gibt es, nur nicht mit dieser Methode: 405 – ohne dass ein
         // Handler läuft und ohne das Recht einer anderen Methode zu leihen.
         // Erst die Anmeldung und **jedes** Recht der Routen dieses Pfades (das
         // strengste gilt), dann 405 – so verrät die Antwort Fremden nichts.
         let gleiche: Vec<Zugriff> = ROUTEN
             .iter()
-            .filter(|route| route.pfad == pfad)
+            .filter(|route| route.pfad == kanonisch)
             .map(|route| route.zugriff)
             .collect();
         if !gleiche.is_empty() {

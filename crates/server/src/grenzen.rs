@@ -71,7 +71,11 @@ fn pruefe_karte(wo: &str, karte: &Werte) -> Result<(), String> {
     }
     for (name, wert) in karte {
         pruefe_text(&format!("{wo}: Name „{name}\""), name, NAME_MAX)?;
-        pruefe_text(&format!("{wo}: Wert zu „{name}\""), wert, UMGEBUNGSWERT_MAX)?;
+        pruefe_text(
+            &format!("{wo}: Wert zu „{name}\""),
+            wert.as_str(),
+            UMGEBUNGSWERT_MAX,
+        )?;
     }
     Ok(())
 }
@@ -142,10 +146,10 @@ pub fn eintrag_pruefen(eintrag: &Eintrag) -> Result<(), String> {
                 TITEL_MAX,
             )?;
         }
-        if let Some(standard) = feld.standard.as_deref() {
+        if let Some(standard) = feld.standard.as_ref() {
             pruefe_text(
                 &format!("Standard von Feld „{}“", feld.name),
-                standard,
+                standard.as_str(),
                 UMGEBUNGSWERT_MAX,
             )?;
         }
@@ -354,7 +358,10 @@ mod tests {
         let mut viel = eintrag();
         if let Laufzeit::Stdio { umgebung, .. } = &mut viel.laufzeit {
             for i in 0..=UMGEBUNG_MAX {
-                umgebung.insert(format!("Q{i}"), String::from("x"));
+                umgebung.insert(
+                    format!("Q{i}"),
+                    quiver_domain::Wert::Text(String::from("x")),
+                );
             }
         }
         assert!(eintrag_pruefen(&viel).unwrap_err().contains("Umgebung"));

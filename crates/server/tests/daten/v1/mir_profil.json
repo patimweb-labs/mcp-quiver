@@ -1,0 +1,12 @@
+{
+  "body": {
+    "email": "root@example.test",
+    "geraete": 0,
+    "gruppen": [],
+    "name": "Root",
+    "oid": "root",
+    "rolle": "root",
+    "tools": 0
+  },
+  "status": 200
+}
