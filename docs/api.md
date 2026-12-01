@@ -6,8 +6,8 @@ quiver-server speaks two versions of the same contract:
 
 | Version | Prefix | Names | Who uses it |
 | --- | --- | --- | --- |
-| **v1** | `/api/v1` | German (`titel`, `quelle`, `zustand`, `laeuft`, …) | already shipped clients 0.6.x / 0.7.x and the admin UI up to 0.7 |
-| **v2** | `/api/v2` | English (`title`, `source`, `state`, `running`, …) | clients from 0.8 on, new admin UI |
+| **v1** | `/api/v1` | German (`titel`, `quelle`, `zustand`, `laeuft`, …) | already shipped clients 0.6.x / 0.7.x |
+| **v2** | `/api/v2` | English camelCase (`title`, `source`, `state`, `running`, …) | clients and admin UI from 0.8 on |
 
 **v1 stays byte for byte the same, at least until 1.0.** It is not deprecated
 in 0.8: it is frozen. Both versions call the same handlers, share the same
@@ -19,6 +19,36 @@ the types serialize English, and the answers under `/api/v1` are translated
 back. Only **structure keys** and **tag values** are translated — titles,
 descriptions, field names and field values are data of the admin and stay as
 they are.
+
+## Naming convention
+
+**JSON is camelCase.** That holds for the API v2 (`desiredRevision`,
+`lastSeen`, `signIn`) and for every file the client writes:
+
+| File | Examples |
+| --- | --- |
+| `state.json` | `serverUrl`, `localValues`, `disabledOnDevice`, `logForAgents`, `callTimeouts`, `tokenHash` |
+| `ui.json` | `theme`, `language` |
+| `trust.json` | `programs`, `commands` |
+| `update-pending.json` | `target`, `backup`, `attempts` |
+| `update-restart.json` | a path (a JSON string) |
+| `logs/calls-*.jsonl` | `durationMs`, `responseSize` |
+| `logs/processes-*.jsonl` | `time`, `entry`, `text` |
+| export `mcp-quiver/settings` v2 | `entries`, `values`, `disabledOnDevice` |
+
+**A truth value is JSON `true`/`false`** — never the strings `"an"`, `"aus"`,
+`"ja"` or `"nein"`. This holds for switches in local values, in the desired
+state, per device and in the export. Old text values from 0.7 are read as
+booleans and written back as booleans. Tools receive `true`/`false` as the
+environment value.
+
+**The one exception is policy.** `policy.json` and the ADMX/registry policies
+keep their policy names (`ServerUrl`, `Autostart`, `UpdateNotice`,
+`UpdateOffer`) because they mirror Intune. JSON inside the client is
+camelCase; policy names are policy names.
+
+German names from 0.7 and the snake_case spellings of unreleased PR #34 are
+readable as aliases where they existed; new files are written camelCase only.
 
 ## Endpoints
 

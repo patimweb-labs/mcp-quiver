@@ -157,7 +157,7 @@ profile once on first start, and old names are still read.
 
 | 0.7 | 0.8 |
 | --- | --- |
-| `<profile>/zustand.json` | `<profile>/state.json` (English keys; old ones are read) |
+| `<profile>/zustand.json` | `<profile>/state.json` (camelCase English keys; old ones are read; truth values `true`/`false`) |
 | `<profile>/oberflaeche.json` | `<profile>/ui.json` |
 | `<profile>/tresor/` | `<profile>/vault/` (`tresor.json` → `vault.json`, `tresor.schluessel` → `vault.key`, `tresor.sperre` → `vault.lock`) |
 | `<profile>/protokoll/` | `<profile>/logs/` (`aufrufe-*` → `calls-*`, `prozesse-*` → `processes-*`) |

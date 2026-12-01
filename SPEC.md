@@ -172,7 +172,8 @@ Vorschlag bewusst ändert, hat wieder einen Wert am Gerät, den der Admin nicht
 mehr sieht.
 
 **Festlegung: Sicherung der Geräte-Angaben.** Export und Import schreiben eine
-JSON-Datei (`format: mcp-quiver/einstellungen`, `version: 1`) mit den Werten und
+JSON-Datei (`format: mcp-quiver/settings`, `version: 2`, camelCase; Format 1
+`mcp-quiver/einstellungen` wird weiter gelesen) mit den Werten und
 Zugangslisten je Eintrag; mit Passwort zusätzlich die Geheimnisse aus dem
 Tresor, verschlüsselt mit XChaCha20-Poly1305 unter einem Schlüssel aus Argon2id
 (m = 64 MiB, t = 3, p = 1, Salz 16 Byte, Passwort mindestens 8 Zeichen). Die
@@ -180,12 +181,38 @@ Datei wird mit den Rechten 0600 geschrieben. Geräte-Token, Agent-Tokens und die
 Anmeldungen der Tools selbst sind nie enthalten — sie gehören zum Gerät bzw. zur
 Anmeldung. Der Import mischt statt zu ersetzen, überspringt Einträge, die das
 Gerät nicht kennt, und startet die betroffenen Einträge neu. Die Wahl „auf
-diesem Gerät abgeschaltet“ (`am_geraet_aus`, Abschnitt 9) steht mit in der Datei
+diesem Gerät abgeschaltet“ (`disabledOnDevice`, Abschnitt 9) steht mit in der Datei
 und in der Vorschau; ein Import schaltet damit aus, aber nie ein.
 
 *Preis:* eine zusätzliche Abhängigkeit (`argon2`) und ein Dateiformat, das
 versioniert bleibt. Wer das Passwort vergisst, kommt an die Geheimnisse der
 Sicherung nicht mehr heran; ohne Passwort ist die Datei offen lesbar.
+
+**Festlegung: Namenskonvention.** JSON ist **camelCase** – in der API v2
+(`desiredRevision`, `lastSeen`, `signIn`) und in jeder Datei, die der Client
+schreibt (`serverUrl`, `localValues`, `disabledOnDevice`, `callTimeouts`,
+`durationMs`, `responseSize`), ebenso im Export `mcp-quiver/settings` v2. Ein
+Wahrheitswert ist JSON `true`/`false`, nie `"an"`/`"aus"`; an die Tools geht
+`true`/`false` als Umgebungsvariable, und alte Textwerte aus 0.7 werden beim
+Lesen zu Bool. Deutsche Namen aus 0.7 bleiben als Alias lesbar; die
+snake_case-Namen des unveröffentlichten PR #34 brauchen keinen Alias. Die
+einzige Ausnahme sind die Richtliniennamen in `policy.json` und in
+ADMX/Registry (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`): sie
+spiegeln Intune.
+
+*Preis:* eine zweite Schreibweise ist nirgends erlaubt; wer alte Daten liest,
+muss die Aliase pflegen, und ein Feld, das versehentlich snake_case schreibt,
+wird beim nächsten Lesen nicht gefunden.
+
+**Festlegung: älterer Server.** Der Client spricht nur v2. Ein 404 auf einem
+v2-Weg heißt „dieser Server ist älter als der Client“: das Fenster sagt es
+(deutsch und englisch) und verlangt mindestens 0.8, laufende Tools laufen
+weiter, das Profil bleibt unberührt, und der Client versucht es periodisch
+erneut. Ein stiller Rückfall auf v1 ist ausgeschlossen – sonst liefe ein neuer
+Client unbemerkt gegen einen alten Vertrag.
+
+*Preis:* ein gemischter Betrieb (neuer Client, alter Server) funktioniert nicht,
+bis der Server aktualisiert ist; dafür gibt es nie eine halb übersetzte Antwort.
 
 ## 7. Authentifizierung
 
@@ -576,8 +603,8 @@ Programme.
   Anmeldung bleiben erhalten; nur *Anmelden* und *Einrichten* sind gesperrt,
   solange er aus ist.
 
-  Die Wahl steht als Menge von Kennungen in `zustand.json`
-  (`am_geraet_aus`, `serde(default)`) und geht als neuer Zustand
+  Die Wahl steht als Menge von Kennungen in `state.json`
+  (`disabledOnDevice`, `serde(default)`) und geht als neuer Zustand
   `EintragZustand::AmGeraetAus` an den Server, der sie neutral zeigt. Eine
   einzige Stelle (`darf_laufen`) entscheidet, ob ein Eintrag starten darf; alle
   Start-Wege gehen hindurch, auch Abgleich, `werte_setzen`, Anmeldung,
@@ -643,7 +670,7 @@ Zwei eigene Werkzeuge, `quiver__protokoll` und `quiver__tool_log`, sind lesend
 und stehen in `tools/list`. Standardmäßig liefern sie **nur Metadaten** (Zeit,
 Agent, Werkzeug, Dauer, Status, Fehlertext). Argumente, Antwort-Vorschauen und
 Prozesszeilen gibt es erst, wenn der User im Fenster unter „Agenten“
-„Agenten dürfen Inhalte im Protokoll sehen“ einschaltet (in `zustand.json`
+„Agenten dürfen Inhalte im Protokoll sehen“ einschaltet (in `state.json`
 gespeichert). Fehlertexte sind auch dann maskiert. Die Aufrufe der beiden
 eigenen Werkzeuge landen nicht im Protokoll (keine Rückkopplung).
 

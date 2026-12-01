@@ -441,6 +441,13 @@ Alles bleibt auf dem Gerät: `<Profil>/logs/calls-JJJJ-MM-TT.jsonl` und
 
 ![Protokollseite](../docs/bilder/fenster-dark-protokoll-800.png)
 
+Alle JSON-Dateien des Clients sind **camelCase** (`localValues`,
+`disabledOnDevice`, `logForAgents`, `callTimeouts`, `durationMs`). Ein
+Wahrheitswert steht überall als JSON `true`/`false`, nie als `"an"`/`"aus"`;
+alte Textwerte aus 0.7 werden beim Lesen zu Bool. Ausnahme sind allein die
+Richtliniennamen in `policy.json` (`ServerUrl`, `UpdateOffer`, …), weil sie
+ADMX/Intune spiegeln.
+
 **Wer es lesen darf.** Der Profilordner ist `0700`; alles darin — der
 Profilzustand (`state.json`), die Fenstereinstellungen (`ui.json`),
 die Protokolle, die Tresor-Dateien und die Sperrdatei — ist `0600`. Das gilt
@@ -462,6 +469,13 @@ Agenten können das Protokoll selbst über zwei nur lesende Werkzeuge lesen,
 solange „Agenten dürfen Log-Inhalte sehen“ unter *Agenten* nicht eingeschaltet
 ist (steht in `state.json`); Fehlertexte bleiben so oder so maskiert, und
 Aufrufe dieser beiden Werkzeuge erscheinen selbst nie im Protokoll.
+
+**Älterer Server.** Der Client spricht ausschließlich die API v2. Antwortet der
+Server auf einem v2-Weg mit 404, ist er älter als der Client: das Fenster sagt
+„Der Server ist älter als dieser Client – bitte zuerst den Server aktualisieren
+(mindestens 0.8)“, laufende Tools laufen weiter, das Profil bleibt unberührt,
+und der Client versucht es periodisch erneut. Einen stillen Rückfall auf v1
+gibt es nicht.
 
 ## Fenster und Layout
 

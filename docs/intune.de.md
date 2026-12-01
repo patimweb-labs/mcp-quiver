@@ -50,6 +50,10 @@ Die Werte landen in `HKLM\Software\Policies\mcp-quiver`; quiver liest sie nur.
 > `policy.json`; ein vorhandenes `vorgaben.json` wird weiter gelesen und die
 > neue Datei geht vor.
 
+Die Richtliniennamen sind die **eine Ausnahme** von der JSON-Regel: im Client
+ist JSON camelCase, in `policy.json` und in der Registry heißen die Werte wie in
+der ADMX-Vorlage (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`).
+
 Kein ADMX? Eine einzelne Registry-Vorlage mit denselben drei Werten tut es
 auch.
 

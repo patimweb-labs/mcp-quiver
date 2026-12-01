@@ -6,8 +6,8 @@ quiver-server spricht zwei Fassungen desselben Vertrags:
 
 | Fassung | Präfix | Namen | Wer sie benutzt |
 | --- | --- | --- | --- |
-| **v1** | `/api/v1` | deutsch (`titel`, `quelle`, `zustand`, `laeuft`, …) | bereits ausgerollte Clients 0.6.x / 0.7.x und die Verwaltung bis 0.7 |
-| **v2** | `/api/v2` | englisch (`title`, `source`, `state`, `running`, …) | Clients ab 0.8, neue Verwaltung |
+| **v1** | `/api/v1` | deutsch (`titel`, `quelle`, `zustand`, `laeuft`, …) | bereits ausgerollte Clients 0.6.x / 0.7.x |
+| **v2** | `/api/v2` | englisch camelCase (`title`, `source`, `state`, `running`, …) | Clients und Verwaltung ab 0.8 |
 
 **v1 bleibt Byte für Byte gleich, mindestens bis 1.0.** Es ist ab 0.8 nicht
 veraltet, sondern eingefroren. Beide Fassungen rufen dieselben Handler auf und
@@ -20,6 +20,37 @@ die Typen serialisieren englisch, die Antworten unter `/api/v1` werden
 zurückübersetzt. Übersetzt werden nur **Strukturschlüssel** und **Tag-Werte** –
 Titel, Beschreibungen, Feldnamen und Feldwerte sind Daten des Admins und
 bleiben, wie sie sind.
+
+## Namenskonvention
+
+**JSON ist camelCase.** Das gilt für die API v2 (`desiredRevision`, `lastSeen`,
+`signIn`) und für jede Datei, die der Client schreibt:
+
+| Datei | Beispiele |
+| --- | --- |
+| `state.json` | `serverUrl`, `localValues`, `disabledOnDevice`, `logForAgents`, `callTimeouts`, `tokenHash` |
+| `ui.json` | `theme`, `language` |
+| `trust.json` | `programs`, `commands` |
+| `update-pending.json` | `target`, `backup`, `attempts` |
+| `update-restart.json` | ein Pfad (eine JSON-Zeichenkette) |
+| `logs/calls-*.jsonl` | `durationMs`, `responseSize` |
+| `logs/processes-*.jsonl` | `time`, `entry`, `text` |
+| Export `mcp-quiver/settings` v2 | `entries`, `values`, `disabledOnDevice` |
+
+**Ein Wahrheitswert ist JSON `true`/`false`** – nie die Zeichenketten `"an"`,
+`"aus"`, `"ja"` oder `"nein"`. Das gilt für Schalter in lokalen Werten, im
+Soll-Zustand, je Gerät und im Export. Alte Textwerte aus 0.7 werden als
+Wahrheitswert gelesen und als Wahrheitswert zurückgeschrieben. An die Tools
+geht `true`/`false` als Umgebungswert.
+
+**Die eine Ausnahme ist die Richtlinie.** `policy.json` und die
+ADMX-/Registry-Richtlinien behalten ihre Richtliniennamen (`ServerUrl`,
+`Autostart`, `UpdateNotice`, `UpdateOffer`), weil sie Intune spiegeln. JSON im
+Client ist camelCase; Richtliniennamen sind Richtliniennamen.
+
+Deutsche Namen aus 0.7 und die snake_case-Schreibweisen des unveröffentlichten
+PR #34 bleiben dort lesbar, wo sie existierten; neu geschrieben wird nur
+camelCase.
 
 ## Endpunkte
 

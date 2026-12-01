@@ -51,6 +51,10 @@ The values land in `HKLM\Software\Policies\mcp-quiver`; quiver only reads them.
 > directly, you may use the new names. The file on Linux is now `policy.json`;
 > an existing `vorgaben.json` is still read, and the new file wins.
 
+The policy names are the **one exception** to the JSON rule: JSON in the client
+is camelCase, while `policy.json` and the registry keep the names of the ADMX
+template (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`).
+
 No ADMX? A single registry template with the same four values does the same.
 
 ## macOS
