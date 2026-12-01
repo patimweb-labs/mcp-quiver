@@ -453,6 +453,27 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
         "der gekoppelte Agent hat eine offene Sitzung"
     );
 
+    // Läuft die Sitzung nach 10 Minuten Ruhe ab und der Agent ruft dann über
+    // dieselbe MCP-Sitzung wieder auf, gilt er danach wieder als verbunden.
+    let verbunden = |kern: &Kern| {
+        kern.modell()
+            .borrow()
+            .agenten
+            .iter()
+            .any(|agent| agent.name == "test" && agent.verbunden)
+    };
+    p.kern.sitzungen_ablaufen_lassen();
+    assert!(!verbunden(&p.kern), "abgelaufen: nicht verbunden");
+    agent
+        .peer()
+        .call_tool(
+            CallToolRequestParams::new("geheim__echo")
+                .with_arguments(eingaben(json!({ "text": "y" }))),
+        )
+        .await
+        .expect("tools/call nach dem Ablauf");
+    assert!(verbunden(&p.kern), "nach dem Aufruf wieder verbunden");
+
     // Im Profil steht nur der Hash des Agent-Tokens, nie das Token selbst.
     let profil =
         std::fs::read_to_string(p.ordner.join("profil").join("state.json")).expect("state.json");

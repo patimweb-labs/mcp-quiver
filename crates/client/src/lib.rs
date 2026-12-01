@@ -3627,6 +3627,18 @@ impl Kern {
         Ok(Kern { innen })
     }
 
+    /// Nur für Tests: alle Agenten-Sitzungen abräumen, als wären sie nach
+    /// [`SITZUNG_FRIST`] ohne Nutzung abgelaufen.
+    #[doc(hidden)]
+    pub fn sitzungen_ablaufen_lassen(&self) {
+        self.innen
+            .sitzungen
+            .lock()
+            .unwrap_or_else(|vergiftet| vergiftet.into_inner())
+            .clear();
+        self.innen.modell_schicken();
+    }
+
     /// Das aktuelle Modell; ändert sich bei jedem Ereignis.
     pub fn modell(&self) -> watch::Receiver<Modell> {
         self.innen.modell.subscribe()

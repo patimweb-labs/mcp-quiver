@@ -1034,11 +1034,12 @@ pub fn schnipsel_pi(endpunkt: &str, token: &str) -> String {
     format!("pi mcp add quiver --url {endpunkt} --header \"Authorization=Bearer {token}\"")
 }
 
-/// Der Befehl für Claude Code (`claude mcp add --help`: `--transport http`,
-/// `--header <header>`).
+/// Der Befehl für Claude Code (`claude mcp add --help`: `-s user`,
+/// `--transport http`, `--header <header>`). `-s user`, weil der Eintrag sonst
+/// nur für den Ordner gilt, in dem der Befehl lief.
 pub fn schnipsel_claude(endpunkt: &str, token: &str) -> String {
     format!(
-        "claude mcp add --transport http quiver {endpunkt} --header \"Authorization: Bearer {token}\""
+        "claude mcp add -s user --transport http quiver {endpunkt} --header \"Authorization: Bearer {token}\""
     )
 }
 
@@ -1067,12 +1068,16 @@ pub fn schnipsel_copilot(endpunkt: &str, token: &str) -> String {
     schnipsel_block("servers", "http", endpunkt, token)
 }
 
-/// Der Befehl für Hermes. `--auth header` fragt das Token verdeckt ab und legt
-/// es in `~/.hermes/.env` (`MCP_QUIVER_API_KEY`) ab; in `config.yaml` steht nur
-/// der Verweis darauf (geprüft im Quelltext von Hermes 0.21, `mcp_config.py`).
-/// Auch hier steht kein Token in einem Argument.
-pub fn schnipsel_hermes(endpunkt: &str) -> String {
-    format!("hermes mcp add quiver --url {endpunkt} --auth header")
+/// Der Befehl für Hermes. `--auth header` nimmt ein Token, das schon in
+/// `~/.hermes/.env` (`MCP_QUIVER_API_KEY`) steht, ohne zu fragen – auch ein
+/// altes, ungültiges. Darum setzt `hermes config set` es vorher; das schreibt
+/// Schlüssel auf `_API_KEY` in die `.env` (geprüft im Quelltext von Hermes
+/// 0.21, `config.py`/`mcp_config.py`). In `config.yaml` steht nur der Verweis.
+pub fn schnipsel_hermes(endpunkt: &str, token: &str) -> String {
+    format!(
+        "hermes config set MCP_QUIVER_API_KEY {token} && \
+         hermes mcp add quiver --url {endpunkt} --auth header"
+    )
 }
 
 /// Dasselbe als JSON für andere MCP-Clients – zum Einfügen in die eigene
@@ -1094,8 +1099,8 @@ pub struct Schnipsel {
 /// Token für seine Rückfrage und den Prüfbefehl danach. „Andere" bekommt das
 /// allgemeine JSON.
 ///
-/// Jeder Schnipsel ist fertig zum Einfügen und trägt das Token als Wert; nur
-/// Hermes fragt es selbst ab und bekommt es als eigenen Schnipsel.
+/// Jeder Schnipsel ist fertig zum Einfügen und trägt das Token als Wert. Hermes
+/// bekommt dazu den Prüfbefehl.
 pub fn schnipsel(sprache: Sprache, art: &AgentArt, endpunkt: &str, token: &str) -> Vec<Schnipsel> {
     let ort = |schluessel: &str| t(sprache, schluessel);
     match art {
@@ -1118,11 +1123,7 @@ pub fn schnipsel(sprache: Sprache, art: &AgentArt, endpunkt: &str, token: &str) 
         AgentArt::Hermes => vec![
             Schnipsel {
                 ort: ort("agenten.ort.hermes"),
-                text: schnipsel_hermes(endpunkt),
-            },
-            Schnipsel {
-                ort: ort("agenten.ort.hermes_token"),
-                text: token.to_string(),
+                text: schnipsel_hermes(endpunkt, token),
             },
             Schnipsel {
                 ort: ort("agenten.ort.hermes_test"),
@@ -2130,7 +2131,7 @@ mod tests {
         );
         assert_eq!(
             schnipsel_claude(e, "ab12"),
-            "claude mcp add --transport http quiver http://127.0.0.1:8741/mcp \
+            "claude mcp add -s user --transport http quiver http://127.0.0.1:8741/mcp \
              --header \"Authorization: Bearer ab12\""
         );
         for (wurzel, art, text) in [
@@ -2561,12 +2562,15 @@ mod tests {
                 assert!(!s.text.contains("read -rs"), "{art:?} liest ein");
                 assert!(!s.text.contains("QUIVER_TOKEN"), "{art:?} mit Variable");
             }
-            // Bei Hermes verteilen sich Endpunkt und Token auf drei Schnipsel.
-            if !matches!(art, AgentArt::Hermes) {
-                assert_eq!(liste.len(), 1, "{art:?}");
-                assert!(liste[0].text.contains(e), "{art:?} ohne Endpunkt");
-                assert!(liste[0].text.contains(t), "{art:?} ohne Token");
-            }
+            // Hermes bekommt dazu den Prüfbefehl.
+            let anzahl = if matches!(art, AgentArt::Hermes) {
+                2
+            } else {
+                1
+            };
+            assert_eq!(liste.len(), anzahl, "{art:?}");
+            assert!(liste[0].text.contains(e), "{art:?} ohne Endpunkt");
+            assert!(liste[0].text.contains(t), "{art:?} ohne Token");
             liste
         };
         assert_eq!(schnipsel(AgentArt::Pi)[0].text, schnipsel_pi(e, t));
@@ -2587,13 +2591,12 @@ mod tests {
             schnipsel_json(e, t)
         );
         let hermes = schnipsel(AgentArt::Hermes);
-        assert_eq!(hermes.len(), 3, "Befehl, Token und Prüfbefehl");
         assert_eq!(
             hermes[0].text,
-            "hermes mcp add quiver --url http://127.0.0.1:8741/mcp --auth header"
+            "hermes config set MCP_QUIVER_API_KEY abc123 && \
+             hermes mcp add quiver --url http://127.0.0.1:8741/mcp --auth header"
         );
-        assert_eq!(hermes[1].text, "abc123");
-        assert_eq!(hermes[2].text, "hermes mcp test quiver");
+        assert_eq!(hermes[1].text, "hermes mcp test quiver");
     }
 
     #[test]
