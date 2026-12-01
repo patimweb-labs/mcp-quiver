@@ -1041,17 +1041,11 @@ fn token_verwerfen() -> String {
 
 /// Der Befehl für pi 1.5 (`pi mcp add --help`: `--url <url>`, `--header <KEY=VALUE>`).
 ///
-/// Das Token kommt verdeckt aus `read -s` und steht nur als `$QUIVER_TOKEN`
-/// im Argument – nie der Wert selbst.
-pub fn schnipsel_pi(endpunkt: &str) -> String {
-    format!(
-        "{}{}{}",
-        token_einlesen(),
-        format_args!(
-            "pi mcp add quiver --url {endpunkt} --header \"Authorization=Bearer ${TOKEN_VARIABLE}\""
-        ),
-        token_verwerfen()
-    )
+/// Auf Wunsch des Users ein einziger Befehl mit dem Token als Wert: pi legt es
+/// ohnehin im Klartext in seiner Konfiguration ab, und das Token gilt nur für
+/// den Client auf Loopback. Es ist hexadezimal, braucht also kein Quoting.
+pub fn schnipsel_pi(endpunkt: &str, token: &str) -> String {
+    format!("pi mcp add quiver --url {endpunkt} --header \"Authorization=Bearer {token}\"")
 }
 
 /// Der Befehl für Claude Code (`claude mcp add --help`: `--transport http`,
@@ -1129,16 +1123,15 @@ pub struct Schnipsel {
 /// Token für seine Rückfrage und den Prüfbefehl danach. „Andere" bekommt das
 /// allgemeine JSON.
 ///
-/// Kein Schnipsel enthält das Token als **Wert** in einem Befehl (Paket 3):
-/// die Shell liest es verdeckt ein (`read -s`). Nur der Hermes-Schnipsel für
-/// die Rückfrage zeigt es – dort wird es an der Eingabeaufforderung eingefügt,
-/// nicht als Argument.
+/// Die Schnipsel lesen das Token verdeckt ein (`read -s`, Paket 3). Ausnahmen:
+/// pi bekommt einen einzigen Befehl mit dem Token als Wert (Wunsch des Users),
+/// und der Hermes-Schnipsel für die Rückfrage zeigt es zum Einfügen.
 pub fn schnipsel(sprache: Sprache, art: &AgentArt, endpunkt: &str, token: &str) -> Vec<Schnipsel> {
     let ort = |schluessel: &str| t(sprache, schluessel);
     match art {
         AgentArt::Pi => vec![Schnipsel {
             ort: ort("agenten.ort.shell"),
-            text: schnipsel_pi(endpunkt),
+            text: schnipsel_pi(endpunkt, token),
         }],
         AgentArt::ClaudeCode => vec![Schnipsel {
             ort: ort("agenten.ort.shell"),
@@ -2160,15 +2153,14 @@ mod tests {
     #[test]
     fn schnipsel_tragen_adresse_und_kein_token_als_argument() {
         let e = "http://127.0.0.1:8741/mcp";
-        let pi = schnipsel_pi(e);
+        // pi: ein Befehl, das Token steht als Wert drin.
         assert_eq!(
-            pi,
-            "read -rs QUIVER_TOKEN && pi mcp add quiver --url http://127.0.0.1:8741/mcp \
-             --header \"Authorization=Bearer $QUIVER_TOKEN\"; unset QUIVER_TOKEN"
+            schnipsel_pi(e, "ab12"),
+            "pi mcp add quiver --url http://127.0.0.1:8741/mcp \
+             --header \"Authorization=Bearer ab12\""
         );
-        // Kein Wert, nur die Variable – und die wird verdeckt eingelesen.
+        // Die übrigen: kein Wert, nur die Variable – verdeckt eingelesen.
         for text in [
-            schnipsel_pi(e),
             schnipsel_claude(e),
             schnipsel_opencode(e),
             schnipsel_copilot(e),
@@ -2603,7 +2595,10 @@ mod tests {
             for s in &liste {
                 assert!(!s.ort.is_empty(), "{art:?} ohne Ort");
                 // Bei Hermes verteilen sich Endpunkt und Token auf drei Schnipsel.
-                if !matches!(art, AgentArt::Hermes) {
+                if matches!(art, AgentArt::Pi) {
+                    assert!(s.text.contains(t), "pi ohne Token: {}", s.text);
+                    assert!(!s.text.contains("read -rs"), "pi liest ein: {}", s.text);
+                } else if !matches!(art, AgentArt::Hermes) {
                     assert!(s.text.contains(e), "{art:?} ohne Endpunkt: {}", s.text);
                     assert!(
                         !s.text.contains(t),
@@ -2618,7 +2613,7 @@ mod tests {
             }
             liste
         };
-        assert_eq!(schnipsel(AgentArt::Pi)[0].text, schnipsel_pi(e));
+        assert_eq!(schnipsel(AgentArt::Pi)[0].text, schnipsel_pi(e, t));
         assert_eq!(schnipsel(AgentArt::ClaudeCode)[0].text, schnipsel_claude(e));
         assert_eq!(schnipsel(AgentArt::OpenCode)[0].text, schnipsel_opencode(e));
         assert_eq!(schnipsel(AgentArt::Copilot)[0].text, schnipsel_copilot(e));
