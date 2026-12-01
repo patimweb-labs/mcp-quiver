@@ -200,9 +200,23 @@ impl Drop for Pruefung {
 
 /// Jede Route der Rechte-Tabelle hat einen v2-Weg. Ohne ihn wäre eine Route in
 /// v2 entweder nicht erreichbar oder – schlimmer – ohne hinterlegtes Recht.
+///
+/// Ausnahme sind die Wege, die es **nur** in v2 gibt (Aufgabe 40: die
+/// Geräteanmeldung per Bestätigung). Sie stehen in der Tabelle mit ihrem
+/// v2-Pfad, haben keinen v1-Zwilling – und dürfen deshalb auch keinen
+/// vortäuschen.
 #[test]
 fn jede_route_hat_einen_v2_weg() {
     for route in zugriff::ROUTEN {
+        if route.pfad.starts_with("/api/v2/") {
+            assert_eq!(
+                quiver_server::pfade::als_v2(route.pfad),
+                None,
+                "{} ist ein v2-Weg, steht aber in der Paartabelle",
+                route.pfad
+            );
+            continue;
+        }
         assert!(
             quiver_server::pfade::als_v2(route.pfad).is_some(),
             "zu {} fehlt der v2-Weg",
@@ -215,6 +229,16 @@ fn jede_route_hat_einen_v2_weg() {
 #[test]
 fn der_v2_weg_hat_dasselbe_recht() {
     for route in zugriff::ROUTEN {
+        if route.pfad.starts_with("/api/v2/") {
+            // v2-only: das Recht steht direkt am v2-Weg.
+            assert_eq!(
+                zugriff::zugriff(route.methode, route.pfad),
+                Some(route.zugriff),
+                "{} hat nicht das Recht seiner Zeile",
+                route.pfad
+            );
+            continue;
+        }
         let v2 = quiver_server::pfade::als_v2(route.pfad).expect("v2-Weg");
         assert_eq!(
             zugriff::zugriff(route.methode, v2),

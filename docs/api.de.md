@@ -74,6 +74,34 @@ Recht.
 Das SSE-Ereignis heißt in v1 `soll` und in v2 `desired`. Seine Nutzlast ist die
 Revision.
 
+### Geräteanmeldung per Bestätigung (nur v2)
+
+Ohne Entra darf ein Gerät eine Anmeldung anfragen, die ein Admin bestätigt –
+der umgekehrte Weg zum Einmal-Code, ähnlich dem Device Flow (RFC 8628). Diese
+Wege gibt es **nur in v2**, und auf einem Server mit Entra antworten sie mit
+`404` (wie `/admin/codes`).
+
+| Methode | v2 | Wer |
+| --- | --- | --- |
+| POST | `/device/approval-requests` — `{deviceName, system, arch, clientVersion}` → `{userCode, pollToken, expiresIn, interval}` | offen (gedrosselt) |
+| POST | `/device/approval-requests/poll` — `{pollToken}` → `pending` \| `slowDown` \| `approved` \| `denied` \| `expired` | offen |
+| GET | `/admin/approval-requests` → offene Anfragen | Admin (verwalten) |
+| POST | `/admin/approval-requests/{id}/approve` — `{groups: [...]}` | Admin (verwalten) |
+| POST | `/admin/approval-requests/{id}/deny` | Admin (verwalten) |
+
+`userCode` sieht aus wie `K7QM-3XPA` (Alphabet ohne `0/O/1/I`) und ist **kein**
+Geheimnis: er dient dem Vergleich durch Menschen. `pollToken` sind 32 zufällige
+Byte; der Server speichert nur den Hash, und ausgeliefert wird es **genau
+einmal** – das zweite Abfragen mit demselben Token antwortet `expired`.
+`approved` trägt dieselbe Nutzlast wie `POST /sign-in` (`device`, `token`,
+optional `user`). `slowDown` nennt `retryAfter` (Sekunden). Das Gerät hält
+`interval` ein.
+
+Grenzen: zehn Minuten je Anfrage, höchstens 50 offene Anfragen, eine Drossel je
+IP auf dem offenen Weg und Größengrenzen je Feld (Name ≤ 80, Fassung ≤ 64,
+`system`/`arch` müssen bekannt sein). Siehe
+[security.de.md](security.de.md#der-offene-anfrage-endpunkt).
+
 ### Anmelden und eigene Sitzung
 
 | Methode | v1 | v2 | Wer |

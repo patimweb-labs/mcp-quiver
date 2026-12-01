@@ -1238,5 +1238,37 @@
   "tools.freigabe_nein": {
     "de": "Nein",
     "en": "No"
+  },
+  "verbindung.anfrage_knopf": {
+    "de": "Anmeldung beim Admin anfragen",
+    "en": "Ask the admin to approve"
+  },
+  "verbindung.anfrage_hinweis": {
+    "de": "Der Client zeigt danach einen kurzen Code; der Admin bestätigt ihn in der Verwaltung unter Geräte → Anfragen.",
+    "en": "The client then shows a short code; the admin approves it in the admin UI under Devices → Requests."
+  },
+  "verbindung.freigabe_titel": {
+    "de": "Wartet auf Bestätigung",
+    "en": "Waiting for approval"
+  },
+  "verbindung.freigabe_kurz": {
+    "de": "Wartet auf Bestätigung",
+    "en": "Waiting for approval"
+  },
+  "verbindung.freigabe_text": {
+    "de": "Bitte den Admin bitten, diesen Code zu bestätigen.",
+    "en": "Please ask the admin to approve this code."
+  },
+  "verbindung.freigabe_rest": {
+    "de": "Gilt noch {}",
+    "en": "Valid for another {}"
+  },
+  "verbindung.freigabe_abgelaufen": {
+    "de": "Die Frist ist abgelaufen. Bitte erneut anfragen.",
+    "en": "The request has expired. Please ask again."
+  },
+  "verbindung.anfrage_erneut": {
+    "de": "Erneut anfragen",
+    "en": "Ask again"
   }
 }

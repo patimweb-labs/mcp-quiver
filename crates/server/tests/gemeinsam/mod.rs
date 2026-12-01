@@ -394,6 +394,41 @@ impl Pruefung {
         auspacken(antwort).await
     }
 
+    /// Ein Aufruf auf einem Weg, den es **nur** in v2 gibt (Aufgabe 40).
+    ///
+    /// `pfad` ist der volle v2-Weg; es wird nicht übersetzt und nicht
+    /// umgeschrieben. `cookie` und `token` sind wahlweise gesetzt.
+    async fn nur_v2(
+        &mut self,
+        methode: &str,
+        pfad: &str,
+        cookie: Option<&str>,
+        rumpf: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let koerper = match rumpf {
+            Some(wert) => Body::from(serde_json::to_vec(&wert).expect("JSON")),
+            None => Body::empty(),
+        };
+        let mut bauer = Request::builder()
+            .method(methode)
+            .uri(pfad)
+            .header("host", HOST)
+            .header("content-type", "application/json");
+        if let Some(cookie) = cookie {
+            bauer = bauer
+                .header("cookie", cookie)
+                .header("origin", OEFFENTLICH)
+                .header("x-quiver", "1");
+        }
+        let antwort = self
+            .router
+            .clone()
+            .oneshot(bauer.body(koerper).expect("Anfrage"))
+            .await
+            .expect("Antwort");
+        auspacken(antwort).await
+    }
+
     /// Ein Verwaltungsaufruf mit Sitzung, Origin und `X-Quiver: 1`.
     async fn admin(
         &mut self,
@@ -740,6 +775,8 @@ fn ist_zeitfeld(name: &str) -> bool {
             | "ablauf"
             | "name_entra_am"
             | "zuletzt_geprueft"
+            | "createdAt"
+            | "expiresAt"
     )
 }
 
@@ -1583,6 +1620,189 @@ pub async fn szenario(fassung: Fassung) {
         "mir_geraete_mitarbeiter",
         json!({ "status": status.as_u16(), "body": rumpf }),
     );
+
+    // ------------------------------- Geräteanmeldung per Bestätigung (v2)
+
+    // Aufgabe 40: den Weg gibt es nur in v2. Die Abzüge stehen deshalb nur
+    // in `tests/daten/v2`.
+    if fassung == Fassung::V2 {
+        use quiver_protocol::v2;
+
+        let anfrage = |name: &str| {
+            json!({
+                "deviceName": name,
+                "system": "linux",
+                "arch": "x64",
+                "clientVersion": "0.8.2"
+            })
+        };
+
+        // Eine Anfrage stellen: kurzer Code, geheimes Poll-Token.
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_REQUEST,
+                None,
+                Some(anfrage("Vertragstest")),
+            )
+            .await;
+        let code = rumpf["userCode"].as_str().unwrap_or_default().to_string();
+        let poll = rumpf["pollToken"].as_str().unwrap_or_default().to_string();
+        p.ersetze(&code, "<freigabecode>");
+        p.ersetze(&poll, "<polltoken>");
+        p.merken(
+            "freigabe_anfrage",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+
+        // Die Verwaltung sieht sie.
+        let (status, liste) = p
+            .nur_v2(
+                "GET",
+                v2::ADMIN_APPROVAL_REQUESTS,
+                Some(&p.cookie.clone()),
+                None,
+            )
+            .await;
+        let id = liste[0]["id"].as_str().unwrap_or_default().to_string();
+        p.ersetze(&id, "<freigabe-id>");
+        p.merken(
+            "freigabe_liste",
+            json!({ "status": status.as_u16(), "body": liste }),
+        );
+
+        // Offen, dann zu schnell.
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_POLL,
+                None,
+                Some(json!({ "pollToken": poll })),
+            )
+            .await;
+        p.merken(
+            "freigabe_poll_offen",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_POLL,
+                None,
+                Some(json!({ "pollToken": poll })),
+            )
+            .await;
+        p.merken(
+            "freigabe_poll_zu_schnell",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+
+        // Ablehnen – und das Gerät erfährt es.
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                &format!("{}/{id}/deny", v2::ADMIN_APPROVAL_REQUESTS),
+                Some(&p.cookie.clone()),
+                None,
+            )
+            .await;
+        p.merken(
+            "freigabe_ablehnen",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_POLL,
+                None,
+                Some(json!({ "pollToken": poll })),
+            )
+            .await;
+        p.merken(
+            "freigabe_poll_abgelehnt",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+
+        // Ohne CSRF-Kopf ändert die Verwaltung nichts.
+        let (status, rumpf) = p
+            .nur_v2("GET", v2::ADMIN_APPROVAL_REQUESTS, None, None)
+            .await;
+        p.merken(
+            "freigabe_liste_ohne_sitzung",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+
+        // Eine zweite Anfrage: bestätigen **vor** der ersten Abfrage, damit
+        // die Abfrage das Token bekommt (sonst greift der Mindestabstand).
+        let (_, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_REQUEST,
+                None,
+                Some(anfrage("Zweitgeraet")),
+            )
+            .await;
+        let poll = rumpf["pollToken"].as_str().unwrap_or_default().to_string();
+        let code = rumpf["userCode"].as_str().unwrap_or_default().to_string();
+        p.ersetze(&poll, "<polltoken-2>");
+        p.ersetze(&code, "<freigabecode-2>");
+        let (_, liste) = p
+            .nur_v2(
+                "GET",
+                v2::ADMIN_APPROVAL_REQUESTS,
+                Some(&p.cookie.clone()),
+                None,
+            )
+            .await;
+        let id = liste[0]["id"].as_str().unwrap_or_default().to_string();
+        p.ersetze(&id, "<freigabe-id-2>");
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                &format!("{}/{id}/approve", v2::ADMIN_APPROVAL_REQUESTS),
+                Some(&p.cookie.clone()),
+                Some(json!({ "groups": ["team"] })),
+            )
+            .await;
+        p.merken(
+            "freigabe_bestaetigen",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_POLL,
+                None,
+                Some(json!({ "pollToken": poll })),
+            )
+            .await;
+        let token = rumpf["token"].as_str().unwrap_or_default().to_string();
+        let geraet = rumpf["device"]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        p.ersetze(&token, "<geraetetoken>");
+        p.ersetze(&geraet, "<geraete-id>");
+        p.merken(
+            "freigabe_poll_bestaetigt",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+
+        // Genau einmal: das zweite Abfragen bekommt kein zweites Token.
+        let (status, rumpf) = p
+            .nur_v2(
+                "POST",
+                v2::DEVICE_APPROVAL_POLL,
+                None,
+                Some(json!({ "pollToken": poll })),
+            )
+            .await;
+        p.merken(
+            "freigabe_poll_verbraucht",
+            json!({ "status": status.as_u16(), "body": rumpf }),
+        );
+    }
 
     // ---------------------------------------------------------- Abmelden
 

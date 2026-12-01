@@ -29,6 +29,12 @@ use serde_json::{Map, Value};
 
 use crate::fehler::FehlerAntwort;
 
+/// Felder, die v1 nicht kennt und die deshalb aus einer v1-Antwort fallen.
+///
+/// Es sind Felder der obersten Ebene: die neuen Wege der Geräteanmeldung
+/// (Aufgabe 40) gibt es nur in v2. v1 bleibt damit byte-gleich.
+pub const NUR_V2: &[&str] = &["approval"];
+
 /// So groß darf eine Antwort sein, die übersetzt wird. Alles, was darüber
 /// liegt, ist kein Vertrag mehr, sondern ein Fehler im Server.
 pub const ANTWORT_BYTES_MAX: usize = 16 * 1024 * 1024;
@@ -439,9 +445,17 @@ pub(crate) async fn v1_schicht(req: Request, next: Next) -> Response {
         Ok(bytes) => bytes,
         Err(fehler) => return FehlerAntwort::intern_mit_kennung(&fehler).into_response(),
     };
-    let Ok(wert) = serde_json::from_slice::<Value>(&bytes) else {
+    let Ok(mut wert) = serde_json::from_slice::<Value>(&bytes) else {
         return Response::from_parts(kopf, Body::from(bytes));
     };
+    // Felder, die es **nur** in v2 gibt, kennt ein ausgerollter v1-Client
+    // nicht: sie fallen hier heraus, damit die alten Abzüge byte-gleich
+    // bleiben (`offen_anmeldearten` in `tests/daten/v1`).
+    if let Some(karte) = wert.as_object_mut() {
+        for name in NUR_V2 {
+            karte.remove(*name);
+        }
+    }
     let uebersetzt = match serde_json::to_vec(&nach_deutsch(wert)) {
         Ok(uebersetzt) => uebersetzt,
         Err(fehler) => return FehlerAntwort::intern_mit_kennung(&fehler).into_response(),

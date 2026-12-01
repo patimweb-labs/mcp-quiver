@@ -100,6 +100,10 @@ const SCHLUESSEL: Record<string, string> = {
   group: "gruppe",
   groups: "gruppen",
   clientVersion: "client_version",
+  userCode: "user_code",
+  deviceName: "geraet_name",
+  createdAt: "erstellt",
+  status: "stand",
   choice: "auswahl",
   label: "anzeige",
   login: "anmelden",
@@ -120,6 +124,7 @@ const TAGS: Record<string, Record<string, string>> = {
   reason: { locked: "gesperrt", "sign-in-again": "neu-anmelden", "no-access": "kein-zugriff" },
   tokenState: { valid: "gueltig", "sign-in-again": "neu_anmelden" },
   setup: { open: "offen", closed: "geschlossen" },
+  status: { pending: "offen", approved: "bestaetigt", denied: "abgelehnt", delivered: "ausgeliefert" },
 };
 
 /** Der deutsche Name eines Strukturschlüssels (unbekannt bleibt). */

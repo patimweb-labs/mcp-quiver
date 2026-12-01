@@ -28,6 +28,7 @@ import type {
   Einrichten,
   EntraAusweis,
   EntraGruppe,
+  FreigabeAnfrage,
   GeraetAendern,
   GeraetStand,
   Programm,
@@ -462,6 +463,32 @@ export class Client {
       methode: "POST",
       rumpf: daten,
     });
+  }
+
+  // ------------------------- Geräteanmeldung per Bestätigung (Aufgabe 40)
+
+  /** `GET /admin/approval-requests` – die offenen Anfragen. */
+  async freigabeAnfragen(): Promise<FreigabeAnfrage[]> {
+    return anfrage<FreigabeAnfrage[]>(`${API_BASIS}/admin/approval-requests`);
+  }
+
+  /** `POST …/{id}/approve` mit den Gruppen, in die das Gerät kommt. */
+  freigabeBestaetigen(
+    id: string,
+    gruppen: GruppeId[],
+  ): Promise<FreigabeAnfrage> {
+    return anfrage<FreigabeAnfrage>(
+      `${API_BASIS}/admin/approval-requests/${pfad(id)}/approve`,
+      { methode: "POST", rumpf: { groups: gruppen } },
+    );
+  }
+
+  /** `POST …/{id}/deny` – ablehnen. */
+  freigabeAblehnen(id: string): Promise<FreigabeAnfrage> {
+    return anfrage<FreigabeAnfrage>(
+      `${API_BASIS}/admin/approval-requests/${pfad(id)}/deny`,
+      { methode: "POST" },
+    );
   }
 
   // -------------------------------------------------------------- Benutzer

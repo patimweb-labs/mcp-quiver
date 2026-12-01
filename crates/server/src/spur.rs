@@ -76,6 +76,17 @@ pub const AENDERNDE_ROUTEN: &[(&str, &str, &str)] = &[
         "/api/v1/admin/entra-gruppen/{id}",
         "Entra-Gruppe aufgenommen",
     ),
+    // Aufgabe 40: Geräteanmeldungen (nur v2).
+    (
+        "POST",
+        "/api/v2/admin/approval-requests/{id}/approve",
+        "Geräteanmeldung bestätigt",
+    ),
+    (
+        "POST",
+        "/api/v2/admin/approval-requests/{id}/deny",
+        "Geräteanmeldung abgelehnt",
+    ),
 ];
 
 /// Die Aktion zu Methode und Pfadmuster, falls die Tabelle sie kennt.

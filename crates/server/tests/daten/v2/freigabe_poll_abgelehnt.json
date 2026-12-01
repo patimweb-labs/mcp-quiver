@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "body": {
+    "status": "slowDown",
+    "retryAfter": 5
+  }
+}

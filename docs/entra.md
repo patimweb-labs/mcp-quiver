@@ -12,7 +12,10 @@ Two things in quiver involve Entra. They are **separate**, and each has its own 
 | Permissions | sign-in, profile, e-mail, optionally group names | Microsoft Graph on behalf of the user |
 | Guide | here | [quiver-tools: docs/m365/entra-app.md](https://github.com/patimweb-labs/quiver-tools/blob/main/docs/m365/entra-app.md) |
 
-quiver also runs without Entra: then there is only the root user and one-time codes for devices.
+quiver also runs without Entra: then there is only the root user, plus devices
+that pair either with a one-time code from the admin UI or with an approval
+request the admin confirms under *Devices → Requests*. Those two ways exist
+**only** without Entra; with Entra the client signs in through the browser.
 
 ## What you need
 

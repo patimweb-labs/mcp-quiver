@@ -34,6 +34,12 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
             Verbindung::WartetAufBrowser { server, adresse } => {
                 im_browser(ui, sicht, &server, &adresse, aktionen)
             }
+            Verbindung::WartetAufFreigabe {
+                server,
+                code,
+                expires_at,
+                ..
+            } => freigabe(ui, sicht, &server, &code, expires_at, aktionen),
             Verbindung::Verbindet { server } => verbinden(ui, sicht, &server, aktionen),
             Verbindung::Verbunden { .. } | Verbindung::Getrennt { .. } => {
                 status(ui, sicht, aktionen)
@@ -148,6 +154,7 @@ fn anmelden(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) {
     let mut weiter = false;
     let mut microsoft = false;
     let mut einbinden = false;
+    let mut anfragen = false;
     let mut andere_adresse = false;
     let mut merker = sicht.modell.anmelde_grund;
 
@@ -244,6 +251,26 @@ fn anmelden(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) {
                     if code.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         einbinden = true;
                     }
+                    // Aufgabe 40: der umgekehrte Weg. Er steht **neben** dem
+                    // Code-Feld – beides gibt es nur ohne Entra.
+                    if wege.approval {
+                        ui.add_space(thema::SPACE_3);
+                        anfragen = bausteine::knopf(
+                            ui,
+                            &f,
+                            Icon::Hinweis,
+                            &t(sprache, "verbindung.anfrage_knopf"),
+                        )
+                        .clicked();
+                        ui.add_space(thema::SPACE_2);
+                        ui.add(
+                            egui::Label::new(
+                                text(&f, t(sprache, "verbindung.anfrage_hinweis"), Ton::Blass)
+                                    .small(),
+                            )
+                            .wrap(),
+                        );
+                    }
                 }
                 Some(_) => {
                     ui.add(
@@ -292,9 +319,17 @@ fn anmelden(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) {
     if einbinden {
         let code = sicht.eingaben.code.trim().to_string();
         if !code.is_empty() {
-            aktionen.push(Aktion::Einbinden { server, code });
+            aktionen.push(Aktion::Einbinden {
+                server: server.clone(),
+                code,
+            });
             sicht.eingaben.code.clear();
         }
+    }
+    if anfragen {
+        aktionen.push(Aktion::AnfrageStellen {
+            server: server.clone(),
+        });
     }
 }
 
@@ -352,6 +387,89 @@ fn im_browser(
     }
     if abbrechen {
         aktionen.push(Aktion::AnmeldungAbbrechen);
+    }
+}
+
+/// Aufgabe 40: die Anfrage steht, der Admin muss bestätigen.
+///
+/// Der Code steht groß und kopierbar da, daneben ein Countdown bis zum Ablauf,
+/// der Stand „Wartet auf Bestätigung“ und „Abbrechen“. Mehr nicht: was der
+/// Server entscheidet, zeigt danach dieselbe Seite wie nach einer Anmeldung.
+fn freigabe(
+    ui: &mut egui::Ui,
+    sicht: &mut Sicht,
+    _server: &str,
+    code: &str,
+    expires_at: u64,
+    aktionen: &mut Vec<Aktion>,
+) {
+    let f = *sicht.thema.farben();
+    let sprache = sicht.sprache;
+    let jetzt = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|dauer| dauer.as_secs())
+        .unwrap_or(0);
+    let rest = logik::freigabe_rest(expires_at, jetzt);
+    let mut abbrechen = false;
+    bausteine::karte(
+        ui,
+        &f,
+        &t(sprache, "verbindung.freigabe_titel"),
+        None,
+        |ui| {
+            ui.horizontal(|ui| {
+                bausteine::status(
+                    ui,
+                    &f,
+                    Ton::Warnung,
+                    &t(sprache, "verbindung.freigabe_kurz"),
+                );
+                ui.spinner();
+            });
+            ui.add_space(thema::SPACE_2);
+            ui.add(
+                egui::Label::new(text(&f, t(sprache, "verbindung.freigabe_text"), Ton::Leise))
+                    .wrap(),
+            );
+            ui.add_space(thema::SPACE_4);
+            ui.add(
+                egui::Label::new(
+                    bausteine::text(&f, code, Ton::Normal)
+                        .font(egui::FontId::monospace(thema::FONT_SIZE_2XL)),
+                )
+                .selectable(true),
+            );
+            ui.add_space(thema::SPACE_1);
+            bausteine::kopierbar(ui, &f, code, &t(sprache, "allg.kopieren"));
+            ui.add_space(thema::SPACE_3);
+            // Der Countdown ist eine Auskunft, keine Bedingung: ist die Zeit
+            // um, sagt die nächste Abfrage „abgelaufen“ und das Fenster zeigt
+            // es mit „Erneut anfragen“.
+            let zeile = match rest {
+                Some((minuten, sekunden)) => tf(
+                    sprache,
+                    "verbindung.freigabe_rest",
+                    &[&format!("{minuten}:{sekunden:02}")],
+                ),
+                None => t(sprache, "verbindung.freigabe_abgelaufen"),
+            };
+            ui.add(egui::Label::new(text(&f, zeile, Ton::Blass).small()).wrap());
+            ui.add_space(thema::SPACE_4);
+            abbrechen = bausteine::knopf(
+                ui,
+                &f,
+                Icon::Schliessen,
+                &t(sprache, "verbindung.abbrechen"),
+            )
+            .clicked();
+        },
+    );
+    // Solange gewartet wird, zeichnet das Fenster jede Sekunde neu: sonst
+    // stünde der Countdown still.
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_secs(1));
+    if abbrechen {
+        aktionen.push(Aktion::AnfrageAbbrechen);
     }
 }
 
@@ -568,5 +686,29 @@ fn anmeldefehler(
         },
     );
     abstand(ui);
+    // Eine abgelehnte oder abgelaufene Anfrage lässt sich sofort wiederholen:
+    // „Erneut anfragen“ steht über dem Formular, damit niemand suchen muss.
+    let server = sicht
+        .modell
+        .server_url
+        .clone()
+        .unwrap_or_else(|| server.to_string());
+    let wiederholbar = meldung.contains("erneut anfragen")
+        && wege_fuer(sicht, &server).is_some_and(|wege| wege.approval);
+    if wiederholbar {
+        if bausteine::hauptknopf_mit(
+            ui,
+            &f,
+            Icon::Neuladen,
+            &t(sprache, "verbindung.anfrage_erneut"),
+        )
+        .clicked()
+        {
+            aktionen.push(Aktion::AnfrageStellen {
+                server: server.clone(),
+            });
+        }
+        abstand(ui);
+    }
     anmelden(ui, sicht, aktionen);
 }

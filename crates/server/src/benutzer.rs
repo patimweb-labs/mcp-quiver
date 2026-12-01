@@ -77,6 +77,8 @@ pub(crate) async fn anmeldearten(
     Ok(Json(Anmeldearten {
         entra: zustand.oidc.is_some(),
         root,
+        // Aufgabe 40: der Freigabe-Weg gibt es nur ohne Entra.
+        approval: zustand.oidc.is_none(),
     }))
 }
 

@@ -23,7 +23,9 @@ Client installieren: [installation.de.md](installation.de.md).
    `quiver-server entra-schluessel` ausgibt, und den Server mit Mandant und
    Client-Id starten. Vollständige Anleitung mit der Azure-CLI:
    [entra.de.md](entra.de.md). Ohne Entra werden Geräte mit Einmal-Codes aus
-   der Verwaltung gekoppelt.
+   der Verwaltung gekoppelt – oder über eine Anfrage, die der Admin unter
+   *Geräte → Anfragen* bestätigt
+   ([api.de.md](api.de.md#geräteanmeldung-per-bestätigung-nur-v2)).
 3. **Bibliothek füllen und zuweisen.** Unter *Bibliothek* einen Eintrag
    anlegen oder ein `server.json` importieren; Einträge zu einem *Satz*
    bündeln; unter *Gruppen* den Satz einer Gruppe zuweisen. Mit Entra
@@ -31,7 +33,8 @@ Client installieren: [installation.de.md](installation.de.md).
    es wird also nichts versehentlich gewährt.
 4. **Client verbinden.** Paket installieren, Fenster öffnen, Server-Adresse
    eintragen und anmelden. Mit Entra öffnet sich der Browser; ohne Entra den
-   Einmal-Code aus der Verwaltung eingeben. Das Gerät wird im Browser
+   Einmal-Code aus der Verwaltung eingeben oder *Anmeldung beim Admin
+   anfragen* wählen, den Code zeigen und warten. Das Gerät wird im Browser
    bestätigt.
 5. **Agent anbinden.** Unter *Agenten* *Agent koppeln* wählen, die Art
    aussuchen und den Schnipsel in die Konfiguration des Agenten einsetzen. Der

@@ -15,7 +15,8 @@ use anyhow::Context;
 use futures_util::StreamExt;
 use quiver_domain::{Soll, System};
 use quiver_protocol::{
-    v2, AnmeldeGrund, Anmelden, AnmeldenAntwort, Fehler, Meldung, EREIGNIS_DESIRED,
+    v2, AnmeldeGrund, Anmelden, AnmeldenAntwort, ApprovalPoll, ApprovalPollAnswer, ApprovalRequest,
+    ApprovalRequestCreated, Fehler, Meldung, EREIGNIS_DESIRED,
 };
 
 use crate::netz;
@@ -338,6 +339,57 @@ pub(crate) async fn anmelden(
     netz::json_begrenzt(antwort, netz::ANTWORT_BYTES)
         .await
         .context("Antwort der Anmeldung")
+}
+
+/// Eine Anmeldung beim Server anfragen (Aufgabe 40).
+///
+/// Der Server antwortet mit dem kurzen Code (für Menschen) und dem geheimen
+/// `pollToken`. Nur ohne Entra; mit Entra antwortet er 404.
+pub(crate) async fn freigabe_anfragen(
+    client: &reqwest::Client,
+    server: &str,
+    name: &str,
+) -> anyhow::Result<ApprovalRequestCreated> {
+    let system = quiver_domain::System::dieses();
+    let antwort = netz::frist(
+        client
+            .post(format!("{server}{}", v2::DEVICE_APPROVAL_REQUEST))
+            .json(&ApprovalRequest {
+                device_name: name.to_string(),
+                system: system.system,
+                arch: system.arch,
+                client_version: env!("CARGO_PKG_VERSION").to_string(),
+            }),
+    )
+    .send()
+    .await
+    .context("Server nicht erreichbar")?;
+    let antwort = pruefen(antwort).await?;
+    netz::json_begrenzt(antwort, netz::ANTWORT_BYTES)
+        .await
+        .context("Antwort der Anfrage")
+}
+
+/// Den Stand einer Anfrage abfragen (Aufgabe 40).
+pub(crate) async fn freigabe_abfragen(
+    client: &reqwest::Client,
+    server: &str,
+    poll_token: &str,
+) -> anyhow::Result<ApprovalPollAnswer> {
+    let antwort = netz::frist(
+        client
+            .post(format!("{server}{}", v2::DEVICE_APPROVAL_POLL))
+            .json(&ApprovalPoll {
+                poll_token: poll_token.to_string(),
+            }),
+    )
+    .send()
+    .await
+    .context("Server nicht erreichbar")?;
+    let antwort = pruefen(antwort).await?;
+    netz::json_begrenzt(antwort, netz::ANTWORT_BYTES)
+        .await
+        .context("Antwort der Abfrage")
 }
 
 /// Den Soll-Zustand des eigenen Geräts holen.

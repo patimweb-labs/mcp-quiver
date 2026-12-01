@@ -40,6 +40,7 @@ import {
   seite_titel,
   startseite,
 } from "./logik/navigation";
+import { anzahl_offen } from "./logik/anfragen";
 import { darf_verwalten } from "./logik/rollen";
 import { thema_aus_wert, THEMA_SPEICHER } from "./logik/thema";
 
@@ -67,6 +68,13 @@ const kennt_entra = ref(false);
 
 /** Ein Client, kein Token: die Sitzung schickt der Browser als Cookie mit. */
 const client = new Client();
+
+/**
+ * Wie viele Geräteanmeldungen warten (Aufgabe 40)? Die Zahl steht an der
+ * Navigation; sie wird alle fünf Sekunden nachgeladen.
+ */
+const offeneAnfragen = ref(0);
+let anfragenTakt: ReturnType<typeof setInterval> | null = null;
 
 /** Stand des Entra-Ausweises (Aufgabe 23); `null` heißt: unbekannt. */
 const ausweis = ref<EntraAusweis | null>(null);
@@ -217,6 +225,23 @@ function angemeldet(ich: Ich): void {
   void ausweis_laden();
 }
 
+/** Die Zahl der offenen Anfragen holen; ohne Recht oder ohne Weg: 0. */
+async function anfragen_zaehlen(): Promise<void> {
+  if (
+    lage.value.art !== "bereit" ||
+    !darf_verwalten(lage.value.ich.benutzer.rolle)
+  ) {
+    offeneAnfragen.value = 0;
+    return;
+  }
+  try {
+    offeneAnfragen.value = anzahl_offen(await client.freigabeAnfragen());
+  } catch {
+    // Ein Server mit Entra (404) oder ein Netzfehler: keine Zahl.
+    offeneAnfragen.value = 0;
+  }
+}
+
 async function abmelden(): Promise<void> {
   try {
     await sitzungBeenden();
@@ -239,11 +264,15 @@ onMounted(() => {
     lage.value = lage_nach_401(kennt_entra.value);
   });
   void starten();
+  void anfragen_zaehlen();
+  anfragenTakt = setInterval(() => void anfragen_zaehlen(), 5000);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("hashchange", beimHash);
   aufNichtAngemeldet(null);
+  if (anfragenTakt !== null) clearInterval(anfragenTakt);
+  anfragenTakt = null;
 });
 </script>
 
@@ -266,6 +295,7 @@ onBeforeUnmount(() => {
         <Seitenleiste
           :seite="seite"
           :ids="menue.map((eintrag) => eintrag.id)"
+          :zahlen="{ geraete: offeneAnfragen }"
           @waehle="waehleSeite"
         />
         <main class="app__inhalt">

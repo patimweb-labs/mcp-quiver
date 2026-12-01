@@ -1,0 +1,17 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "id": "<freigabe-id>",
+      "userCode": "<freigabecode>",
+      "deviceName": "Vertragstest",
+      "system": "linux",
+      "arch": "x64",
+      "clientVersion": "0.8.2",
+      "ip": "unbekannt",
+      "createdAt": "<zeit>",
+      "expiresAt": "<zeit>",
+      "status": "pending"
+    }
+  ]
+}

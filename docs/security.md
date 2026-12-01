@@ -59,6 +59,38 @@ hardening value of the server is in [haertung.md](haertung.md) (German).
   only the hint — [intune.md](intune.md). No analytics, no call home.
 - **The server talks to Microsoft only when Entra is configured.**
 
+## The open approval endpoint
+
+Without Entra a device may ask for a sign-in that an admin approves
+([api.md](api.md#device-sign-in-by-approval-v2-only)). The request path is
+**open** — a device that is not yet bound has no token — so it is fenced in:
+
+- **Throttle per IP**: the first 30 requests are free, then the wait grows
+  (same curve as the sign-in start). A stranger cannot flood the admin UI from
+  one address.
+- **At most 50 open requests** in total. Beyond that the server answers `429`
+  and writes a line into the audit trail (no device is bound, nothing changes).
+- **Ten minutes per request**; expired rows are removed on the next request.
+  A poll with an unknown token answers `expired` — the same answer as an
+  expired one, so a token cannot be probed.
+- **Length limits on every field** (device name ≤ 80 characters without control
+  characters, client version ≤ 64, `system`/`arch` from the known lists). The
+  admin UI renders all of them as text, never as markup.
+- **The `pollToken` is the secret**, 32 random bytes; only its SHA-256 is stored.
+  It is delivered **once**: with the first `approved` answer the request is
+  consumed, the device token is created, and every later poll with the same
+  token answers `expired`. The poll interval is five seconds (`slowDown` with
+  `retryAfter` otherwise), and a poll is one database transaction — two racing
+  polls cannot both receive a token.
+- **The `userCode` is not a secret.** Eight characters from an alphabet without
+  `0/O/1/I`, unique among the open requests, only meant for a human to compare.
+  Anyone who knows it still cannot approve anything; that needs an admin session
+  with the `manage` right, `Origin`, `X-CSRF` and the audit trail — the same
+  rights as `/admin/codes`.
+- **The audit trail** names code, device name, IP and result for every approval
+  and rejection (and the `429` above). The `pollToken` never appears in the
+  trail, in a log line or in an answer to an agent.
+
 ## Server data
 
 The data folder holds `quiver.db` (with WAL and SHM), the key `schluessel` for

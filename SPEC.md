@@ -228,8 +228,22 @@ bis der Server aktualisiert ist; dafür gibt es nie eine halb übersetzte Antwor
    nur Anzeige. Gruppen kommen als Objekt-Ids aus dem ID-Token; jede gesehene
    Id legt **einmal** eine lokale Gruppe an (ohne Sätze), Titel und Sätze
    gehören dem Admin.
-3. **Client → Server, ohne Entra:** Einmal-Code aus der Verwaltung. Beide Wege
-   enden in derselben Gerätebindung; Geräte lassen sich sperren.
+3. **Client → Server, ohne Entra:** Einmal-Code aus der Verwaltung **oder**
+   eine Anfrage, die der Admin bestätigt (Aufgabe 40). Beim zweiten Weg trägt
+   der User am Gerät nur die Adresse ein, der Client fragt eine Anmeldung an
+   (fünf Minuten Frist, `POST /api/v2/device/approval-requests`), zeigt einen
+   kurzen Bestätigungscode (`K7QM-3XPA`) und fragt den Stand ab
+   (`…/poll`, Mindestabstand, `pollToken` nur im Speicher). Der Admin sieht
+   die Anfrage unter **Geräte → Anfragen** (Code, Gerätename, System,
+   Architektur, Client-Fassung, IP, Zeit), vergleicht den Code und bestätigt
+   **mit den Gruppen** – oder lehnt ab. Danach bekommt das Gerät sein Token
+   **genau einmal**; alles Weitere läuft wie nach einem Einmal-Code. Diesen
+   Weg gibt es **nur ohne Entra**: mit Entra antworten die neuen Endpunkte mit
+   404, so wie `/admin/codes`. Der Anfrage-Endpunkt ist offen und deshalb
+   gedrosselt (je IP), in der Zahl begrenzt (50 offene Anfragen) und mit
+   Größengrenzen je Feld versehen; der `userCode` ist **kein** Geheimnis,
+   sondern dient dem Vergleich durch Menschen. Beide Wege enden in derselben
+   Gerätebindung; Geräte lassen sich sperren.
    **Client-Anmeldung (Aufgabe 22):** Die Verbindungsseite fragt zuerst nur die
    Adresse (`https`; `http` nur Loopback), merkt sie sich über das Abmelden
    hinaus und fragt hinter „Weiter“ `GET /api/v1/anmeldearten`. Danach zeigt sie
