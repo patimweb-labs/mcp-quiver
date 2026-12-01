@@ -8,6 +8,26 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.9.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.8.2...v0.9.0) (2026-12-01)
+
+
+### Neu
+
+* **admin:** Anfragen bestätigen unter Geräte ([457179e](https://github.com/patimweb-labs/mcp-quiver/commit/457179e2c1b6e5cfbe35e76bd62b9ba72f45dadf))
+* **client:** Anmeldung beim Admin anfragen und den Stand zeigen ([2db5a69](https://github.com/patimweb-labs/mcp-quiver/commit/2db5a6933ab124a4e87abfd63de26a2438494166))
+* Geräteanmeldung ohne Entra per Bestätigung durch den Admin ([11dc9e4](https://github.com/patimweb-labs/mcp-quiver/commit/11dc9e4d413ef071a05cb012cbfba8abef241ede))
+* **server:** Geräteanmeldung per Bestätigung durch den Admin ([effcae5](https://github.com/patimweb-labs/mcp-quiver/commit/effcae5fabca654abddb2a9ff62c0789a5f643fd))
+
+
+### Behoben
+
+* **server:** Verwaltung sofort über ein bestätigtes Gerät informieren ([af1d649](https://github.com/patimweb-labs/mcp-quiver/commit/af1d6499ced96b10784109c0ae5a61ff63933f5b))
+
+
+### Dokumentation
+
+* Geräteanmeldung per Bestätigung beschreiben ([9f1269b](https://github.com/patimweb-labs/mcp-quiver/commit/9f1269b91ce7459b509893882918d467c272288c))
+
 ## [0.8.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.8.1...v0.8.2) (2026-12-01)
 
 
