@@ -1034,11 +1034,12 @@ pub fn schnipsel_pi(endpunkt: &str, token: &str) -> String {
     format!("pi mcp add quiver --url {endpunkt} --header \"Authorization=Bearer {token}\"")
 }
 
-/// Der Befehl für Claude Code (`claude mcp add --help`: `--transport http`,
-/// `--header <header>`).
+/// Der Befehl für Claude Code (`claude mcp add --help`: `-s user`,
+/// `--transport http`, `--header <header>`). `-s user`, weil der Eintrag sonst
+/// nur für den Ordner gilt, in dem der Befehl lief.
 pub fn schnipsel_claude(endpunkt: &str, token: &str) -> String {
     format!(
-        "claude mcp add --transport http quiver {endpunkt} --header \"Authorization: Bearer {token}\""
+        "claude mcp add -s user --transport http quiver {endpunkt} --header \"Authorization: Bearer {token}\""
     )
 }
 
@@ -2130,7 +2131,7 @@ mod tests {
         );
         assert_eq!(
             schnipsel_claude(e, "ab12"),
-            "claude mcp add --transport http quiver http://127.0.0.1:8741/mcp \
+            "claude mcp add -s user --transport http quiver http://127.0.0.1:8741/mcp \
              --header \"Authorization: Bearer ab12\""
         );
         for (wurzel, art, text) in [
