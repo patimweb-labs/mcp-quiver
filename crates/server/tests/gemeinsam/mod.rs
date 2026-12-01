@@ -332,6 +332,14 @@ impl Pruefung {
                         *inhalt = Value::String("<zeit>".to_string());
                         continue;
                     }
+                    // Die eigene Version des Servers steigt mit jedem Release;
+                    // der Vertrag ist nur, dass das Feld da ist und Text trägt.
+                    if matches!(schluessel.as_str(), "server_version" | "serverVersion")
+                        && matches!(inhalt, Value::String(_))
+                    {
+                        *inhalt = Value::String("<version>".to_string());
+                        continue;
+                    }
                     // Revisionen sind Fingerabdrücke über die serialisierte
                     // Form. Sie ändern sich mit den Feldnamen – das ist ihr
                     // Zweck – und sind für den Client undurchsichtig; nur
