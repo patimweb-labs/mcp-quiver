@@ -356,6 +356,33 @@ export interface CodeAnswer {
   validUntil: string | null;
 }
 
+/**
+ * Eine offene Geräteanmeldung (Aufgabe 40; in Rust `ApprovalRequestInfo`).
+ *
+ * Gibt es nur ohne Entra: mit Entra antworten die Wege mit 404.
+ */
+export interface ApprovalRequestInfo {
+  id: string;
+  /** Der kurze Code zum Vergleichen; kein Geheimnis. */
+  userCode: string;
+  deviceName: string;
+  system: string;
+  arch: string;
+  clientVersion: string;
+  ip: string;
+  /** RFC 3339. */
+  createdAt: string;
+  /** RFC 3339. */
+  expiresAt: string;
+  /** `pending`, `approved`, `denied` oder `delivered`. */
+  status: string;
+}
+
+/** Rumpf für `POST /api/v2/admin/approval-requests/{id}/approve`. */
+export interface ApprovalDecision {
+  groups: GroupId[];
+}
+
 /** Fehlerantwort des Servers. */
 export interface ErrorResponse {
   error: string;

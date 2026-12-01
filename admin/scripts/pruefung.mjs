@@ -154,7 +154,13 @@ async function main() {
     const seite = await context.newPage();
     /** Antworten, die nicht 2xx/3xx sind – außer den absichtlich abgewiesenen. */
     const fehlantworten = [];
-    const erwartet = [/\/api\/v2\/auth\/root$/, /\/api\/v2\/auth\/me$/];
+    const erwartet = [
+      /\/api\/v2\/auth\/root$/,
+      /\/api\/v2\/auth\/me$/,
+      // Mit Entra gibt es den Freigabe-Weg nicht (404 ist die Antwort) – die
+      // Verwaltung fragt ihn trotzdem, weil die Zahl an der Navigation hängt.
+      /\/api\/v2\/admin\/approval-requests$/,
+    ];
     seite.on("response", (antwort) => {
       if (antwort.status() < 400) return;
       // Das falsche Passwort und „niemand angemeldet“ antworten absichtlich 401.
@@ -620,6 +626,152 @@ async function main() {
     );
     await seite.getByRole("row", { name: /root@example\.test/ }).waitFor();
     console.log("ok: Benutzer gelöscht, Root bleibt");
+
+    // 16b. Aufgabe 40: die Geräteanmeldung per Bestätigung – auf einem
+    // zweiten Server **ohne** Entra (dort gibt es den Weg, mit Entra 404).
+    const ohneEntra = await serverStarten({ dist: DIST });
+    try {
+      await seite.goto(`${ohneEntra.basis}/`, { waitUntil: "domcontentloaded" });
+      await seite
+        .getByRole("heading", { level: 1, name: "Willkommen bei mcp-quiver" })
+        .waitFor();
+      await seite.getByLabel("E-Mail").fill(EMAIL);
+      await seite.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
+      await seite.getByLabel("Passwort wiederholen").fill(PASSWORT);
+      await seite
+        .getByRole("button", { name: "Root anlegen und anmelden" })
+        .click();
+      await seite.getByRole("heading", { level: 1, name: "Übersicht" }).waitFor();
+
+      const ohneSitzung = (await context.cookies()).find((k) =>
+        k.name.endsWith("quiver_sitzung"),
+      );
+      if (!ohneSitzung) throw new Error("kein Sitzungscookie (ohne Entra)");
+      const ohneCookie = `${ohneSitzung.name}=${ohneSitzung.value}`;
+      for (const [pfad, wert] of [
+        ["/api/v2/admin/entries/wetter", eintrag],
+        [
+          "/api/v2/admin/sets/basis",
+          { ...satz, eintraege: [{ eintrag: "wetter" }] },
+        ],
+        [
+          "/api/v2/admin/groups/team",
+          { id: "team", titel: "Team", saetze: ["basis"], entra: [] },
+        ],
+      ]) {
+        const antwort = await anfrage(ohneEntra.basis, pfad, {
+          methode: "PUT",
+          cookie: ohneCookie,
+          kopf: { Origin: ohneEntra.basis },
+          rumpf: wert,
+        });
+        if (antwort.status !== 200) {
+          throw new Error(`${pfad}: ${antwort.status} ${antwort.text}`);
+        }
+      }
+
+      // Das Gerät fragt an (per Skript) und bekommt Code und Poll-Token.
+      const anfrageAntwort = await anfrage(
+        ohneEntra.basis,
+        "/api/v2/device/approval-requests",
+        {
+          methode: "POST",
+          kopf: { Origin: ohneEntra.basis },
+          rumpf: {
+            deviceName: "Prüfrechner",
+            system: "linux",
+            arch: "x64",
+            clientVersion: "0.8.2",
+          },
+        },
+      );
+      if (anfrageAntwort.status !== 200) {
+        throw new Error(
+          `Anfrage: ${anfrageAntwort.status} ${anfrageAntwort.text}`,
+        );
+      }
+      const userCode = anfrageAntwort.json?.userCode;
+      const pollToken = anfrageAntwort.json?.pollToken;
+      if (!userCode || !pollToken) {
+        throw new Error(`Anfrage ohne Code: ${anfrageAntwort.text}`);
+      }
+
+      // Die Verwaltung zeigt die Anfrage und zählt sie an der Navigation.
+      await seite.goto(`${ohneEntra.basis}/#/geraete`, {
+        waitUntil: "domcontentloaded",
+      });
+      await seite.getByRole("heading", { level: 1, name: "Geräte" }).waitFor();
+      await wartenAuf(
+        async () =>
+          (await seite
+            .getByRole("button", { name: /Geräte, \d+ offene Anfragen/ })
+            .count()) > 0,
+        { was: "Zahl an der Navigation", ms: SCHRITT_MS },
+      );
+      await seite.getByRole("radio", { name: /Anfragen \(1\)/ }).click();
+      await seite.getByRole("heading", { level: 2, name: "Offene Anfragen" }).waitFor();
+      const zeileAnfrage = seite.getByRole("row", { name: new RegExp(userCode) });
+      await zeileAnfrage.waitFor();
+      await zeileAnfrage.getByText("Prüfrechner", { exact: true }).waitFor();
+      console.log("ok: Anfrage steht in der Verwaltung");
+
+      // Bestätigen mit der Gruppe.
+      await seite
+        .getByRole("button", { name: `Anfrage ${userCode} bestätigen` })
+        .click();
+      const anfrageDialog = seite.getByRole("dialog", {
+        name: "Anmeldung bestätigen",
+      });
+      await anfrageDialog.waitFor();
+      await anfrageDialog.getByText(userCode, { exact: true }).waitFor();
+      await anfrageDialog.getByRole("combobox", { name: "Gruppen" }).click();
+      await seite.getByRole("option", { name: /Team/ }).click();
+      await seite.keyboard.press("Escape");
+      await anfrageDialog.getByRole("button", { name: "Bestätigen" }).click();
+      await seite.getByText(/bestätigt/, { exact: false }).first().waitFor();
+      console.log("ok: Anfrage im Dialog bestätigt");
+
+      // Das Gerät bekommt sein Token genau einmal und dann sein Soll.
+      const poll = await anfrage(
+        ohneEntra.basis,
+        "/api/v2/device/approval-requests/poll",
+        {
+          methode: "POST",
+          kopf: { Origin: ohneEntra.basis },
+          rumpf: { pollToken },
+        },
+      );
+      if (poll.status !== 200 || poll.json?.status !== "approved") {
+        throw new Error(`Abfrage: ${poll.status} ${poll.text}`);
+      }
+      const geraeteToken = poll.json.token;
+      const soll = await anfrage(ohneEntra.basis, "/api/v2/device/desired", {
+        kopf: { Authorization: `Bearer ${geraeteToken}` },
+      });
+      if (soll.status !== 200 || soll.json?.entries?.length !== 1) {
+        throw new Error(`Soll: ${soll.status} ${soll.text}`);
+      }
+      const zweite = await anfrage(
+        ohneEntra.basis,
+        "/api/v2/device/approval-requests/poll",
+        {
+          methode: "POST",
+          kopf: { Origin: ohneEntra.basis },
+          rumpf: { pollToken },
+        },
+      );
+      if (zweite.json?.status !== "expired") {
+        throw new Error(`das Token kam zweimal: ${zweite.text}`);
+      }
+      console.log("ok: Gerät bestätigt, Token einmalig, Soll steht");
+
+      // Und das Gerät steht jetzt in der Liste.
+      await seite.getByRole("radio", { name: "Geräte" }).click();
+      await seite.getByText("Prüfrechner", { exact: false }).first().waitFor();
+      verstoesse.push(...((await seite.evaluate(() => window.__csp ?? [])) || []));
+    } finally {
+      await ohneEntra.stoppen().catch(() => {});
+    }
 
     // 17. Nichts darf still kaputt sein: 0 Verstöße, 0 Konsolenfehler.
     verstoesse.push(...((await seite.evaluate(() => window.__csp ?? [])) || []));

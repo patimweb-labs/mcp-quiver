@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Geräte: Tabelle mit aufklappbarem Stand je Gerät, Gruppen ändern, sperren,
 // entfernen und ein neues Gerät über einen Einmal-Code einbinden.
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import {
   KeyRound,
   Lock,
@@ -14,12 +14,19 @@ import { WpButton, WpDialog } from "@weppelmann/components";
 import { tief_kopie } from "../logik/kopie";
 
 import { fehlertext, anmeldearten, type Client } from "../api/client";
-import type { Eintrag, GeraetStand, Gruppe, UpdateStand } from "../api/typen";
+import type {
+  Eintrag,
+  FreigabeAnfrage,
+  GeraetStand,
+  Gruppe,
+  UpdateStand,
+} from "../api/typen";
 import Karte from "../bausteine/Karte.vue";
+import Segmentauswahl from "../bausteine/Segmentauswahl.vue";
+import Status from "../bausteine/Status.vue";
 import Klappknopf from "../bausteine/Klappknopf.vue";
 import Leer from "../bausteine/Leer.vue";
 import Seitenkopf from "../bausteine/Seitenkopf.vue";
-import Status from "../bausteine/Status.vue";
 import {
   besitzer_hinweis,
   besitzer_text,
@@ -36,6 +43,8 @@ import {
 import { zeitpunkt } from "../logik/format";
 import { neueste_version, veraltet } from "../logik/update";
 import { type Zustand, fehler, fertig, laedt } from "../logik/seite";
+import { herkunft_zeile, offene_anfragen, restzeit } from "../logik/anfragen";
+import AnfrageDialog from "./AnfrageDialog.vue";
 import EinbindenDialog from "./EinbindenDialog.vue";
 import GeraetDialog from "./GeraetDialog.vue";
 
@@ -49,6 +58,8 @@ interface Daten {
   entra: boolean;
   /** Stand der Update-Prüfung (Aufgabe 34); `null`, wenn nicht abrufbar. */
   updates: UpdateStand | null;
+  /** Offene Geräteanmeldungen (Aufgabe 40); leer, wenn es den Weg nicht gibt. */
+  anfragen: FreigabeAnfrage[];
 }
 
 const zustand = shallowRef<Zustand<Daten>>(laedt());
@@ -65,6 +76,17 @@ const zuLoeschen = shallowRef<GeraetStand | null>(null);
 const loeschfehler = ref("");
 const loescht = ref(false);
 
+/** Welcher Bereich gezeigt wird (Aufgabe 40: Geräte und Anfragen). */
+const bereich = ref<"geraete" | "anfragen">("geraete");
+/** Die Anfrage, die gerade bestätigt wird. */
+const zuBestaetigen = shallowRef<FreigabeAnfrage | null>(null);
+/** Die Anfrage, die gerade abgelehnt wird (mit Rückfrage). */
+const zuAblehnen = shallowRef<FreigabeAnfrage | null>(null);
+const lehntAb = ref(false);
+
+/** Alle fünf Sekunden die Anfragen nachladen (Live-Aktualisierung). */
+let takt: ReturnType<typeof setInterval> | null = null;
+
 const gruppenListe = computed(() =>
   zustand.value.art === "fertig" ? zustand.value.daten.gruppen : [],
 );
@@ -79,16 +101,40 @@ const entraAktiv = computed(
   () => zustand.value.art === "fertig" && zustand.value.daten.entra,
 );
 
+/** Ohne Entra gibt es den Freigabe-Weg – und damit den Reiter „Anfragen“. */
+const anfragenMoeglich = computed(
+  () => zustand.value.art === "fertig" && !zustand.value.daten.entra,
+);
+
+const offene = computed(() =>
+  zustand.value.art === "fertig"
+    ? offene_anfragen(zustand.value.daten.anfragen)
+    : [],
+);
+
+const bereiche = computed(() =>
+  anfragenMoeglich.value
+    ? [
+        { wert: "geraete", name: "Geräte" },
+        { wert: "anfragen", name: `Anfragen (${offene.value.length})` },
+      ]
+    : [],
+);
+
 async function laden(): Promise<void> {
   zustand.value = laedt();
   try {
-    const [geraete, gruppen, eintraege, arten, updates] = await Promise.all([
-      props.client.geraete(),
-      props.client.gruppen(),
-      props.client.eintraege(),
-      anmeldearten(),
-      props.client.updates().catch(() => null),
-    ]);
+    const [geraete, gruppen, eintraege, arten, updates, anfragen] =
+      await Promise.all([
+        props.client.geraete(),
+        props.client.gruppen(),
+        props.client.eintraege(),
+        anmeldearten(),
+        props.client.updates().catch(() => null),
+        // Ein Server mit Entra kennt den Weg nicht (404): dann gibt es keine
+        // Anfragen und keinen Reiter.
+        props.client.freigabeAnfragen().catch(() => []),
+      ]);
     zustand.value = fertig({
       geraete: [...geraete].sort((a, b) =>
         geraet_name(a).localeCompare(geraet_name(b), "de", {
@@ -99,6 +145,7 @@ async function laden(): Promise<void> {
       titel: titel_map(eintraege),
       entra: arten.entra,
       updates,
+      anfragen,
     });
   } catch (fehlerWert) {
     zustand.value = fehler(fehlertext(fehlerWert));
@@ -202,7 +249,57 @@ function schliesseLoeschen(): void {
   zuLoeschen.value = null;
 }
 
-onMounted(laden);
+/** Nur die Anfragen nachladen – die Geräteliste bleibt, wie sie ist. */
+async function anfragen_laden(): Promise<void> {
+  if (zustand.value.art !== "fertig") return;
+  try {
+    const anfragen = await props.client.freigabeAnfragen();
+    if (zustand.value.art === "fertig") {
+      zustand.value = fertig({ ...zustand.value.daten, anfragen });
+    }
+  } catch {
+    // Ein Fehler beim Nachladen darf die Seite nicht leeren: die nächste
+    // Runde versucht es erneut.
+  }
+}
+
+function anfrage_bestaetigt(text: string): void {
+  zuBestaetigen.value = null;
+  meldung.value = text;
+  void anfragen_laden();
+}
+
+async function ablehnen(): Promise<void> {
+  const anfrage = zuAblehnen.value;
+  if (!anfrage) return;
+  lehntAb.value = true;
+  aktionsfehler.value = "";
+  try {
+    await props.client.freigabeAblehnen(anfrage.id);
+    zuAblehnen.value = null;
+    meldung.value = `Anfrage ${anfrage.user_code} abgelehnt.`;
+    await anfragen_laden();
+  } catch (fehlerWert) {
+    aktionsfehler.value = fehlertext(fehlerWert);
+  } finally {
+    lehntAb.value = false;
+  }
+}
+
+/** Der Countdown in der Liste; ohne gültige Zeit steht dort ein Strich. */
+function frist(anfrage: FreigabeAnfrage): string {
+  return restzeit(anfrage.ablauf, new Date()) ?? "abgelaufen";
+}
+
+onMounted(() => {
+  void laden();
+  takt = setInterval(() => void anfragen_laden(), 5000);
+});
+
+onBeforeUnmount(() => {
+  if (takt !== null) clearInterval(takt);
+  takt = null;
+});
 </script>
 
 <template>
@@ -216,6 +313,77 @@ onMounted(laden);
       "
     />
 
+    <p v-if="meldung" class="meldung" role="status">
+      <Status ton="gut" :text="meldung" />
+    </p>
+    <p v-if="aktionsfehler" class="fehler" role="alert">{{ aktionsfehler }}</p>
+
+    <!-- Aufgabe 40: ohne Entra gibt es zwei Wege – Einmal-Code und Anfrage. -->
+    <Segmentauswahl
+      v-if="anfragenMoeglich"
+      :wert="bereich"
+      :moeglichkeiten="bereiche"
+      label="Bereich"
+      @waehle="(wert) => (bereich = wert === 'anfragen' ? 'anfragen' : 'geraete')"
+    />
+
+    <template v-if="bereich === 'anfragen' && anfragenMoeglich">
+      <Karte
+        titel="Offene Anfragen"
+        unter="Ein Gerät fragt eine Anmeldung an; vergleiche den Code mit dem, was das Gerät zeigt, und bestätige mit den Gruppen."
+      >
+        <Leer
+          v-if="offene.length === 0"
+          titel="Keine offenen Anfragen"
+          erklaerung="Sobald ein Gerät „Anmeldung beim Admin anfragen“ wählt, steht es hier (höchstens zehn Minuten)."
+        />
+        <div v-else class="tabelle__rahmen">
+          <table class="tabelle">
+            <thead>
+              <tr>
+                <th scope="col">Code</th>
+                <th scope="col">Gerät</th>
+                <th scope="col">System</th>
+                <th scope="col">IP</th>
+                <th scope="col">Zeit</th>
+                <th scope="col">Gilt noch</th>
+                <th scope="col">Aktionen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="anfrage in offene" :key="anfrage.id">
+                <td class="mono anfrage__code">{{ anfrage.user_code }}</td>
+                <td>{{ anfrage.geraet_name }}</td>
+                <td>{{ herkunft_zeile(anfrage) }}</td>
+                <td class="mono">{{ anfrage.ip }}</td>
+                <td>{{ zeitpunkt(anfrage.erstellt) }}</td>
+                <td>{{ frist(anfrage) }}</td>
+                <td>
+                  <div class="detail__kopf">
+                    <WpButton
+                      label="Bestätigen"
+                      variant="primary"
+                      size="sm"
+                      :aria-label="`Anfrage ${anfrage.user_code} bestätigen`"
+                      @press="zuBestaetigen = anfrage"
+                    />
+                    <WpButton
+                      label="Ablehnen"
+                      variant="danger"
+                      size="sm"
+                      :aria-label="`Anfrage ${anfrage.user_code} ablehnen`"
+                      @press="zuAblehnen = anfrage"
+                    />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Karte>
+    </template>
+
+    <template v-else>
     <div class="werkzeuge">
       <WpButton
         v-if="codesMoeglich"
@@ -226,11 +394,6 @@ onMounted(laden);
       />
       <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
     </div>
-
-    <p v-if="meldung" class="meldung" role="status">
-      <Status ton="gut" :text="meldung" />
-    </p>
-    <p v-if="aktionsfehler" class="fehler" role="alert">{{ aktionsfehler }}</p>
 
     <Karte
       v-if="entraAktiv"
@@ -255,6 +418,29 @@ onMounted(laden);
       <p class="blass">
         Wer in keiner Entra-Gruppe ist, bekommt keine Tools. Das Gerät steht
         danach hier.
+      </p>
+    </Karte>
+
+    <Karte
+      v-if="codesMoeglich"
+      titel="So kommt ein Gerät ohne Entra herein"
+      unter="Beides gilt nebeneinander; der Einmal-Code bleibt."
+    >
+      <ol class="schritte">
+        <li>
+          <strong>Einmal-Code:</strong> „Gerät einbinden“ erzeugt einen Code. Der
+          Benutzer tippt ihn im Client ein; das Gerät ist sofort drin.
+        </li>
+        <li>
+          <strong>Anfrage bestätigen:</strong> Der Benutzer wählt im Client
+          „Anmeldung beim Admin anfragen“. Das Gerät zeigt einen kurzen Code –
+          er steht dann unter <em>Anfragen</em>, und du bestätigst ihn mit den
+          Gruppen.
+        </li>
+      </ol>
+      <p class="blass">
+        Der Code der Anfrage ist kein Geheimnis: er dient nur dem Vergleich.
+        Eine Anfrage gilt zehn Minuten.
       </p>
     </Karte>
 
@@ -439,6 +625,8 @@ onMounted(laden);
       </div>
     </Karte>
 
+    </template>
+
     <GeraetDialog
       v-model:offen="geraetDialogOffen"
       :stand="bearbeitet"
@@ -477,6 +665,40 @@ onMounted(laden);
         />
       </template>
     </WpDialog>
+
+    <AnfrageDialog
+      :anfrage="zuBestaetigen"
+      :gruppen="gruppenListe"
+      :client="client"
+      @fertig="anfrage_bestaetigt"
+      @schliessen="zuBestaetigen = null"
+    />
+
+    <WpDialog
+      :open="zuAblehnen !== null"
+      title="Anmeldung ablehnen"
+      :description="
+        zuAblehnen
+          ? `Die Anfrage ${zuAblehnen.user_code} von ${zuAblehnen.geraet_name} wird abgelehnt. Das Gerät bekommt kein Token.`
+          : ''
+      "
+      tone="error"
+      @update:open="(wert) => (!wert ? (zuAblehnen = null) : undefined)"
+    >
+      <p class="blass">
+        Der Benutzer kann jederzeit erneut anfragen – zum Beispiel, wenn nur der
+        Code verwechselt wurde.
+      </p>
+      <template #actions>
+        <WpButton label="Abbrechen" @press="zuAblehnen = null" />
+        <WpButton
+          label="Ablehnen"
+          variant="danger"
+          :state="lehntAb ? 'busy' : 'default'"
+          @press="ablehnen"
+        />
+      </template>
+    </WpDialog>
   </div>
 </template>
 
@@ -488,6 +710,11 @@ onMounted(laden);
   flex-wrap: wrap;
   align-items: center;
   gap: var(--wp-space-1) var(--wp-space-2);
+}
+
+.anfrage__code {
+  font-family: var(--wp-font-family-mono);
+  font-size: var(--wp-font-size-lg);
 }
 
 .seite {

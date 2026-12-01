@@ -359,6 +359,27 @@ export interface Code {
   gueltig_bis: string | null;
 }
 
+/**
+ * Eine offene Geräteanmeldung (Aufgabe 40). Die innere, deutsche Form von
+ * `ApprovalRequestInfo`; die Übersetzung steht in `api/uebersetzung.ts`.
+ */
+export interface FreigabeAnfrage {
+  id: string;
+  /** Der kurze Code zum Vergleichen; kein Geheimnis. */
+  user_code: string;
+  geraet_name: string;
+  system: string;
+  arch: string;
+  client_version: string;
+  ip: string;
+  /** RFC 3339. */
+  erstellt: string;
+  /** RFC 3339. */
+  ablauf: string;
+  /** `offen`, `bestaetigt`, `abgelehnt` oder `ausgeliefert`. */
+  stand: string;
+}
+
 /** Fehlerantwort des Servers. */
 export interface Fehler {
   fehler: string;

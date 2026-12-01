@@ -24,6 +24,11 @@ const props = defineProps<{
   seite: Seite;
   /** Nur diese Seiten zeigen (die Musterseite zeigt drei). */
   ids?: Seite[];
+  /**
+   * Eine Zahl je Seite, die an der Zeile steht (Aufgabe 40: offene
+   * Geräteanmeldungen). Fehlt sie oder ist sie 0, steht dort nichts.
+   */
+  zahlen?: Partial<Record<Seite, number>>;
 }>();
 
 const emit = defineEmits<{ waehle: [Seite] }>();
@@ -45,6 +50,7 @@ const eintraege = computed(() =>
       id: eintrag.id,
       name: eintrag.titel,
       icon: zeichen[eintrag.id],
+      zahl: props.zahlen?.[eintrag.id] ?? 0,
     }),
   ),
 );
@@ -64,12 +70,23 @@ function waehle(wert: Seite): void {
         type="button"
         :class="['nav__eintrag', { 'is-aktiv': eintrag.id === seite }]"
         :aria-current="eintrag.id === seite ? 'page' : undefined"
-        :aria-label="eintrag.name"
-        :title="eintrag.name"
+        :aria-label="
+          eintrag.zahl > 0
+            ? `${eintrag.name}, ${eintrag.zahl} offene Anfragen`
+            : eintrag.name
+        "
+        :title="
+          eintrag.zahl > 0
+            ? `${eintrag.name} · ${eintrag.zahl} offene Anfragen`
+            : eintrag.name
+        "
         @click="waehle(eintrag.id)"
       >
         <component :is="eintrag.icon" class="nav__zeichen" aria-hidden="true" />
         <span class="nav__name">{{ eintrag.name }}</span>
+        <span v-if="eintrag.zahl > 0" class="nav__zahl" aria-hidden="true">
+          {{ eintrag.zahl }}
+        </span>
       </button>
     </nav>
   </aside>
@@ -178,5 +195,22 @@ function waehle(wert: Seite): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Die Zahl wartender Anfragen (Aufgabe 40): klein, ruhig, rechts. Sie steht
+   auch in der schmalen Leiste, dort unter dem Zeichen. */
+.nav__zahl {
+  margin-left: auto;
+  padding-inline: var(--wp-space-1);
+  background: var(--wp-color-status-warn);
+  color: var(--wp-color-text-on-accent);
+  font-size: var(--wp-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--wp-font-line-tight);
+}
+
+:root[data-breite="eng"] .nav__zahl,
+:root[data-breite="schmal"] .nav__zahl {
+  margin-left: 0;
 }
 </style>
