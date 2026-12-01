@@ -457,7 +457,7 @@ async fn werkzeug_ist_nach_fuenf_sekunden_beim_agenten() {
     let profil =
         std::fs::read_to_string(p.ordner.join("profil").join("state.json")).expect("state.json");
     assert!(
-        profil.contains("token_hash"),
+        profil.contains("tokenHash"),
         "der Hash des Agent-Tokens wird gespeichert"
     );
     assert!(

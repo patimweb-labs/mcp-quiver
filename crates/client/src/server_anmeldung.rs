@@ -25,7 +25,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use quiver_protocol::{AnmeldenAntwort, GeraeteTausch, PRAEFIX};
+use quiver_protocol::{v2, AnmeldenAntwort, GeraeteTausch};
 use tokio::sync::oneshot;
 
 use crate::hilfen::{self, Abbruch};
@@ -99,7 +99,7 @@ pub(crate) async fn anmelden(
     let startseite = format!(
         "{}{}?challenge={}&port={}&zustand={}&name={}",
         server.trim_end_matches('/'),
-        "/auth/geraet/start",
+        v2::AUTH_DEVICE_START,
         urlencode(&challenge),
         adresse.port(),
         urlencode(&zustand),
@@ -144,8 +144,9 @@ pub(crate) async fn anmelden(
     // Code gegen Geräte-Token tauschen.
     let antwort = http
         .post(format!(
-            "{}{PRAEFIX}/auth/geraet/tausch",
-            server.trim_end_matches('/')
+            "{}{}",
+            server.trim_end_matches('/'),
+            v2::AUTH_DEVICE_EXCHANGE
         ))
         .json(&GeraeteTausch {
             code,

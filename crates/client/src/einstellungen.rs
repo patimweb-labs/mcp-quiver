@@ -187,7 +187,7 @@ pub struct EintragTeil {
     /// Die Wahl geht mit und wird beim Einspielen **nicht** aufgehoben: aus
     /// bleibt aus.
     #[serde(
-        rename = "disabled_on_device",
+        rename = "disabledOnDevice",
         alias = "am_geraet_aus",
         default,
         skip_serializing_if = "ist_falsch"
@@ -258,7 +258,7 @@ struct Umschlag {
     daten: String,
     /// Speicher in KiB (Standard: 64 MiB).
     #[serde(
-        rename = "memory_kib",
+        rename = "memoryKib",
         alias = "speicher_kib",
         default,
         skip_serializing_if = "Option::is_none"

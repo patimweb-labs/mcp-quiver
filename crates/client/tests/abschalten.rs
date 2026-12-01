@@ -619,7 +619,7 @@ async fn aus_bleibt_aus_ueber_neustart_server_werte_und_import() {
         .expect("Export klappt");
     let text = std::fs::read_to_string(&sicherung).expect("lesbar");
     assert!(
-        text.contains("\"disabled_on_device\": true"),
+        text.contains("\"disabledOnDevice\": true"),
         "die Wahl gehört in die Sicherung: {text}"
     );
     let vorschau = p

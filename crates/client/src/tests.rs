@@ -730,6 +730,7 @@ fn die_sicherung_nimmt_die_abschaltung_mit() {
     let stand = Stand {
         schluessel: None,
         abgelehnt: false,
+        server_zu_alt: false,
         anmelde_grund: None,
         server_url: None,
         geraet: None,
@@ -876,6 +877,7 @@ fn stand_mit(soll: &Soll, aus: &BTreeSet<EintragId>) -> Stand {
     Stand {
         schluessel: None,
         abgelehnt: false,
+        server_zu_alt: false,
         anmelde_grund: None,
         server_url: None,
         geraet: None,

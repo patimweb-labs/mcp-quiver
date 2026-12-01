@@ -25,7 +25,7 @@ use quiver_domain::{
 use quiver_fenster::app::{Aktion, Fenster, KernZugang};
 use quiver_fenster::egui::accesskit::{Role, Toggled};
 use quiver_fenster::egui::{self, CursorIcon, OutputCommand};
-use quiver_fenster::modell::{Dialog, Meldung, Seite, Sicht};
+use quiver_fenster::modell::{Dialog, Eingabewert, Meldung, Seite, Sicht};
 use quiver_fenster::profil::Einstellungen;
 use quiver_fenster::thema::Thema;
 use quiver_protocol::EintragZustand;
@@ -507,6 +507,7 @@ fn modell(verbindung: Verbindung, eintraege: Vec<EintragSicht>) -> Modell {
         }],
         endpunkt: ENDPUNKT.to_string(),
         abgelehnt: false,
+        server_zu_alt: false,
         anmelde_grund: None,
         benutzer: None,
         server_url: None,
@@ -1168,14 +1169,18 @@ fn ein_schalter_ist_eine_checkbox_mit_hand_cursor() {
         .click();
     h.run();
     match &h.state().0.sicht.dialog {
-        Dialog::Werte { eingaben, .. } => assert_eq!(eingaben[0].wert, "aus"),
+        Dialog::Werte { eingaben, .. } => {
+            assert_eq!(eingaben[0].wert, Eingabewert::Schalter(false))
+        }
         anderer => panic!("kein Angaben-Dialog: {anderer:?}"),
     }
     h.get_by_role_and_label(Role::CheckBox, "Zertifikat prüfen")
         .click();
     h.run();
     match &h.state().0.sicht.dialog {
-        Dialog::Werte { eingaben, .. } => assert_eq!(eingaben[0].wert, "an"),
+        Dialog::Werte { eingaben, .. } => {
+            assert_eq!(eingaben[0].wert, Eingabewert::Schalter(true))
+        }
         anderer => panic!("kein Angaben-Dialog: {anderer:?}"),
     }
 }

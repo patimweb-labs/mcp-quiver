@@ -54,7 +54,7 @@ impl Geraet {
         let profil = ordner.join("profil");
         std::fs::create_dir_all(&profil).expect("Profilordner");
         let stand = serde_json::json!({
-            "local_values": werte,
+            "localValues": werte,
             "accesses": zugaenge,
             "soll": soll,
         });
@@ -259,9 +259,9 @@ async fn rundlauf_ohne_passwort_ergibt_dieselben_werte_und_zugaenge() {
     // Dieselben Werte und Zugänge wie auf dem ersten Gerät.
     let stand_a = a.gespeichert();
     let stand_b = b.gespeichert();
-    assert_eq!(stand_b["local_values"], stand_a["local_values"]);
+    assert_eq!(stand_b["localValues"], stand_a["localValues"]);
     assert_eq!(stand_b["accesses"], stand_a["accesses"]);
-    assert_eq!(stand_b["local_values"]["ssh"]["PFLICHT"], "da");
+    assert_eq!(stand_b["localValues"]["ssh"]["PFLICHT"], "da");
     assert_eq!(
         stand_b["accesses"]["ssh"]["web-01"]["host"],
         "web-01.example"
@@ -330,7 +330,7 @@ async fn rundlauf_mit_geheimnissen_und_falschem_passwort() {
     );
     assert!(b.tresor.alles().is_empty(), "der Tresor bleibt unverändert");
     let leer = b.gespeichert();
-    assert_eq!(leer["local_values"], serde_json::json!({}));
+    assert_eq!(leer["localValues"], serde_json::json!({}));
     assert_eq!(leer["accesses"], serde_json::json!({}));
 
     // Ohne Passwort wird ebenfalls nichts übernommen.
@@ -362,7 +362,7 @@ async fn rundlauf_mit_geheimnissen_und_falschem_passwort() {
         Some("auch-geheim")
     );
     let stand = b.gespeichert();
-    assert_eq!(stand["local_values"]["ssh"]["PFLICHT"], "da");
+    assert_eq!(stand["localValues"]["ssh"]["PFLICHT"], "da");
     assert_eq!(stand["accesses"]["ssh"]["web-01"]["host"], "web-01.example");
 
     a.beenden().await;
@@ -407,11 +407,11 @@ async fn mischen_behaelt_werte_die_nur_am_geraet_stehen() {
         .expect("Import klappt");
     let stand = b.gespeichert();
     assert_eq!(
-        stand["local_values"]["ssh"]["PFLICHT"], "vom-ersten",
+        stand["localValues"]["ssh"]["PFLICHT"], "vom-ersten",
         "gleichnamige Werte überschreibt die Datei"
     );
     assert_eq!(
-        stand["local_values"]["ssh"]["NUR_HIER"], "bleibt",
+        stand["localValues"]["ssh"]["NUR_HIER"], "bleibt",
         "was nur am Gerät steht, bleibt"
     );
 
@@ -460,10 +460,10 @@ async fn unbekannter_eintrag_wird_uebersprungen_und_gemeldet() {
     assert_eq!(zusammenfassung.uebersprungen, vec!["nur-hier".to_string()]);
     let stand = b.gespeichert();
     assert!(
-        stand["local_values"].get("nur-hier").is_none(),
+        stand["localValues"].get("nur-hier").is_none(),
         "ein unbekannter Eintrag wird nicht angelegt"
     );
-    assert_eq!(stand["local_values"]["ssh"]["PFLICHT"], "da");
+    assert_eq!(stand["localValues"]["ssh"]["PFLICHT"], "da");
 
     a.beenden().await;
     b.beenden().await;
@@ -498,7 +498,7 @@ async fn eine_fremde_datei_ist_ein_fehler_ohne_inhalt() {
         assert!(!fehler.contains("streng-geheim"), "{fehler}");
         assert!(fehler.contains("keine mcp-quiver-Sicherung"), "{fehler}");
     }
-    assert!(b.gespeichert()["local_values"]
+    assert!(b.gespeichert()["localValues"]
         .as_object()
         .unwrap()
         .is_empty());

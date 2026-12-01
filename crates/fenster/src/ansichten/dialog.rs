@@ -154,7 +154,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                 // Ein Schalter ist eine Checkbox mit dem Titel
                                 // daneben, keine Formularzeile (Aufgabe 16).
                                 if schalter {
-                                    let mut an = logik::schalter_an(&eingaben[i].wert);
+                                    let mut an = eingaben[i].wert.an();
                                     ui.add_space(thema::SPACE_1);
                                     let geaendert = ui
                                         .add_enabled_ui(!fest, |ui| {
@@ -163,8 +163,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                         .inner
                                         .changed();
                                     if geaendert {
-                                        eingaben[i].wert =
-                                            if an { "an".into() } else { "aus".into() };
+                                        eingaben[i].wert.setze_schalter(an);
                                     }
                                     if let Some(hinweis) = &hinweis {
                                         ui.add(
@@ -189,7 +188,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                                 bausteine::auswahl(
                                                     ui,
                                                     &f,
-                                                    &mut eingaben[i].wert,
+                                                    eingaben[i].wert.text_mut(),
                                                     &liste,
                                                     &t(sprache, "tools.auswaehlen"),
                                                 )
@@ -197,14 +196,15 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                             FeldArt::Ordner => ordnerfeld(
                                                 ui,
                                                 &f,
-                                                &mut eingaben[i].wert,
+                                                eingaben[i].wert.text_mut(),
                                                 &t(sprache, "tools.ordner_waehlen"),
                                                 || ordner_fuer = Some(i),
                                             ),
                                             _ => {
-                                                let mut feld =
-                                                    bausteine::eingabefeld(&mut eingaben[i].wert)
-                                                        .desired_width(bausteine::feldbreite(ui));
+                                                let mut feld = bausteine::eingabefeld(
+                                                    eingaben[i].wert.text_mut(),
+                                                )
+                                                .desired_width(bausteine::feldbreite(ui));
                                                 if art == FeldArt::Passwort {
                                                     feld = feld.password(true);
                                                     if gesetzt {
@@ -219,6 +219,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                                 if art == FeldArt::Zahl && antwort.changed() {
                                                     eingaben[i]
                                                         .wert
+                                                        .text_mut()
                                                         .retain(|zeichen| zeichen.is_ascii_digit());
                                                 }
                                                 antwort
@@ -539,11 +540,10 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                 }
                                 let hinweis = (!teile.is_empty()).then(|| teile.join(" · "));
                                 if schalter {
-                                    let mut an = logik::schalter_an(&eingaben[i].wert);
+                                    let mut an = eingaben[i].wert.an();
                                     ui.add_space(thema::SPACE_1);
                                     if bausteine::haken(ui, &mut an, &anzeige).changed() {
-                                        eingaben[i].wert =
-                                            if an { "an".into() } else { "aus".into() };
+                                        eingaben[i].wert.setze_schalter(an);
                                     }
                                     if let Some(hinweis) = &hinweis {
                                         ui.add(
@@ -568,7 +568,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                                 bausteine::auswahl(
                                                     ui,
                                                     &f,
-                                                    &mut eingaben[i].wert,
+                                                    eingaben[i].wert.text_mut(),
                                                     &liste,
                                                     &t(sprache, "tools.auswaehlen"),
                                                 )
@@ -576,14 +576,15 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                             FeldArt::Ordner => ordnerfeld(
                                                 ui,
                                                 &f,
-                                                &mut eingaben[i].wert,
+                                                eingaben[i].wert.text_mut(),
                                                 &t(sprache, "tools.ordner_waehlen"),
                                                 || ordner_fuer = Some(i),
                                             ),
                                             _ => {
-                                                let mut feld =
-                                                    bausteine::eingabefeld(&mut eingaben[i].wert)
-                                                        .desired_width(bausteine::feldbreite(ui));
+                                                let mut feld = bausteine::eingabefeld(
+                                                    eingaben[i].wert.text_mut(),
+                                                )
+                                                .desired_width(bausteine::feldbreite(ui));
                                                 if art == FeldArt::Passwort {
                                                     feld = feld.password(true);
                                                     if gesetzt {
@@ -597,6 +598,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                                 if art == FeldArt::Zahl && antwort.changed() {
                                                     eingaben[i]
                                                         .wert
+                                                        .text_mut()
                                                         .retain(|zeichen| zeichen.is_ascii_digit());
                                                 }
                                                 antwort
