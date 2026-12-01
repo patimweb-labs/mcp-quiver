@@ -359,6 +359,8 @@ pub enum FeldArt {
     #[serde(rename = "switch", alias = "schalter")]
     Schalter,
     /// Eine Adresse, geprüft auf `http(s)://`.
+    /// `Url` liest Daten, die 0.8.0 fälschlich so geschrieben hat.
+    #[serde(rename = "url", alias = "Url")]
     Url,
     /// Ein Ordner auf dem Gerät, gewählt über den Datei-Dialog.
     #[serde(rename = "folder", alias = "ordner")]
