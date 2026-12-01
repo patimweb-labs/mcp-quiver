@@ -47,6 +47,8 @@
 use quiver_domain::{EintragId, Geraet, GeraetId, GruppeId};
 use serde::{Deserialize, Serialize};
 
+pub mod v2;
+
 /// Rolle eines Benutzers (`quiver_domain::Rolle`); hier weitergereicht, damit
 /// der Vertrag eine Adresse hat. Die Rechte stehen in `quiver_domain::Recht`.
 pub use quiver_domain::Rolle;

@@ -649,11 +649,11 @@ async fn bestaetigungsseite(
          <dl><dt>{konto_wort}</dt><dd>{konto}</dd>\
          <dt>{geraet_wort}</dt><dd>{geraet}</dd>\
          <dt>{server_wort}</dt><dd>{server}</dd></dl>\
-         <form method=\"post\" action=\"/auth/geraet/bestaetigen\">\
+         <form method=\"post\" action=\"/auth/device/confirm\">\
          <input type=\"hidden\" name=\"token\" value=\"{token}\">\
          <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
          <button type=\"submit\">{anmelden}</button></form>\
-         <form method=\"post\" action=\"/auth/geraet/abbrechen\">\
+         <form method=\"post\" action=\"/auth/device/cancel\">\
          <input type=\"hidden\" name=\"token\" value=\"{token}\">\
          <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
          <button type=\"submit\" data-ruhig>{abbrechen}</button></form>\

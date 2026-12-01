@@ -15,89 +15,76 @@
 //! Beide Fassungen rufen **dieselben** Handler auf; sie unterscheiden sich nur
 //! im Weg (und in der Schreibweise der Antwort, siehe `uebersetzung`).
 
+use quiver_protocol::v2;
+
 /// Ein Weg in beiden Fassungen: `(v1, v2)`.
 pub const PFADE: &[(&str, &str)] = &[
     // Offen: Anmelden.
-    ("/api/v1/anmelden", "/api/v2/sign-in"),
-    ("/api/v1/anmeldearten", "/api/v2/sign-in-methods"),
-    ("/api/v1/auth/root", "/api/v2/auth/root"),
-    ("/api/v1/auth/geraet/tausch", "/api/v2/auth/device/exchange"),
+    ("/api/v1/anmelden", v2::SIGN_IN),
+    ("/api/v1/anmeldearten", v2::SIGN_IN_METHODS),
+    ("/api/v1/auth/root", v2::AUTH_ROOT),
+    ("/api/v1/auth/geraet/tausch", v2::AUTH_DEVICE_EXCHANGE),
     // Gerät.
-    ("/api/v1/geraet/soll", "/api/v2/device/desired"),
-    ("/api/v1/geraet/tools/{name}", "/api/v2/device/tools/{name}"),
-    ("/api/v1/geraet/ereignisse", "/api/v2/device/events"),
-    ("/api/v1/geraet/meldung", "/api/v2/device/report"),
-    ("/api/v1/geraet/abmelden", "/api/v2/device/sign-out"),
-    ("/api/v1/geraet/updates", "/api/v2/device/updates"),
+    ("/api/v1/geraet/soll", v2::DEVICE_DESIRED),
+    ("/api/v1/geraet/tools/{name}", v2::DEVICE_TOOLS),
+    ("/api/v1/geraet/ereignisse", v2::DEVICE_EVENTS),
+    ("/api/v1/geraet/meldung", v2::DEVICE_REPORT),
+    ("/api/v1/geraet/abmelden", v2::DEVICE_SIGN_OUT),
+    ("/api/v1/geraet/updates", v2::DEVICE_UPDATES),
     (
         "/api/v1/geraet/updates/paket/{name}",
-        "/api/v2/device/updates/package/{name}",
+        v2::DEVICE_UPDATE_PACKAGE,
     ),
     // Eigene Sitzung.
-    ("/api/v1/auth/ich", "/api/v2/auth/me"),
-    ("/api/v1/auth/abmelden", "/api/v2/auth/sign-out"),
+    ("/api/v1/auth/ich", v2::AUTH_ME),
+    ("/api/v1/auth/abmelden", v2::AUTH_SIGN_OUT),
     // Mitarbeiter-Sicht.
-    ("/api/v1/mir/profil", "/api/v2/me/profile"),
-    ("/api/v1/mir/tools", "/api/v2/me/tools"),
-    ("/api/v1/mir/geraete", "/api/v2/me/devices"),
-    ("/api/v1/mir/geraete/{id}", "/api/v2/me/devices/{id}"),
+    ("/api/v1/mir/profil", v2::ME_PROFILE),
+    ("/api/v1/mir/tools", v2::ME_TOOLS),
+    ("/api/v1/mir/geraete", v2::ME_DEVICES),
+    ("/api/v1/mir/geraete/{id}", v2::ME_DEVICE),
     // Bibliothek.
-    ("/api/v1/admin/eintraege", "/api/v2/admin/entries"),
-    (
-        "/api/v1/admin/eintraege/import",
-        "/api/v2/admin/entries/import",
-    ),
-    ("/api/v1/admin/eintraege/{id}", "/api/v2/admin/entries/{id}"),
-    ("/api/v1/admin/saetze", "/api/v2/admin/sets"),
-    ("/api/v1/admin/saetze/{id}", "/api/v2/admin/sets/{id}"),
-    ("/api/v1/admin/gruppen", "/api/v2/admin/groups"),
-    ("/api/v1/admin/gruppen/{id}", "/api/v2/admin/groups/{id}"),
-    (
-        "/api/v1/admin/gruppen/{id}/rolle",
-        "/api/v2/admin/groups/{id}/role",
-    ),
+    ("/api/v1/admin/eintraege", v2::ADMIN_ENTRIES),
+    ("/api/v1/admin/eintraege/import", v2::ADMIN_ENTRIES_IMPORT),
+    ("/api/v1/admin/eintraege/{id}", v2::ADMIN_ENTRY),
+    ("/api/v1/admin/saetze", v2::ADMIN_SETS),
+    ("/api/v1/admin/saetze/{id}", v2::ADMIN_SET),
+    ("/api/v1/admin/gruppen", v2::ADMIN_GROUPS),
+    ("/api/v1/admin/gruppen/{id}", v2::ADMIN_GROUP),
+    ("/api/v1/admin/gruppen/{id}/rolle", v2::ADMIN_GROUP_ROLE),
     (
         "/api/v1/admin/gruppen/{id}/mitglieder",
-        "/api/v2/admin/groups/{id}/members",
+        v2::ADMIN_GROUP_MEMBERS,
     ),
     (
         "/api/v1/admin/gruppen/{id}/mitglieder/{oid}",
-        "/api/v2/admin/groups/{id}/members/{oid}",
+        v2::ADMIN_GROUP_MEMBER,
     ),
-    ("/api/v1/admin/geraete", "/api/v2/admin/devices"),
-    ("/api/v1/admin/geraete/{id}", "/api/v2/admin/devices/{id}"),
-    ("/api/v1/admin/codes", "/api/v2/admin/codes"),
-    ("/api/v1/admin/ueberblick", "/api/v2/admin/overview"),
-    ("/api/v1/admin/updates", "/api/v2/admin/updates"),
-    ("/api/v1/admin/programme", "/api/v2/admin/programs"),
+    ("/api/v1/admin/geraete", v2::ADMIN_DEVICES),
+    ("/api/v1/admin/geraete/{id}", v2::ADMIN_DEVICE),
+    ("/api/v1/admin/codes", v2::ADMIN_CODES),
+    ("/api/v1/admin/ueberblick", v2::ADMIN_OVERVIEW),
+    ("/api/v1/admin/updates", v2::ADMIN_UPDATES),
+    ("/api/v1/admin/programme", v2::ADMIN_PROGRAMS),
     (
         "/api/v1/admin/entra-schluessel",
-        "/api/v2/admin/entra-certificate",
+        v2::ADMIN_ENTRA_CERTIFICATE,
     ),
-    ("/api/v1/admin/entra-gruppen", "/api/v2/admin/entra-groups"),
-    (
-        "/api/v1/admin/entra-gruppen/{id}",
-        "/api/v2/admin/entra-groups/{id}",
-    ),
-    ("/api/v1/admin/benutzer", "/api/v2/admin/users"),
-    ("/api/v1/admin/benutzer/{oid}", "/api/v2/admin/users/{oid}"),
-    (
-        "/api/v1/admin/benutzer/{oid}/pruefen",
-        "/api/v2/admin/users/{oid}/check",
-    ),
+    ("/api/v1/admin/entra-gruppen", v2::ADMIN_ENTRA_GROUPS),
+    ("/api/v1/admin/entra-gruppen/{id}", v2::ADMIN_ENTRA_GROUP),
+    ("/api/v1/admin/benutzer", v2::ADMIN_USERS),
+    ("/api/v1/admin/benutzer/{oid}", v2::ADMIN_USER),
+    ("/api/v1/admin/benutzer/{oid}/pruefen", v2::ADMIN_USER_CHECK),
     (
         "/api/v1/admin/benutzer/{oid}/gruppen",
-        "/api/v2/admin/users/{oid}/groups",
+        v2::ADMIN_USER_GROUPS,
     ),
     (
         "/api/v1/admin/benutzer/{oid}/gruppen/{gruppe}",
-        "/api/v2/admin/users/{oid}/groups/{group}",
+        v2::ADMIN_USER_GROUP,
     ),
-    ("/api/v1/admin/pruefspur", "/api/v2/admin/audit"),
-    (
-        "/api/v1/admin/pruefspur/stand",
-        "/api/v2/admin/audit/status",
-    ),
+    ("/api/v1/admin/pruefspur", v2::ADMIN_AUDIT),
+    ("/api/v1/admin/pruefspur/stand", v2::ADMIN_AUDIT_STATUS),
 ];
 
 /// Die Browser-Seiten der Anmeldung. Sie liegen nicht unter `/api`; der
@@ -106,14 +93,14 @@ pub const PFADE: &[(&str, &str)] = &[
 /// `/auth/callback` fehlt hier mit Absicht: die Adresse ist in Entra
 /// registriert und wird **nie** geändert.
 pub const BROWSER: &[(&str, &str)] = &[
-    ("/auth/stand", "/auth/status"),
-    ("/auth/einrichten", "/auth/setup"),
-    ("/auth/stil.css", "/auth/style.css"),
-    ("/auth/marke-dunkel.png", "/auth/logo-dark.png"),
-    ("/auth/marke-hell.png", "/auth/logo-light.png"),
-    ("/auth/geraet/start", "/auth/device/start"),
-    ("/auth/geraet/bestaetigen", "/auth/device/confirm"),
-    ("/auth/geraet/abbrechen", "/auth/device/cancel"),
+    ("/auth/stand", v2::AUTH_STATUS),
+    ("/auth/einrichten", v2::AUTH_SETUP),
+    ("/auth/stil.css", v2::AUTH_STYLE),
+    ("/auth/marke-dunkel.png", v2::AUTH_LOGO_DARK),
+    ("/auth/marke-hell.png", v2::AUTH_LOGO_LIGHT),
+    ("/auth/geraet/start", v2::AUTH_DEVICE_START),
+    ("/auth/geraet/bestaetigen", v2::AUTH_DEVICE_CONFIRM),
+    ("/auth/geraet/abbrechen", v2::AUTH_DEVICE_CANCEL),
 ];
 
 /// Der v1-Weg zu einem Weg – v2 wird auf v1 zurückgeführt, alles andere bleibt.
