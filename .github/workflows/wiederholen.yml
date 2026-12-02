@@ -1,0 +1,91 @@
+# Ein Lauf, der ohne einen einzigen Schritt abbricht, ist kein Fehler im Baum:
+# GitHub lässt einen Läufer gelegentlich verhungern — der Job steht fünfzehn
+# Minuten in der Warteschlange (gemessen: 902 s, 918 s, 958 s) und endet dann
+# als „cancelled“, ohne dass ein Schritt gelaufen wäre. Beim Release heißt das:
+# `veroeffentlichen` wird übersprungen, das Release bleibt ohne Pakete liegen,
+# und jemand muss von Hand neu starten.
+#
+# Deshalb dieser Wächter: er sieht nach, ob in einem gescheiterten Lauf ein Job
+# **ohne einen Schritt** abgebrochen ist, und startet genau diesen Lauf einmal
+# neu. Ein roter Test hat Schritte — der wird nie wiederholt.
+#
+# Warum ein eigener Workflow: ein Job im selben Lauf kann seinen eigenen Lauf
+# nicht neu starten (`gh run rerun` verlangt einen **beendeten** Lauf). Der
+# Auslöser `workflow_run` kommt erst, wenn der Lauf fertig ist.
+#
+# Grenzen, bewusst:
+#   * nur der **erste** Anlauf (`run_attempt == 1`) — kein Kreisverkehr.
+#   * nur `failure`, nicht `cancelled`: ein von Hand abgebrochener Lauf bleibt
+#     abgebrochen.
+#   * ein Release-Lauf aus einem Push auf `main` wird **nicht** wiederholt:
+#     dort hat release-please den Tag im ersten Anlauf angelegt, und im
+#     zweiten meldet die Aktion `release_created=false` — der Lauf würde
+#     bauen, aber nichts veröffentlichen. Dann von Hand neu starten; die
+#     Pakete des ersten Anlaufs werden dabei übernommen (siehe `release.yml`).
+#
+# Rechte: nur `actions: write` für den Neustart und `contents: read` für die
+# Abfrage. Kein Auschecken von fremdem Code, keine Geheimnisse.
+
+name: Wiederholen
+
+on:
+  workflow_run:
+    workflows: ["Prüfen", "Release"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: wiederholen-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  einmal:
+    name: Nachsehen und höchstens einmal neu starten
+    if: "github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1"
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Abbrüche ohne Schritte zählen
+        id: z
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LAUF: ${{ github.event.workflow_run.id }}
+          NAME: ${{ github.event.workflow_run.name }}
+          EREIGNIS: ${{ github.event.workflow_run.event }}
+          ZWEIG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          if [ "$NAME" = "Release" ] && [ "$EREIGNIS" = "push" ] && [ "$ZWEIG" = "main" ]; then
+            echo "::warning::Release-Lauf $LAUF aus einem Push auf main: ein zweiter Anlauf veröffentlicht nichts (release-please meldet den Tag kein zweites Mal). Bitte von Hand neu starten."
+            exit 0
+          fi
+
+          # Ein Job ohne ausgeführten Schritt: alles andere ist ein echter Fehler
+          # und darf nicht wiederholt werden.
+          leer=$(gh api --paginate "repos/$REPO/actions/runs/$LAUF/jobs?per_page=100" \
+            --jq '[.jobs[]? | select(.conclusion == "failure" or .conclusion == "cancelled")
+                   | select(([.steps[]? | select(.conclusion != null and .conclusion != "skipped")] | length) == 0)
+                   | .name] | join(", ")')
+
+          if [ -z "$leer" ]; then
+            echo "Lauf $LAUF ist gescheitert, aber jeder betroffene Job hat Schritte ausgeführt — das ist ein echter Fehler und wird nicht wiederholt."
+            exit 0
+          fi
+
+          echo "::warning::Ohne einen einzigen Schritt abgebrochen: $leer"
+          echo "neu=ja" >> "$GITHUB_OUTPUT"
+
+      - name: Einmal neu starten
+        if: steps.z.outputs.neu == 'ja'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LAUF: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          gh run rerun "$LAUF" -R "$REPO"

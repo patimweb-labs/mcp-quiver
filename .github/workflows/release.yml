@@ -47,6 +47,17 @@
 # mitreißen. Deshalb steht überall ausdrücklich `!cancelled() &&
 # needs.<job>.result == 'success' && …`; `!cancelled()` statt `always()`, weil
 # ein abgebrochener Lauf auch nicht weiterbauen soll.
+#
+# **Einmal bauen statt mehrfach.** Vor dem Bauen sieht `vorrat` nach, ob ein
+# früherer erfolgreicher Lauf **denselben Git-Baum** gebaut hat
+# (`git rev-parse HEAD^{tree}` — der Merge-Commit eines Release-PR hat denselben
+# Baum wie dessen Kopf). Dann werden dessen `paket-*`-Artefakte übernommen
+# statt neu gebaut; je Plattform einzeln, mit Rückfall auf Bauen, wenn nichts
+# passt. Geprüft wird dabei auch die Signatur: ein Lauf, der macOS signiert,
+# übernimmt keine Pakete aus einem Pull-Request-Lauf, denn dort wird bewusst
+# unsigniert gebaut. Prüfsummen, `SHA256SUMS`, Herkunftsnachweis und die Namen
+# der Anhängsel bleiben unverändert; der übernommene Lauf steht im
+# Release-Text. Zahlen und Grenzen: `docs/ci-zeiten.md`.
 
 name: Release
 
@@ -63,9 +74,11 @@ on:
 
 # Zwei Läufe am selben Tag würden sich die Dateien am Release streitig machen.
 # Nicht abbrechen: ein halb hochgeladenes Release ist schlimmer als ein spätes.
+# Nur ein Pull Request bricht ab — dort wird nichts veröffentlicht, und der
+# neuere Stand macht den älteren wertlos.
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
@@ -155,6 +168,78 @@ jobs:
           fi
           echo "Version $version, Tag ${tag:-keiner}"
 
+  # Sucht einen früheren erfolgreichen Lauf, der **denselben Git-Baum** gebaut
+  # hat. Gefunden wird er über die Artefakte: `gh run list` liefert die Köpfe
+  # der letzten Läufe, `git/commits/<sha>` deren Baum, und nur wenn der Baum
+  # gleich ist, sind die Pakete dieselben. Scheitert hier etwas, ist das kein
+  # Grund aufzuhören — dann wird gebaut wie bisher.
+  #
+  # Nur beim Veröffentlichen: auf Pull Requests prüft `pakete` die Pakete
+  # (stille Installation, Update), und das geht nur mit selbst gebauten
+  # Dateien.
+  vorrat:
+    name: Früheren Bau suchen
+    needs: version
+    if: "!cancelled() && needs.version.result == 'success' && needs.version.outputs.veroeffentlichen == 'ja'"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Die Artefakte fremder Läufe lesen.
+      actions: read
+    outputs:
+      lauf: ${{ steps.s.outputs.lauf }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Nur der Kopf: für den Baum-Hash genügt HEAD, Submodule braucht
+          # dieser Job nicht.
+          persist-credentials: false
+
+      - name: Baum-Hash vergleichen
+        id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EREIGNIS: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          baum=$(git rev-parse "HEAD^{tree}")
+          echo "Gesucht: Lauf mit Baum $baum"
+          echo "lauf=" >> "$GITHUB_OUTPUT"
+
+          # Ein Lauf, der signiert (also kein Pull Request), übernimmt keine
+          # Pakete aus einem Pull-Request-Lauf: dort wird macOS bewusst
+          # unsigniert gebaut, und ein unsigniertes Paket darf nicht als
+          # signiertes veröffentlicht werden.
+          signiert=ja
+          [ "$EREIGNIS" = "pull_request" ] && signiert=nein
+
+          # Neueste zuerst. Der eigene Lauf zählt nur beim zweiten Anlauf: dann
+          # liegen die Pakete des ersten Versuchs noch an ihm.
+          kandidaten=$(gh run list -R "$GITHUB_REPOSITORY" --workflow release.yml --limit 40 \
+            --json databaseId,headSha,event,status,conclusion \
+            --jq '.[] | select(.status == "completed" and .conclusion == "success") | [.databaseId, .headSha, .event] | @tsv')
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then
+            kandidaten=$(printf '%s\t%s\t%s\n%s' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$EREIGNIS" "$kandidaten" | sed '/^$/d')
+          fi
+
+          while IFS=$'\t' read -r lauf sha ereignis; do
+            [ -n "${lauf:-}" ] || continue
+            if [ "$signiert" = "ja" ] && [ "$ereignis" = "pull_request" ]; then
+              continue
+            fi
+            zweig=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" --jq .tree.sha 2>/dev/null) || continue
+            [ "$zweig" = "$baum" ] || continue
+            # Nur Pakete, die es noch gibt (Artefakte verfallen nach 7 Tagen).
+            pakete=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$lauf/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.expired == false) | select(.name | startswith("paket-")) | .name' | wc -l | tr -d ' ')
+            [ "$pakete" -gt 0 ] || continue
+            echo "::notice::Lauf $lauf hat denselben Baum gebaut ($pakete Paket-Artefakte) — die Pakete werden übernommen."
+            echo "lauf=$lauf" >> "$GITHUB_OUTPUT"
+            exit 0
+          done <<< "$kandidaten"
+
+          echo "Kein früherer Lauf auf diesem Baum (oder seine Pakete sind verfallen) — es wird gebaut."
+
   # Nativ auf dem jeweiligen Läufer gebaut, kein Cross-Compile: Rust unter
   # Emulation braucht eine Stunde statt Minuten.
   #
@@ -164,11 +249,13 @@ jobs:
   # 'success'` verlangt, wird dann nichts veröffentlicht.
   pakete:
     name: Paket ${{ matrix.name }}
-    needs: version
+    needs: [version, vorrat]
     # Auf einem Push nach main ohne neues Release gibt es nichts zu bauen.
     # Gebaut wird auf jedem Weg, der Pakete liefern kann: Tag von Hand,
     # gemergter Release-PR, Pull Request und „Run workflow“.
-    if: "!cancelled() && needs.version.result == 'success' && (needs.version.outputs.veroeffentlichen == 'ja' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
+    # `vorrat` läuft nur beim Veröffentlichen; sonst ist er übersprungen und
+    # wird hier ausdrücklich durchgelassen.
+    if: "!cancelled() && needs.version.result == 'success' && (needs.vorrat.result == 'success' || needs.vorrat.result == 'skipped') && (needs.version.outputs.veroeffentlichen == 'ja' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
     strategy:
       fail-fast: false
       matrix:
@@ -184,6 +271,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+      # Das eigene Paket aus dem früheren Lauf herunterladen.
+      actions: read
     env:
       VERSION: ${{ needs.version.outputs.version }}
       ARCH: ${{ matrix.arch }}
@@ -193,12 +282,53 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      # Liegt das eigene Paket schon in einem früheren Lauf auf demselben Baum?
+      # Dann wird es heruntergeladen statt gebaut — je Plattform einzeln.
+      - name: Vorrat prüfen
+        id: vorrat
+        if: needs.vorrat.outputs.lauf != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ needs.vorrat.outputs.lauf }}
+          NAME: paket-${{ matrix.name }}
+        run: |
+          set -uo pipefail
+          genommen=nein
+          da=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$LAUF/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.expired == false) | select(.name == \"$NAME\") | .name")
+          if [ -n "$da" ]; then
+            genommen=ja
+            echo "»$NAME« liegt in Lauf $LAUF und wird übernommen."
+          else
+            echo "»$NAME« fehlt in Lauf $LAUF — dieses Paket wird gebaut."
+          fi
+          echo "genommen=$genommen" >> "$GITHUB_OUTPUT"
+
+      - name: Paket übernehmen
+        if: steps.vorrat.outputs.genommen == 'ja'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: paket-${{ matrix.name }}
+          path: aus-vorrat
+          merge-multiple: true
+          run-id: ${{ needs.vorrat.outputs.lauf }}
+          github-token: ${{ github.token }}
+
+      - name: Übernommenes Paket nach dist
+        if: steps.vorrat.outputs.genommen == 'ja'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp -v aus-vorrat/* dist/
+          ls -la dist
+
       - uses: Swatinem/rust-cache@v2
+        if: steps.vorrat.outputs.genommen != 'ja'
 
       # `file` und `libfuse2` braucht appimagetool; nfpm holt sich das Skript
       # selbst (feste Version, feste Prüfsumme).
       - name: Werkzeuge für die Pakete
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.vorrat.outputs.genommen != 'ja'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends file libfuse2
@@ -206,7 +336,7 @@ jobs:
       # Zwei Schritte statt einem: so wird auf Pull Requests **kein** Secret
       # ausgewertet, auch nicht als leerer Wert.
       - name: Paket bauen (macOS, mit Geheimnissen)
-        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        if: runner.os == 'macOS' && github.event_name != 'pull_request' && steps.vorrat.outputs.genommen != 'ja'
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -218,17 +348,17 @@ jobs:
         run: verteilung/macos/paket.sh
 
       - name: Paket bauen (macOS, unsigniert)
-        if: runner.os == 'macOS' && github.event_name == 'pull_request'
+        if: runner.os == 'macOS' && github.event_name == 'pull_request' && steps.vorrat.outputs.genommen != 'ja'
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: verteilung/macos/paket.sh
 
       - name: Paket bauen (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.vorrat.outputs.genommen != 'ja'
         run: verteilung/linux/paket.sh
 
       - name: Paket bauen (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.vorrat.outputs.genommen != 'ja'
         shell: pwsh
         run: ./verteilung/windows/paket.ps1
 
@@ -305,6 +435,9 @@ jobs:
           name: paket-${{ matrix.name }}
           if-no-files-found: error
           retention-days: 7
+          # Ein zweiter Anlauf (`gh run rerun`) lädt dieselben Namen noch
+          # einmal hoch; ohne `overwrite` bricht der Upload dann ab.
+          overwrite: true
           path: |
             dist/*.dmg
             dist/*.pkg
@@ -319,11 +452,11 @@ jobs:
   # Der einzige Job mit Schreibrechten: Prüfsummen, Herkunftsnachweis, Release.
   veroeffentlichen:
     name: Prüfsummen und Release
-    needs: [version, pakete]
+    needs: [version, pakete, vorrat]
     # Nur mit Tag **und** mit allen gebauten Paketen. Bei einem Pull Request
     # und bei „Run workflow“ setzt `version` `veroeffentlichen=nein`; hier wird
     # dann nichts angelegt und nichts hochgeladen.
-    if: "!cancelled() && needs.version.result == 'success' && needs.pakete.result == 'success' && needs.version.outputs.veroeffentlichen == 'ja'"
+    if: "!cancelled() && needs.version.result == 'success' && needs.pakete.result == 'success' && (needs.vorrat.result == 'success' || needs.vorrat.result == 'skipped') && needs.version.outputs.veroeffentlichen == 'ja'"
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -384,12 +517,22 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           TAG: ${{ needs.version.outputs.tag }}
           REPOSITORY: ${{ github.repository }}
+          VORRAT: ${{ needs.vorrat.outputs.lauf }}
         run: |
           set -euo pipefail
           # Was der macOS-Bau über seine Signatur gesagt hat (siehe
           # `verteilung/macos/paket.sh`): signiert-und-notarisiert, signiert
           # oder unsigniert.
           macos=$(cat aus/paket-macos-arm64/SIGNIERT.txt 2>/dev/null || echo unbekannt)
+
+          # Wurden Pakete aus einem früheren Lauf übernommen? Dann steht das im
+          # Text — die Prüfsummen und der Herkunftsnachweis entstehen trotzdem
+          # hier, an genau den Dateien, die veröffentlicht werden.
+          if [ -n "${VORRAT:-}" ]; then
+            herkunft="Die Pakete wurden aus [Lauf ${VORRAT}](https://github.com/${REPOSITORY}/actions/runs/${VORRAT}) übernommen: derselbe Git-Baum, also derselbe Quellstand. Prüfsummen und Herkunftsnachweis entstehen in diesem Lauf an genau diesen Dateien."
+          else
+            herkunft=""
+          fi
 
           # Der Text steht ohne Ausdrücke in der Datei, damit nichts doppelt
           # ausgewertet wird; die Platzhalter ersetzt `sed` danach.
@@ -431,6 +574,13 @@ jobs:
           *Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“*.
           Windows: *Weitere Informationen → Trotzdem ausführen*.
           TEXT
+            fi
+
+            if [ -n "$herkunft" ]; then
+              echo
+              echo "### Gebaut"
+              echo
+              echo "$herkunft"
             fi
 
             echo
