@@ -71,23 +71,32 @@ database. So that a full disk cannot stop every write:
 
 The client asks its server at most every six hours (jitter 30 minutes) and gets
 the newest published version, the link and the packages for its system. If the
-version is newer than the running client, a hint appears above the page and in
-the tray line:
+version is newer than the running client, a hint appears as a **toast in the
+bottom right corner** over the content and in the tray line:
 
 * without device management: `Version X is available`,
 * with device management (any policy present): `Version X comes via device
   management`,
 * always overridable by the operator's `UpdateHinweis` text.
 
-If a package for **this** installation exists, two buttons appear next to it:
+The toast is about 360 px wide (narrower when the window plus its margins
+cannot fit that), floats over the page — the content does not move — and always
+carries a **close cross** in its top right corner. That works in every state,
+including when there is no package and the device is managed through Intune: in
+that case only the reason is shown (updates switched off by the operator, folder
+belongs to the system, `deb`/`rpm` need root, no package for this installation).
 
-* **Update now** — download, check, self-test, swap (below),
-* **Later** — the hint disappears for this version until the next start.
+Closed means **per version**: the version is stored as `dismissedUpdateVersion`
+in the profile (`ui.json`), so the toast stays away across restarts — until a
+**newer** version appears. The tray line keeps its hint; the cross only clears
+the toast.
 
-Otherwise only the reason is shown: updates switched off by the operator,
-folder belongs to the system, `deb`/`rpm` need root, or no package for this
-installation. There is always a link to the changes; it opens in the system
-browser.
+If a package for **this** installation exists, the toast offers **Update now** —
+download, check, self-test, swap (below). There is always a link to the changes
+(it opens in the system browser) and **Check again**. While swapping, the toast
+shows a ring and the progress, after the swap "Version X is installed", and a
+failed swap the error with its reason — progress and "installed" without a
+cross, an error with one.
 
 ## How the client swaps itself
 

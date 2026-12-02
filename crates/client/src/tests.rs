@@ -764,7 +764,6 @@ fn die_sicherung_nimmt_die_abschaltung_mit() {
         verbindung: Verbindung::NichtEingebunden,
         endpunkt: String::new(),
         update: UpdateLage::Unbekannt,
-        update_abgelehnt: None,
     };
     let (eintraege, geheim) = export_daten(&stand, false);
     assert!(geheim.is_none());
@@ -912,7 +911,6 @@ fn stand_mit(soll: &Soll, aus: &BTreeSet<EintragId>) -> Stand {
         verbindung: Verbindung::NichtEingebunden,
         endpunkt: String::new(),
         update: UpdateLage::Unbekannt,
-        update_abgelehnt: None,
     }
 }
 

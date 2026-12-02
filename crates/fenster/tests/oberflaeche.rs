@@ -5190,18 +5190,27 @@ fn update_paket() -> quiver_protocol::UpdatePaket {
 }
 
 fn update_verfuegbar(angebot: quiver_client::update::Angebot) -> quiver_client::UpdateLage {
+    update_verfuegbar_in("0.5.0", angebot)
+}
+
+/// Dieselbe Lage in einer bestimmten Version.
+fn update_verfuegbar_in(
+    version: &str,
+    angebot: quiver_client::update::Angebot,
+) -> quiver_client::UpdateLage {
     quiver_client::UpdateLage::Verfuegbar {
-        version: String::from("0.5.0"),
-        hinweis: String::from("Version 0.5.0 ist verfügbar"),
-        aenderungen: Some(String::from("https://example.test/releases/tag/v0.5.0")),
+        version: version.to_string(),
+        hinweis: format!("Version {version} ist verfügbar"),
+        aenderungen: Some(String::from("https://example.test/releases")),
         angebot,
     }
 }
 
-/// Der Hinweis mit einem passenden Paket: „Jetzt aktualisieren“ und „Später“
-/// stehen da und schicken ihre Aktion (Aufgabe 39).
+/// Der Toast mit einem passenden Paket: „Jetzt aktualisieren“ steht da und
+/// schickt seine Aktion, das Kreuz oben rechts schließt ihn (Aufgabe 39).
 #[test]
-fn der_update_hinweis_bietet_jetzt_und_spaeter_an() {
+fn der_update_toast_bietet_jetzt_an_und_laesst_sich_schliessen() {
+    let kreuz_name = "Hinweis schließen";
     let mut m = modell(verbunden(), eintraege());
     m.update = update_verfuegbar(quiver_client::update::Angebot::Bereit {
         paket: update_paket(),
@@ -5220,6 +5229,15 @@ fn der_update_hinweis_bietet_jetzt_und_spaeter_an() {
             > 0,
         "der Link auf die Änderungen fehlt"
     );
+    // Das Kreuz ist bedienbar: Hand-Cursor und zugänglicher Name.
+    let kreuz = h.get_by_role_and_label(Role::Button, kreuz_name);
+    kreuz.hover();
+    h.run();
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        CursorIcon::PointingHand,
+        "kein Hand-Cursor auf dem Kreuz"
+    );
     h.get_by_role_and_label(Role::Button, "Jetzt aktualisieren")
         .click();
     h.run();
@@ -5232,15 +5250,144 @@ fn der_update_hinweis_bietet_jetzt_und_spaeter_an() {
             .any(|aktion| matches!(aktion, Aktion::UpdateInstallieren)),
         "der Knopf schickt nicht die Aktion"
     );
-    h.get_by_role_and_label(Role::Button, "Später").click();
+    // Das Kreuz schließt den Hinweis für diese Version — und es gibt kein
+    // „Später“ mehr.
+    assert!(h.query_by_label_contains("Später").is_none());
+    h.get_by_role_and_label(Role::Button, kreuz_name).click();
+    zur_ruhe(&mut h);
+    assert_eq!(
+        h.state().0.sicht.geschlossene_update_version.as_deref(),
+        Some("0.5.0"),
+        "die geschlossene Version steht im Modell"
+    );
+    assert_eq!(
+        h.query_all(By::new().label_contains("Version 0.5.0 ist verfügbar"))
+            .count(),
+        0,
+        "der Toast ist weg"
+    );
+}
+
+/// Geschlossen heißt: diese Version bleibt weg, eine neuere kommt wieder
+/// (Aufgabe 39).
+#[test]
+fn ein_geschlossener_toast_bleibt_weg_bis_eine_neuere_version_kommt() {
+    let mut m = modell(verbunden(), eintraege());
+    m.update = update_verfuegbar_in(
+        "0.5.0",
+        quiver_client::update::Angebot::Keins {
+            grund: quiver_client::update::AngebotGrund::KeinPaket,
+        },
+    );
+    let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, gross());
+    zur_ruhe(&mut h);
+    h.get_by_role_and_label(Role::Button, "Hinweis schließen")
+        .click();
+    zur_ruhe(&mut h);
+    assert_eq!(
+        h.query_all(By::new().label_contains("Version 0.5.0 ist verfügbar"))
+            .count(),
+        0,
+        "geschlossen bleibt geschlossen"
+    );
+    // Eine neuere Version ist da: der Toast steht wieder.
+    h.state().1.modell.borrow_mut().update = update_verfuegbar_in(
+        "0.6.0",
+        quiver_client::update::Angebot::Keins {
+            grund: quiver_client::update::AngebotGrund::KeinPaket,
+        },
+    );
+    zur_ruhe(&mut h);
+    assert!(
+        h.query_all(By::new().label_contains("Version 0.6.0 ist verfügbar"))
+            .count()
+            > 0,
+        "bei einer neueren Version ist der Toast wieder da"
+    );
+}
+
+/// Der Toast schwebt unten rechts über dem Inhalt, statt ihn nach unten zu
+/// schieben (Aufgabe 39).
+#[test]
+fn der_toast_schwebt_und_verschiebt_den_inhalt_nicht() {
+    let ohne = {
+        let mut h = fenster(
+            modell(verbunden(), eintraege()),
+            Some(Seite::Tools),
+            Thema::Dunkel,
+            gross(),
+        );
+        zur_ruhe(&mut h);
+        h.get_by_role_and_label(Role::Button, "Tools aktualisieren")
+            .rect()
+    };
+    let mut m = modell(verbunden(), eintraege());
+    m.update = update_verfuegbar(quiver_client::update::Angebot::Bereit {
+        paket: update_paket(),
+    });
+    let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, gross());
+    zur_ruhe(&mut h);
+    let mit = h
+        .get_by_role_and_label(Role::Button, "Tools aktualisieren")
+        .rect();
+    assert_eq!(
+        ohne, mit,
+        "der Inhalt bleibt, wo er ist — der Toast schwebt darüber"
+    );
+    // Unten rechts: die Karte sitzt in der rechten unteren Ecke des Fensters,
+    // das Kreuz oben rechts in ihr.
+    let kreuz = h
+        .get_by_role_and_label(Role::Button, "Hinweis schließen")
+        .rect();
+    let (breite, hoehe) = gross();
+    assert!(
+        kreuz.right() > breite - 100.0 && kreuz.top() > hoehe / 2.0,
+        "das Kreuz steht nicht unten rechts: {kreuz:?}"
+    );
+    // Und die Karte endet mit dem Seitenrand über dem Fensterrand.
+    let unten = h
+        .get_by_role_and_label(Role::Button, "Jetzt aktualisieren")
+        .rect();
+    assert!(
+        unten.bottom() < hoehe && unten.bottom() > hoehe - 120.0,
+        "die Karte steht nicht unten: {unten:?}"
+    );
+}
+
+/// Die geschlossene Version überlebt den Neustart: sie landet im Profil
+/// (`dismissedUpdateVersion`, Aufgabe 39).
+#[test]
+fn die_geschlossene_version_landet_im_profil() {
+    let ordner = temp_ordner();
+    let mut m = modell(verbunden(), eintraege());
+    m.update = update_verfuegbar(quiver_client::update::Angebot::Bereit {
+        paket: update_paket(),
+    });
+    let attrappe = Attrappe::neu(m.clone());
+    let sicht = Sicht::neu(m, &Einstellungen::default());
+    let fenster = Fenster::neu(attrappe.clone(), sicht, Some(ordner.clone()));
+    let mut h = Harness::builder()
+        .with_max_steps(64)
+        .with_size(gross())
+        .with_step_dt(1.0 / 30.0)
+        .with_context_setup(quiver_oberflaeche::einrichten)
+        .build_ui_state(|ui, (f, _): &mut Stand| f.bild(ui), (fenster, attrappe));
     h.run();
-    assert!(h
-        .state()
-        .1
-        .aktionen
-        .borrow()
-        .iter()
-        .any(|aktion| matches!(aktion, Aktion::UpdateSpaeter)));
+    assert!(Einstellungen::laden(&ordner)
+        .dismissed_update_version
+        .is_none());
+    h.get_by_role_and_label(Role::Button, "Hinweis schließen")
+        .click();
+    h.run();
+    h.run();
+    assert_eq!(
+        Einstellungen::laden(&ordner)
+            .dismissed_update_version
+            .as_deref(),
+        Some("0.5.0"),
+        "die Version steht im Profil"
+    );
+    std::fs::remove_dir_all(&ordner).ok();
 }
 
 /// Ohne Angebot bleibt es beim Hinweis – mit dem Grund, aber ohne Knopf
@@ -5329,6 +5476,10 @@ fn der_update_fortschritt_steht_im_hinweis() {
         assert!(
             h.query_by_label_contains("Jetzt aktualisieren").is_none(),
             "während des Tauschs gibt es keinen zweiten Knopf"
+        );
+        assert!(
+            h.query_by_label_contains("Hinweis schließen").is_none(),
+            "während des Tauschs und nach dem Tausch gibt es kein Kreuz"
         );
     }
 }

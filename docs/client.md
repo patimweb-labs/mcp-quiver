@@ -339,9 +339,10 @@ effect: **Sign in**, **Sign out**, **Check again**, **Set up**, **Cancel**,
 
 The client never asks the internet. Every six hours it asks **its server**
 whether a newer version is published (`GET /api/v1/geraet/updates`, with the
-device token). If there is one, a hint appears above the page and in the tray
-line: the version, the operator's text and a link to the changes. If a package
-for this installation exists, the hint offers **Update now** and **Later**.
+device token). If there is one, a toast appears in the bottom right corner over
+the content — the content does not move — and a hint in the tray line: the
+version, the operator's text and a link to the changes. If a package for this
+installation exists, the toast offers **Update now**.
 
 **Update now** does the following, in this order:
 
@@ -356,8 +357,11 @@ for this installation exists, the hint offers **Update now** and **Later**.
 5. the new version starts once the profile has been released. If it does not
    come up, the second start puts the old one back.
 
-**Later** hides the hint for this version until the next start. The status
-fetch keeps running; only the offer goes away.
+The **cross** in the toast's top right corner clears the hint for this version —
+permanently: the version is stored as `dismissedUpdateVersion` in the profile
+(`ui.json`), so the toast stays away across restarts and only comes back for a
+newer version. The tray line keeps its hint. There is no cross while swapping and
+after the swap: something is running there.
 
 Which packages are used is decided by the client from its own path: portable ZIP
 and per-user MSI on Windows, `.app` from the `.dmg` on macOS, AppImage and

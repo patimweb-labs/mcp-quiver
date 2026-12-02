@@ -1159,9 +1159,17 @@
     "de": "Jetzt aktualisieren",
     "en": "Update now"
   },
-  "update.spaeter": {
-    "de": "Später",
-    "en": "Later"
+  "update.titel": {
+    "de": "Version {} ist verfügbar",
+    "en": "Version {} is available"
+  },
+  "update.schliessen": {
+    "de": "Hinweis schließen",
+    "en": "Dismiss notice"
+  },
+  "update.fehler_titel": {
+    "de": "Update fehlgeschlagen",
+    "en": "Update failed"
   },
   "update.laedt": {
     "de": "Update wird geladen …",

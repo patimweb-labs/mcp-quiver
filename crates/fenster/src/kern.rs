@@ -271,10 +271,6 @@ impl KernZugang for EchterKern {
                 Aktion::UpdatePruefen => kern.update_pruefen().await,
                 // Update anbieten und einspielen (Aufgabe 39).
                 Aktion::UpdateInstallieren => kern.update_installieren().await,
-                Aktion::UpdateSpaeter => {
-                    kern.update_spaeter();
-                    Ok(())
-                }
                 // Eine Bestätigung im Fenster (zweite Quelle).
                 Aktion::ProgrammVertrauen { eintrag } => kern.programm_vertrauen(&eintrag).await,
                 Aktion::BefehlVertrauen { eintrag } => kern.befehl_vertrauen(&eintrag).await,

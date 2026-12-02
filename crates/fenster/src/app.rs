@@ -168,8 +168,6 @@ pub enum Aktion {
     UpdatePruefen,
     /// Das angebotene Update laden, prüfen und einspielen (Aufgabe 39).
     UpdateInstallieren,
-    /// „Später“: der Hinweis verschwindet für diese Version (Aufgabe 39).
-    UpdateSpaeter,
     /// „Diesem Programm vertrauen“ nach der Rückfrage: genau diese Prüfsumme
     /// im Profil bestätigen. Nur das Fenster kann das – der Server und der
     /// MCP-Endpunkt haben keinen Weg dorthin.
@@ -189,15 +187,15 @@ pub fn render(ui: &mut egui::Ui, sicht: &mut Sicht) -> Vec<Aktion> {
         // Ohne Rand: den setzt die Seite innen (`bausteine::seite`), damit der
         // Scrollbalken am Fensterrand sitzt.
         .frame(egui::Frame::new().fill(sicht.thema.farben().bg_canvas))
-        .show(ui, |ui| {
-            aktionen.extend(ansichten::update::zeigen(ui, sicht));
-            match sicht.seite {
-                Seite::Verbindung => ansichten::verbindung::zeigen(ui, sicht, &mut aktionen),
-                Seite::Tools => ansichten::tools::zeigen(ui, sicht, &mut aktionen),
-                Seite::Agenten => ansichten::agenten::zeigen(ui, sicht, &mut aktionen),
-                Seite::Protokoll => ansichten::protokoll::zeigen(ui, sicht, &mut aktionen),
-            }
+        .show(ui, |ui| match sicht.seite {
+            Seite::Verbindung => ansichten::verbindung::zeigen(ui, sicht, &mut aktionen),
+            Seite::Tools => ansichten::tools::zeigen(ui, sicht, &mut aktionen),
+            Seite::Agenten => ansichten::agenten::zeigen(ui, sicht, &mut aktionen),
+            Seite::Protokoll => ansichten::protokoll::zeigen(ui, sicht, &mut aktionen),
         });
+    // Der Update-Hinweis schwebt über dem Inhalt (unten rechts), statt ihn
+    // nach unten zu schieben (Aufgabe 39).
+    aktionen.extend(ansichten::update::zeigen(ui.ctx(), sicht));
     ansichten::dialog::zeigen(ui.ctx(), sicht, &mut aktionen);
     aktionen
 }

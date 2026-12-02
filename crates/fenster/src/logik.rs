@@ -170,6 +170,132 @@ pub fn angebot_grund_text(sprache: Sprache, grund: quiver_client::update::Angebo
     }
 }
 
+/// Was im Update-Toast steht (Aufgabe 39): Titel, kleiner Text darunter und
+/// welche Bedienelemente es gibt.
+///
+/// Die Ansicht liest das nur ab — sie rechnet nichts und entscheidet nichts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateToast {
+    /// Die Überschrift: „Version X ist verfügbar“, der Fortschritt oder der
+    /// Fehler.
+    pub titel: String,
+    /// Der kleine Text darunter: der Hinweis der Firma („kommt über die
+    /// Geräteverwaltung“) oder der Grund, warum es keinen Knopf gibt.
+    pub text: Option<String>,
+    /// Die Bedeutung für Icon und Farbe.
+    pub ton: Ton,
+    /// Dreht sich an der Stelle des Punktes ein Ring? (Tausch läuft oder ist
+    /// gerade durch.)
+    pub dreht: bool,
+    /// Steht oben rechts das Kreuz? Bei laufendem Tausch und nach dem Tausch
+    /// nicht: dort gibt es nichts zu schließen.
+    pub schliessen: bool,
+    /// Steht „Jetzt aktualisieren“ darunter?
+    pub installieren: bool,
+    /// Der Link auf die Änderungen, wenn es einen gibt.
+    pub aenderungen: Option<String>,
+}
+
+/// Was das Kreuz am Toast wegklickt – die Version oder, bei einem Fehler,
+/// der Fehlertext. [`None`] heißt: hier gibt es nichts zu schließen
+/// (Fortschritt, „Getauscht“).
+pub fn update_toast_kennung(lage: &quiver_client::UpdateLage) -> Option<&str> {
+    use quiver_client::UpdateLage;
+    match lage {
+        UpdateLage::Verfuegbar { version, .. } => Some(version.as_str()),
+        UpdateLage::Fehler { text } => Some(text.as_str()),
+        UpdateLage::Unbekannt
+        | UpdateLage::Keins
+        | UpdateLage::Arbeit { .. }
+        | UpdateLage::Getauscht { .. } => None,
+    }
+}
+
+/// Ist der Toast zu sehen?
+///
+/// Er hängt an zwei Dingen: der Lage und dem, was der Benutzer weggeklickt hat
+/// ([`update_toast_kennung`]). Ein geschlossener Hinweis bleibt für **diese**
+/// Version weg – sobald eine neuere da ist, steht er wieder da. Fortschritt
+/// und „Getauscht“ lassen sich nicht schließen: dort läuft etwas.
+pub fn update_toast_sichtbar(lage: &quiver_client::UpdateLage, geschlossen: Option<&str>) -> bool {
+    use quiver_client::UpdateLage;
+    match lage {
+        UpdateLage::Unbekannt | UpdateLage::Keins => false,
+        _ => match (update_toast_kennung(lage), geschlossen) {
+            (Some(kennung), Some(geschlossen)) => kennung != geschlossen,
+            _ => true,
+        },
+    }
+}
+
+/// Der Inhalt des Toasts — [`None`], wenn er nicht zu sehen ist.
+pub fn update_toast(
+    sprache: Sprache,
+    lage: &quiver_client::UpdateLage,
+    geschlossen: Option<&str>,
+) -> Option<UpdateToast> {
+    use quiver_client::update::Angebot;
+    use quiver_client::UpdateLage;
+    if !update_toast_sichtbar(lage, geschlossen) {
+        return None;
+    }
+    let toast = match lage {
+        UpdateLage::Unbekannt | UpdateLage::Keins => return None,
+        UpdateLage::Verfuegbar {
+            version,
+            hinweis,
+            aenderungen,
+            angebot,
+        } => {
+            let titel = tf(sprache, "update.titel", &[version]);
+            // Der Satz des Betreibers steht nur darunter, wenn er etwas
+            // anderes sagt als die Überschrift.
+            let text = match angebot {
+                Angebot::Keins { grund } => Some(angebot_grund_text(sprache, *grund)),
+                Angebot::Bereit { .. } if *hinweis != titel => Some(hinweis.clone()),
+                Angebot::Bereit { .. } => None,
+            };
+            UpdateToast {
+                titel,
+                text,
+                ton: Ton::Leise,
+                dreht: false,
+                schliessen: true,
+                installieren: matches!(angebot, Angebot::Bereit { .. }),
+                aenderungen: aenderungen.clone(),
+            }
+        }
+        UpdateLage::Arbeit { schritt, anteil } => UpdateToast {
+            titel: update_schritt_text(sprache, *schritt, *anteil),
+            text: None,
+            ton: Ton::Leise,
+            dreht: true,
+            schliessen: false,
+            installieren: false,
+            aenderungen: None,
+        },
+        UpdateLage::Getauscht { version } => UpdateToast {
+            titel: update_getauscht_text(sprache, version),
+            text: None,
+            ton: Ton::Gut,
+            dreht: true,
+            schliessen: false,
+            installieren: false,
+            aenderungen: None,
+        },
+        UpdateLage::Fehler { text } => UpdateToast {
+            titel: t(sprache, "update.fehler_titel"),
+            text: Some(text.clone()),
+            ton: Ton::Fehler,
+            dreht: false,
+            schliessen: true,
+            installieren: false,
+            aenderungen: None,
+        },
+    };
+    Some(toast)
+}
+
 /// So kurz darf etwas dauern, ohne gezeigt zu werden (kein Flackern).
 pub const FLACKER: Duration = Duration::from_millis(300);
 /// So lange steht „Alles aktuell“ da.
@@ -1529,7 +1655,7 @@ pub fn aufruf_text(sprache: Sprache, aufruf: &Aufruf) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quiver_client::AgentSicht;
+    use quiver_client::{AgentSicht, UpdateLage};
     use quiver_domain::{EintragId, Feld};
 
     fn modell(verbindung: Verbindung) -> Modell {
@@ -3030,6 +3156,191 @@ mod tests {
             assert!(!englisch.starts_with("update."), "{englisch}");
             assert_ne!(englisch, angebot_grund_text(Sprache::De, grund));
         }
+    }
+
+    /// Eine verfügbare Version als Lage – mit oder ohne Paket.
+    fn verfuegbar(version: &str, angebot: quiver_client::update::Angebot) -> UpdateLage {
+        UpdateLage::Verfuegbar {
+            version: version.to_string(),
+            hinweis: format!("Version {version} ist verfügbar"),
+            aenderungen: None,
+            angebot,
+        }
+    }
+
+    /// Wann steht der Toast? Die Lage allein entscheidet, und bei einer
+    /// verfügbaren Version die, die der Benutzer weggeklickt hat (Aufgabe 39).
+    #[test]
+    fn der_toast_haengt_an_lage_und_geschlossener_version() {
+        let bereit = quiver_client::update::Angebot::Bereit {
+            paket: quiver_protocol::UpdatePaket {
+                name: "quiver-0.12.0-linux-x86_64.zip".into(),
+                groesse: 6,
+                sha256: "0".repeat(64),
+                art: "zip".into(),
+            },
+        };
+        assert!(!update_toast_sichtbar(&UpdateLage::Unbekannt, None));
+        assert!(!update_toast_sichtbar(&UpdateLage::Keins, None));
+        assert!(update_toast_sichtbar(
+            &verfuegbar("0.11.0", bereit.clone()),
+            None
+        ));
+
+        // Geschlossen bei 0.11.0: bei 0.11.0 weg, bei 0.12.0 wieder da.
+        let elf = verfuegbar("0.11.0", bereit.clone());
+        assert!(!update_toast_sichtbar(&elf, Some("0.11.0")));
+        assert!(update_toast_sichtbar(
+            &verfuegbar("0.12.0", bereit),
+            Some("0.11.0")
+        ));
+
+        // Fortschritt und „Getauscht“ lassen sich nicht schließen.
+        let arbeit = UpdateLage::Arbeit {
+            schritt: quiver_client::update::UpdateSchritt::Tauscht,
+            anteil: None,
+        };
+        assert!(update_toast_sichtbar(&arbeit, Some("0.11.0")));
+        assert!(update_toast_sichtbar(
+            &UpdateLage::Getauscht {
+                version: "0.12.0".into()
+            },
+            Some("0.12.0")
+        ));
+        // Ein Fehler verschwindet mit dem Kreuz – aber nur dieser eine.
+        let fehler = UpdateLage::Fehler {
+            text: "Prüfsumme falsch".into(),
+        };
+        assert!(update_toast_sichtbar(&fehler, None));
+        assert!(!update_toast_sichtbar(&fehler, Some("Prüfsumme falsch")));
+    }
+
+    /// Das Kreuz steht nur dort, wo es etwas zu schließen gibt.
+    #[test]
+    fn bei_arbeit_und_getauscht_gibt_es_kein_kreuz() {
+        for lage in [
+            UpdateLage::Arbeit {
+                schritt: quiver_client::update::UpdateSchritt::Laedt,
+                anteil: Some(10),
+            },
+            UpdateLage::Arbeit {
+                schritt: quiver_client::update::UpdateSchritt::Prueft,
+                anteil: None,
+            },
+            UpdateLage::Getauscht {
+                version: "0.12.0".into(),
+            },
+        ] {
+            let toast = update_toast(Sprache::De, &lage, None).expect("sichtbar");
+            assert!(!toast.schliessen, "kein Kreuz bei {lage:?}");
+            assert!(!toast.installieren, "kein Knopf bei {lage:?}");
+            assert!(toast.dreht, "Ring bei {lage:?}");
+        }
+        let bereit = update_toast(
+            Sprache::De,
+            &verfuegbar(
+                "0.12.0",
+                quiver_client::update::Angebot::Bereit {
+                    paket: quiver_protocol::UpdatePaket {
+                        name: "quiver-0.12.0-linux-x86_64.zip".into(),
+                        groesse: 6,
+                        sha256: "0".repeat(64),
+                        art: "zip".into(),
+                    },
+                },
+            ),
+            None,
+        )
+        .expect("sichtbar");
+        assert!(bereit.schliessen, "das Kreuz ist immer da");
+        assert!(bereit.installieren, "mit Paket gibt es den Knopf");
+    }
+
+    /// Was im Toast steht: Überschrift, der Grund ohne Knopf und der Hinweis
+    /// der Firma, wenn er etwas anderes sagt (Aufgabe 39).
+    #[test]
+    fn der_toast_nennt_version_und_grund() {
+        use quiver_client::update::{Angebot, AngebotGrund};
+        let ohne = update_toast(
+            Sprache::De,
+            &verfuegbar(
+                "0.12.0",
+                Angebot::Keins {
+                    grund: AngebotGrund::Vorgabe,
+                },
+            ),
+            None,
+        )
+        .expect("sichtbar");
+        assert_eq!(ohne.titel, "Version 0.12.0 ist verfügbar");
+        assert_eq!(
+            ohne.text.as_deref(),
+            Some("Updates sind von deiner Firma abgeschaltet."),
+            "ohne Knopf steht der Grund darunter"
+        );
+        assert!(!ohne.installieren);
+
+        // Sagt der Hinweis der Firma etwas anderes, steht er klein darunter.
+        let verwaltet = UpdateLage::Verfuegbar {
+            version: "0.12.0".into(),
+            hinweis: "Version 0.12.0 kommt über die Geräteverwaltung".into(),
+            aenderungen: Some("https://example.test/releases".into()),
+            angebot: Angebot::Keins {
+                grund: AngebotGrund::Vorgabe,
+            },
+        };
+        let toast = update_toast(Sprache::De, &verwaltet, None).expect("sichtbar");
+        assert_eq!(toast.titel, "Version 0.12.0 ist verfügbar");
+        assert_eq!(
+            toast.text.as_deref(),
+            Some("Updates sind von deiner Firma abgeschaltet.")
+        );
+
+        // Ohne Sondertext bleibt es bei der Überschrift allein.
+        let schlicht = verfuegbar(
+            "0.12.0",
+            Angebot::Bereit {
+                paket: quiver_protocol::UpdatePaket {
+                    name: "quiver-0.12.0-linux-x86_64.zip".into(),
+                    groesse: 6,
+                    sha256: "0".repeat(64),
+                    art: "zip".into(),
+                },
+            },
+        );
+        let toast = update_toast(Sprache::De, &schlicht, None).expect("sichtbar");
+        assert_eq!(toast.titel, "Version 0.12.0 ist verfügbar");
+        assert_eq!(toast.text, None);
+        assert_eq!(toast.ton, Ton::Leise);
+
+        // Der Fehler nennt sich selbst und trägt den Text darunter.
+        let fehler = update_toast(
+            Sprache::De,
+            &UpdateLage::Fehler {
+                text: "die Prüfsumme stimmt nicht".into(),
+            },
+            None,
+        )
+        .expect("sichtbar");
+        assert_eq!(fehler.titel, "Update fehlgeschlagen");
+        assert_eq!(fehler.text.as_deref(), Some("die Prüfsumme stimmt nicht"));
+        assert_eq!(fehler.ton, Ton::Fehler);
+        assert!(fehler.schliessen);
+
+        // Und das Ganze auf Englisch.
+        let englisch = update_toast(
+            Sprache::En,
+            &verfuegbar(
+                "0.12.0",
+                Angebot::Keins {
+                    grund: AngebotGrund::KeinPaket,
+                },
+            ),
+            None,
+        )
+        .expect("sichtbar");
+        assert_eq!(englisch.titel, "Version 0.12.0 is available");
+        assert!(englisch.text.is_some_and(|t| !t.starts_with("update.")));
     }
 
     /// Ist der Autostart vorgegeben, zeigt das Tray die Vorgabe (Aufgabe 34).

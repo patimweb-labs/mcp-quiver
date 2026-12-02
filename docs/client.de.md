@@ -342,10 +342,10 @@ eigene, benannte Wirkung: **Anmelden**, **Abmelden**, **Erneut prüfen**,
 
 Der Client fragt nie das Internet. Alle sechs Stunden fragt er **seinen Server**,
 ob eine neuere Fassung veröffentlicht ist (`GET /api/v1/geraet/updates`, mit dem
-Geräte-Token). Ist es so, erscheint über der Seite und in der Tray-Zeile ein
-Hinweis: die Version, der Text des Betreibers und ein Link auf die Änderungen.
-Gibt es ein Paket für diese Installation, bietet der Hinweis **Jetzt
-aktualisieren** und **Später** an.
+Geräte-Token). Ist es so, erscheint ein Toast unten rechts über dem Inhalt —
+der Inhalt bleibt, wo er ist — und ein Hinweis in der Tray-Zeile: die Version,
+der Text des Betreibers und ein Link auf die Änderungen. Gibt es ein Paket für
+diese Installation, bietet der Toast **Jetzt aktualisieren** an.
 
 **Jetzt aktualisieren** tut Folgendes, in dieser Reihenfolge:
 
@@ -360,8 +360,11 @@ aktualisieren** und **Später** an.
 5. die neue Fassung startet, sobald das Profil freigegeben ist. Kommt sie nicht,
    stellt der zweite Start die alte wieder hin.
 
-**Später** nimmt den Hinweis für diese Version bis zum nächsten Start weg. Die
-Abfrage läuft weiter; nur das Angebot verschwindet.
+Das **Kreuz** oben rechts im Toast nimmt den Hinweis für diese Version weg — und
+zwar dauerhaft: die Version steht als `dismissedUpdateVersion` im Profil
+(`ui.json`), der Toast bleibt also auch nach einem Neustart weg und kommt erst
+bei einer neueren Version wieder. Die Tray-Zeile behält ihren Hinweis. Während
+des Tauschs und nach dem Tausch gibt es kein Kreuz: dort läuft etwas.
 
 Welches Paket gilt, erkennt der Client an seinem eigenen Pfad: portables ZIP und
 MSI je Benutzer unter Windows, `.app` aus dem `.dmg` unter macOS, AppImage und

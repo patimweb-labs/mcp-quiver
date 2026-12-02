@@ -48,3 +48,44 @@ Davon bleibt alles. ADR 0004 („anzeigen statt selbst installieren“) beschrei
   `tar.gz`, AppImage, `.app` auf macOS), Oberfläche (Knöpfe, Fortschritt,
   Fehler) und Bilder in `docs/bilder/fenster-*-update-*.png`.
 - **Offen:** siehe `docs/offen.md`, Abschnitt „Update durch den Client“.
+
+## Nachtrag: der Hinweis ist ein Toast (2026-11-27)
+
+Der Kasten über der Seite ist weg. Er schob den Inhalt nach unten und ließ sich
+nur mit „Später“ schließen — und nur dann, wenn ein Paket bereitlag. Auf
+verwalteten Geräten (`UpdateOffer=false`) oder ohne passendes Paket gab es
+damit **keinen** Weg, ihn wegzumachen.
+
+- **Form:** `egui::Area` in `Order::Foreground`, verankert unten rechts, Abstand
+  wie der Seitenrand (`bausteine::SEITENRAND`), Breite `size.control-lg × 9`
+  (rund 360 px, weniger wenn das Fenster samt Rand nicht mehr hergibt), Fläche
+  `bg.raised`, Rand `border.strong`, Rundung `radius.md` — alles aus den Tokens.
+  Kurzes Einblenden von unten (Fade/Slide) nur bei `animation_time > 0`.
+- **Zustände:** verfügbar (Zeichen, „Version X ist verfügbar“, darunter der
+  Hinweis der Firma oder der Grund, „Jetzt aktualisieren“ falls angeboten, Link
+  „Änderungen ansehen“, „Erneut prüfen“, Kreuz), Arbeit (Ring und Text),
+  Getauscht (Ring und Text), Fehler (Zeichen, „Update fehlgeschlagen“, der
+  Fehlertext, „Erneut prüfen“). Kreuz: überall außer bei Arbeit und Getauscht.
+- **Schließen je Version:** `dismissedUpdateVersion` in `<profil>/ui.json`
+  (`crate::profil::Einstellungen`), gelesen in `Sicht::neu`, geschrieben wie
+  Theme und Sprache. Alte Profile ohne den Schlüssel laden weiter. Ein Fehler
+  wird nur aus dem Speicher weggeklickt — er überlebt den Neustart ohnehin
+  nicht. „Später“ und `Kern::update_spaeter` sind entfallen; der Client lässt
+  `UpdateLage::Verfuegbar` im Modell stehen, damit die **Tray-Zeile** den Hinweis
+  behält (`logik::tray_zeile`).
+- **Logik:** `logik::update_toast_sichtbar`, `logik::update_toast_kennung` und
+  `logik::update_toast` (Lage × geschlossene Version × Sprache), mit Tests;
+  `Sicht::update_toast` und `Sicht::update_toast_schließen` sind die einzigen
+  Stellen, die daraus Zustand machen.
+- **Texte:** `update.titel`, `update.schliessen` (Tooltip und zugänglicher Name
+  des Kreuzes), `update.fehler_titel`; `update.spaeter` ist entfallen.
+- **Tests:** Logik (sichtbar je Lage und geschlossener Version, 0.11.0 → weg,
+  0.12.0 → wieder da, kein Kreuz bei Arbeit/Getauscht, Inhalt des Toasts in
+  beiden Sprachen), Profil (Rundlauf, englischer Schlüssel, altes Profil ohne
+  Schlüssel), Oberfläche (Toast sichtbar, Kreuz mit Hand-Cursor und
+  zugänglichem Namen, Klick schließt und schreibt ins Profil, Inhalt verschiebt
+  sich nicht, Karte unten rechts).
+- **Nicht betroffen:** die Verwaltung zeigt Updates als Merkmal der Geräteliste
+  („veraltet (x.y.z)“) und als Kennzahl im Überblick, nicht als schwebende
+  Karte. Es gibt dort nichts Gleichaussehendes anzugleichen; der Toast gilt nur
+  im Fenster.
