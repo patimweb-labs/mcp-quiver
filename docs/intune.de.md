@@ -88,6 +88,97 @@ Das Profil schreibt die verwalteten Einstellungen für
 `de.weppelmann.mcp-quiver` — die einzige Stelle, aus der quiver sie liest. Die
 eigenen Einstellungen des Benutzers bleiben unberücksichtigt.
 
+## Automatisch hochladen
+
+Der erste Schritt beider Plattformen — ein Paket als neue Fassung in die
+bestehende App bringen — geht auch ohne Portal, aus einer Pipeline. Das
+Skript `verteilung/intune/hochladen.py` hebt **vorhandene** Apps; es legt
+keine an und fasst nichts an außer Inhalt und Versionsangaben.
+
+### Voraussetzung: eine App-Registrierung
+
+Im Mandanten, in dem die Apps liegen: **Entra Admin Center → Anwendungen →
+App-Registrierungen → Neue Registrierung**
+
+| Feld | Wert |
+| --- | --- |
+| Name | `mcp-quiver Verteilung` |
+| Unterstützte Kontotypen | **Nur Konten in diesem Organisationsverzeichnis** (ein Mandant) |
+| Umleitungs-URI | keine |
+
+Dann zwei Dinge:
+
+* **API-Berechtigungen → Berechtigung hinzufügen → Microsoft Graph →
+  Anwendungsberechtigungen →** `DeviceManagementApps.ReadWrite.All`,
+  danach **Administratorzustimmung für den Mandanten erteilen**.
+* **Zertifikate & Geheimnisse → Clientgeheimnisse → Neues Clientgeheimnis**.
+  Den Wert sofort kopieren — er wird einmal angezeigt. Das ist das
+  Client-Secret.
+
+Notiert werden Mandanten-ID, Anwendungs-ID (Client) und das Geheimnis. Mehr
+ist nicht nötig: keine delegierte Berechtigung, kein Benutzer, keine
+Portalsitzung.
+
+### Umgebung
+
+```bash
+export INTUNE_TENANT_ID=00000000-0000-0000-0000-000000000000
+export INTUNE_CLIENT_ID=00000000-0000-0000-0000-000000000000
+export INTUNE_CLIENT_SECRET=…          # nie ins Repo, nie ins Protokoll
+export INTUNE_APP_WINDOWS=00000000-0000-0000-0000-000000000000
+export INTUNE_APP_MACOS=00000000-0000-0000-0000-000000000000
+export QUIVER_RELEASE_REPO=patimweb-labs/mcp-quiver   # optional, das ist die Vorgabe
+```
+
+`INTUNE_APP_WINDOWS` und `INTUNE_APP_MACOS` sind die appIds der beiden von
+Hand angelegten Objekte (sie stehen in der Adresse der App-Seite im Portal).
+Nur die App der gewählten Plattform muss gesetzt sein.
+
+Drei weitere Variablen gibt es für die Tests: `INTUNE_GRAPH_BASE`,
+`INTUNE_LOGIN_BASE` und `QUIVER_RELEASE_BASE` richten das Skript auf einen
+lokalen Fake statt auf Graph und GitHub. Die Testreihe nutzt sie, die
+Pipeline nicht.
+
+### Aufruf
+
+```bash
+python3 verteilung/intune/hochladen.py --version 0.12.0 --dry-run
+python3 verteilung/intune/hochladen.py --version 0.12.0
+python3 verteilung/intune/hochladen.py --version 0.12.0 --only macos
+```
+
+Je App tut das Skript Folgendes: `quiver-<version>-…` und `SHA256SUMS` aus dem
+öffentlichen Release laden und die Prüfsumme vergleichen; die App und ihren
+Typ lesen (MSI oder DMG — ein anderer Typ ist ein Fehler); aufhören, wenn die
+Fassung schon drinsteht; die Versionsangaben aus dem Paket lesen; eine
+`contentVersion` anlegen, den verschlüsselten Inhalt blockweise hochladen,
+`commit`, auf `commitFileSuccess` warten; dann die Versionsfelder patchen und
+die App gegenlesen. Es schreibt eine Zeile je Schritt und am Ende eine Zeile
+je App (`aktualisiert x → y`, `schon aktuell` oder `Fehler`). Der
+Rückgabewert ist ≠ 0, sobald etwas scheitert. Weder das Geheimnis noch ein
+Token noch eine SAS-Adresse erscheint in der Ausgabe — auch nicht in einer
+Fehlermeldung.
+
+`--dry-run` lädt und prüft, liest die Apps und zeigt, was geschrieben würde;
+geschrieben wird nichts.
+
+Auf dem Läufer gebraucht: Python 3.9 oder neuer, `openssl` (Verschlüsselung)
+und `msitools` für `msiinfo` (MSI lesen): `apt-get install -y msitools`.
+
+### Grenzen
+
+* nur **vorhandene** Apps — eine fehlende App oder eine falsche appId ist ein
+  Fehler, angelegt wird nichts.
+* macOS **nur arm64**: ein App-Objekt trägt ein Paket. Intel-Macs bräuchten
+  ein zweites App-Objekt, das das Skript nicht kennt.
+* Zuweisungen, Anforderungen, Erkennungsregeln, Name, Beschreibung,
+  Herausgeber und *App-Version ignorieren* bleiben, wie sie sind.
+* das `.dmg` wird nicht geöffnet (unter Linux geht das nicht). Die Bundle-ID
+  `de.weppelmann.mcp-quiver` gehört zum Bau, die Version kommt aus
+  `--version`; beides wird gegen den Dateinamen geprüft.
+* die Fassung in Intune muss die sein, die das Programm dem Server meldet —
+  sonst melden Clients eine ältere Version, als sie laufen.
+
 ## Linux (ohne Intune)
 
 Root schreibt `/etc/mcp-quiver/policy.json` (siehe

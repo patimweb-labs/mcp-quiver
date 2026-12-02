@@ -10,3 +10,6 @@ demo/
 target-pi/
 .DS_Store
 target-*/
+# Python: `verteilung/intune/` (Intune-Upload) wird mit `python3` geprüft.
+__pycache__/
+*.pyc
