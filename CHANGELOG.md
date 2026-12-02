@@ -8,6 +8,20 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.13.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Neu
+
+* **verteilung:** Intune-Anmeldung per Workload-Identity-Föderation ([924107e](https://github.com/patimweb-labs/mcp-quiver/commit/924107e3dafbd752d163a4db5acd461877b87819))
+* **verteilung:** Intune-Anmeldung per Workload-Identity-Föderation ([badcec3](https://github.com/patimweb-labs/mcp-quiver/commit/badcec342af68d7875a5fecb4707bdff5213c89c))
+
+
+### Behoben
+
+* **server:** Tools 0.7.1 (Zertifikatsprüfung für jeden Host abschaltbar) ([d79f6fa](https://github.com/patimweb-labs/mcp-quiver/commit/d79f6faeb02dfdc0c9bf05483b307042c7d7e7a8))
+* **server:** Tools 0.7.1 (Zertifikatsprüfung für jeden Host abschaltbar) ([4052356](https://github.com/patimweb-labs/mcp-quiver/commit/40523569995ede44c33b039fa62e5748a8e3252a))
+
 ## [0.12.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.11.0...v0.12.0) (2026-12-02)
 
 
