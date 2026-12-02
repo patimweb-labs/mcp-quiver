@@ -205,6 +205,9 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
     let mut sicht = Sicht::neu(kern.modell(), &einstellungen);
     // Vorgaben der Firma (Aufgabe 34 §3) haben Vorrang vor dem Profil: der
     // Autostart wird gesetzt (nicht nur angezeigt), die Server-Adresse ist fest.
+    // Ohne Vorgabe bleibt der Eintrag, wie der Benutzer ihn gestellt hat — er
+    // wird aber auf dieses Programm nachgezogen, wenn er auf ein anderes zeigt
+    // (`autostart::nachziehen`); eingeschaltet wird dabei nichts.
     sicht.autostart = match sicht.modell.vorgaben.autostart {
         Some(an) => {
             if let Err(fehler) = autostart::setzen(an) {
@@ -212,7 +215,10 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
             }
             an
         }
-        None => autostart::aktiv(),
+        None => {
+            autostart::nachziehen();
+            autostart::aktiv()
+        }
     };
     let ende_fahne = EndeFahne::neu();
 
