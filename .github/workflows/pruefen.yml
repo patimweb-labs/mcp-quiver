@@ -105,7 +105,9 @@ jobs:
           {
             # `tokens/` und `assets/marke` sind einkompiliert (build.rs bzw.
             # include_bytes!); `deny.toml` und die Workflows ändern die Regeln.
-            urteil rust '^(crates/|Cargo\.|rust-toolchain\.toml$|\.cargo/|tokens/|assets/|deny\.toml$|\.github/workflows/)'
+            # Der Rauchtest des Autostarts gehört zum Client: ändert er sich,
+            # muss der Job `windows-autostart` ihn auch laufen lassen.
+            urteil rust '^(crates/|Cargo\.|rust-toolchain\.toml$|\.cargo/|tokens/|assets/|deny\.toml$|\.github/workflows/|verteilung/windows/rauchtest\.ps1$)'
             # Die Verwaltung prüft gegen den echten Server: alles, was Server,
             # Protokoll, Domäne, Token oder sie selbst anfasst.
             urteil admin '^(admin/|crates/|tokens/|assets/|\.github/workflows/)'
@@ -205,6 +207,96 @@ jobs:
       - name: Doktortests
         if: needs.umfang.outputs.rust == 'ja'
         run: cargo test --workspace --doc
+
+  windows-autostart:
+    # Der Autostart lässt sich nur auf Windows prüfen — und nur dort, wo ein
+    # Fenster wirklich gezeigt wird. Es ist der einzige Ort, an dem die
+    # Windows-Eigenheiten zusammenkommen, die auf einem Entwicklerrechner
+    # niemand sieht: das unsichtbare Fenster (`--background`), das der
+    # Fensterrahmen trotzdem aufmacht, der zweite Start, der es zeigt, und der
+    # Run-Wert samt `StartupApproved`.
+    #
+    # Der Läufer ist ein Wegwerfsystem: das **echte** HKCU wird benutzt, das
+    # Profil liegt in `%RUNNER_TEMP%`, der Tresor im Arbeitsspeicher, der
+    # MCP-Endpunkt auf einem eigenen Port. Gebaut wird **Release**, weil nur so
+    # ausgeliefert wird: dort gibt es unter Windows keine Konsole
+    # (`windows_subsystem`), und damit auch kein stderr — das Protokoll in der
+    # Datei ist die einzige Spur (siehe `crates/fenster/src/logdatei.rs`).
+    name: windows-autostart
+    needs: umfang
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Umfang bekannt?
+        if: needs.umfang.result != 'success'
+        run: |
+          echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
+          exit 1
+      - name: Nichts zu tun
+        if: needs.umfang.outputs.rust == 'nein'
+        run: echo "Keine Rust-relevanten Dateien geändert (Doku und Ähnliches) — hier gibt es nichts zu prüfen."
+      - uses: actions/checkout@v4
+        if: needs.umfang.outputs.rust == 'ja'
+        with:
+          submodules: recursive
+      # Eigener Schlüssel: dieser Job baut `release`, die Matrix `dev`. Ein
+      # gemeinsamer Vorrat überschriebe sich gegenseitig, und gespeichert wird
+      # wie überall nur auf `main`.
+      - uses: Swatinem/rust-cache@v2
+        if: needs.umfang.outputs.rust == 'ja'
+        with:
+          shared-key: windows-autostart
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Client bauen (Release, wie ausgeliefert)
+        if: needs.umfang.outputs.rust == 'ja'
+        run: cargo build --release -p quiver-fenster
+      # Der Läufer hat keine Grafikkarte: nur den GDI-Treiber mit OpenGL 1.1.
+      # eframe zeichnet über glow (OpenGL) und braucht 2.0, sonst endet quiver
+      # nach dem ersten Bild mit Exitcode 1 — und im Release-Bau ohne Konsole
+      # sieht man davon nichts. Deshalb liegt hier Mesa mit llvmpipe neben der
+      # Programmdatei: Windows nimmt eine `opengl32.dll` aus dem Ordner der
+      # Exe vor der aus `system32`. Die Dateien kommen aus dem Netz, nicht aus
+      # dem Repo — feste Fassung, feste Prüfsumme.
+      #
+      # Gebraucht wird nur der Desktop-OpenGL-Weg: `opengl32.dll` ist seit Mesa
+      # 21.3 nur noch der Lader für `libgallium_wgl.dll`, und darin steckt
+      # llvmpipe. `libglapi.dll` gibt es seit Mesa 25 nicht mehr, `dxil.dll`
+      # gehört zu GLonD3D12 — das wird hier nicht benutzt (siehe
+      # `GALLIUM_DRIVER`), es bliebe ohne Treiber ohnehin bei llvmpipe.
+      - name: Software-OpenGL (Mesa llvmpipe)
+        if: needs.umfang.outputs.rust == 'ja'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $Archiv = 'mesa3d-26.3.1-release-msvc.7z'
+          $Pruefsumme = '64E84CF13D67DD354640BF443ED0445E6A83AFD06A5729F0750B3744D633B3F1'
+          $Url = "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/$Archiv"
+          $Ordner = Join-Path $env:RUNNER_TEMP 'mesa'
+          New-Item -ItemType Directory -Path $Ordner -Force | Out-Null
+          $Datei = Join-Path $Ordner $Archiv
+          Invoke-WebRequest -Uri $Url -OutFile $Datei -UseBasicParsing
+          $ist = (Get-FileHash -Path $Datei -Algorithm SHA256).Hash
+          if ($ist -ne $Pruefsumme) {
+            throw "Prüfsumme von $Archiv ist $ist, erwartet wurde $Pruefsumme."
+          }
+          Write-Host "$Archiv, SHA-256 geprüft."
+          # `e` entpackt ohne Pfade: nur die zwei Dateien, nicht das ganze
+          # Archiv (die Debug-Symbole darin sind ein Vielfaches).
+          7z e $Datei "-o$Ordner" 'x64/opengl32.dll' 'x64/libgallium_wgl.dll' -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z endet mit $LASTEXITCODE." }
+          foreach ($dll in 'opengl32.dll', 'libgallium_wgl.dll') {
+            Copy-Item (Join-Path $Ordner $dll) (Join-Path 'target/release' $dll) -Force
+            Write-Host "target/release/$dll"
+          }
+          # Fest vorgeben statt raten: ohne die Zeile versucht Mesa zuerst
+          # GLonD3D12 und braucht dafür `dxil.dll`.
+          "GALLIUM_DRIVER=llvmpipe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Rauchtest Autostart
+        if: needs.umfang.outputs.rust == 'ja'
+        shell: pwsh
+        run: |
+          ./verteilung/windows/rauchtest.ps1 -Exe ./target/release/quiver.exe -Profil "$env:RUNNER_TEMP/quiver-rauchtest"
 
   verteilung:
     # Das Intune-Skript (`verteilung/intune/`) hat keine eigenen Abhängigkeiten:

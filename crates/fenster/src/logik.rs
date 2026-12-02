@@ -603,6 +603,25 @@ pub struct Argumente {
     /// `--selbsttest` (Aufgabe 39): nur prüfen, dass diese Fassung startet –
     /// ohne Fenster, ohne Profil. Exit 0 heißt: in Ordnung.
     pub selbsttest: bool,
+    /// Den Autostart setzen oder melden und enden, ohne Fenster und ohne Kern
+    /// (`--autostart-an`, `--autostart-aus`, `--autostart-stand`).
+    pub autostart: Option<Autostart>,
+}
+
+/// Was mit dem Autostart geschehen soll, bevor das Fenster aufgeht.
+///
+/// Dieselbe Programmlogik wie der Schalter im Fenster und im Tray
+/// ([`crate::autostart::setzen`]) — nur ohne Klick. Gedacht für Skripte der
+/// Verwaltung, für die Fehlersuche und für die Prüfung in der CI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Autostart {
+    /// Einschalten (Eintrag schreiben; ist er unter Windows abgeschaltet,
+    /// wird nur unser Wert wieder freigegeben).
+    An,
+    /// Ausschalten (Eintrag entfernen).
+    Aus,
+    /// Nur melden, was das System sagt (`an` / `aus`), und enden.
+    Stand,
 }
 
 /// Die Argumente lesen. Unbekanntes wird nicht bemängelt — eine Anwendung mit
@@ -618,6 +637,9 @@ pub fn argumente<S: AsRef<str>>(argumente: impl IntoIterator<Item = S>) -> Argum
             "--background" | "--hintergrund" => werte.hintergrund = true,
             "--headless" => werte.kopflos = true,
             "--selbsttest" => werte.selbsttest = true,
+            "--autostart-an" => werte.autostart = Some(Autostart::An),
+            "--autostart-aus" => werte.autostart = Some(Autostart::Aus),
+            "--autostart-stand" => werte.autostart = Some(Autostart::Stand),
             _ => {}
         }
     }
@@ -3399,5 +3421,24 @@ mod tests {
         // Der Selbsttest (Aufgabe 39) ist ein eigener Schalter.
         let pruefung = argumente(["--selbsttest"]);
         assert!(pruefung.selbsttest && !pruefung.kopflos && !pruefung.hintergrund);
+    }
+
+    /// Der Autostart lässt sich auch ohne Fenster schalten und abfragen.
+    #[test]
+    fn argumente_lesen_den_autostart() {
+        use Autostart;
+        assert_eq!(argumente(Vec::<&str>::new()).autostart, None);
+        assert_eq!(argumente(["--autostart-an"]).autostart, Some(Autostart::An));
+        assert_eq!(
+            argumente(["--autostart-aus"]).autostart,
+            Some(Autostart::Aus)
+        );
+        assert_eq!(
+            argumente(["--autostart-stand"]).autostart,
+            Some(Autostart::Stand)
+        );
+        // Eine solche Anfrage startet kein Fenster und keinen Kern.
+        let nur_autostart = argumente(["--autostart-stand"]);
+        assert!(!nur_autostart.hintergrund && !nur_autostart.kopflos);
     }
 }

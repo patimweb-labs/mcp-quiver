@@ -81,6 +81,8 @@ Bauen kann dort also nichts.
 | Vorrat: Release übernimmt fertige Pakete desselben Baums | `release.yml` (neu: `vorrat`) | Ein zweiter Anlauf (nach Läufermangel) baut nur, was fehlt: **bis zu ~700 s** weniger, statt fünf Plattformen neu. |
 | `overwrite: true` beim Artefakt-Upload | `release.yml` | Ein zweiter Anlauf scheitert nicht mehr am gleichen Artefaktnamen. |
 | `Wiederholen`: Lauf ohne einen Schritt einmal neu starten | `wiederholen.yml` (neu) | Die 902-s-Ausfälle heilen ohne Handarbeit (Ausnahme: Release aus einem Push auf `main`, siehe unten). |
+| `windows-autostart`: Rauchtest des Autostarts auf dem Läufer | `pruefen.yml` (neu), `verteilung/windows/rauchtest.ps1` (neu) | Prüft, was nur Windows zeigt: `--background` läuft ohne Fenster, ein zweiter Start zeigt es, der Run-Wert und `StartupApproved` stehen, wie Windows sie liest. Kostet einen zusätzlichen `windows-latest`-Läufer, der **Release** baut (eigener Cache-Schlüssel, weil die Matrix `dev` baut) und danach gut 40 s prüft. Er läuft nur bei Rust-relevanten Änderungen. |
+| Software-OpenGL für `windows-autostart` | `pruefen.yml` | Der Läufer hat keine Grafikkarte (nur GDI, OpenGL 1.1), eframe braucht 2.0. Mesa 26.3.1 liegt deshalb vor dem Rauchtest neben `quiver.exe`: 66 MB aus `pal1000/mesa-dist-win`, SHA-256-geprüft, entpackt werden zwei DLLs. Kostet wenige Sekunden je Lauf und spart den Job ganz — ohne sie bricht er nach 10 s mit Exitcode 1 ab. |
 
 ## Nachher (erwartet)
 

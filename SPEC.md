@@ -663,11 +663,52 @@ Programme.
   eine Plattform-Anfrage. Der Fortschritt lebt nur im Modell und überlebt einen
   Neustart nicht — nach einem Absturz beginnt die Anzeige von vorn.
 
+- **Festlegung: der Hintergrundstart zeigt kein Fenster — auch nicht für ein
+  Bild.** `--background` legt das Fenster weg, und der Autostart-Eintrag nutzt
+  genau dieses Argument. Das Fenster entsteht unsichtbar
+  (`ViewportBuilder::with_visible(false)`), und der Client setzt das Verstecken
+  in **zwei** Bildern durch: eframe macht ein Fenster nach dem ersten
+  gezeichneten Bild von selbst sichtbar (`post_rendering`) und hebt damit den
+  Befehl aus dem ersten Bild wieder auf. Der zweite bleibt, danach zeichnet der
+  Client nicht weiter. Ein Tray-Klick oder ein zweiter Start holt das Fenster
+  zurück; beides läuft über die Anwendungslogik, die eframe auch für ein
+  unsichtbares Fenster aufruft (`App::logic`).
+
+  *Preis:* Zwei Bilder statt einem, und die Abhängigkeit davon, dass eframe ein
+  unsichtbares Fenster weiter bedient. Ändert eine künftige eframe-Fassung das,
+  steht quiver nach dem Anmelden ohne Fenster da — dagegen steht der Rauchtest
+  in der CI (`verteilung/windows/rauchtest.ps1`): kein Fenster beim Start,
+  Fenster nach dem zweiten Start.
+
+- **Festlegung: unter Windows gehören zwei Registry-Werte zum Autostart.** Der
+  Befehl steht unter `HKCU\…\CurrentVersion\Run`; ob Windows ihn beim Anmelden
+  ausführt, entscheidet zusätzlich `HKCU\…\Explorer\StartupApproved\Run`
+  (REG_BINARY, 12 Bytes, erstes Byte gerade = an). Das ist der Schalter
+  *Autostart* in den Windows-Einstellungen und die Spalte *Status* im
+  Task-Manager. Der Client liest beides — der Haken zeigt „aus“, wenn Windows
+  den Eintrag nicht startet — und schaltet beim Einschalten **nur unseren**
+  Wert (`mcp-quiver`) wieder auf „an“; fremde Werte bleiben unangetastet. Ein
+  fehlender Freigabewert gilt als „an“ (Windows' Vorgabe; so entsteht er).
+  Derselbe Weg ohne Klick: `quiver --autostart-an|--autostart-aus|--autostart-stand`.
+
+  *Preis:* Der Client schreibt in einen zweiten Schlüssel, den Windows selbst
+  verwaltet — nur unseren Wert, nur beim Einschalten. Und `aktiv()` kann „aus“
+  melden, obwohl der Run-Wert steht; das ist gewollt (der Haken soll nicht
+  lügen), kostet aber einen zusätzlichen Lesezugriff je Abfrage.
+
 ## 10. Protokoll und Datenschutz
 
 Der Client führt ein Protokoll der Werkzeug-Aufrufe (Aufgabe 17): Zeit, Agent,
 Eintrag, Werkzeug, Dauer, Ergebnis, gekürzte Argumente und eine Vorschau der
 Antwort. Dazu kommen die stderr-Zeilen jedes stdio-Eintrags, je Eintrag.
+
+Das Protokoll des Clients selbst (Start, Abgleich, Autostart, Tray, Ursache
+jedes Endes) geht auf stderr **und** nach `<profil>/quiver.log` (0600, höchstens
+4 MB, danach beginnt die Datei beim nächsten Start neu). Der Grund ist der
+Autostart: beim Anmelden startet quiver ohne Konsole, im Windows-Release ohne
+stderr (`windows_subsystem = "windows"`). Ohne die Datei bliebe ein früher
+Abbruch unsichtbar. Dieselbe Maskierung wie unten gilt, weil dieselbe
+Protokollierung schreibt.
 
 - **Festlegung: lokal, nicht zentral.** Das Protokoll bleibt auf dem Gerät
   (`<profil>/protokoll/*.jsonl`, Rechte 0600, 7 Tage, höchstens 50 MB). Der

@@ -10,6 +10,14 @@
 //! * Windows: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, Wert `mcp-quiver`
 //! * Linux: `~/.config/autostart/<kennung>.desktop`
 //!
+//! Unter Windows gehört ein zweiter Wert dazu: `…\Explorer\StartupApproved\Run`
+//! (REG_BINARY, 12 Bytes, erstes Byte gerade = „an“). Dort merkt sich Windows,
+//! ob der Benutzer — oder die Seite „Autostart“ im Task-Manager — den Eintrag
+//! abgeschaltet hat. Ein Eintrag unter `Run` allein sagt also nichts: er kann
+//! abgeschaltet sein und startet dann nicht. [`aktiv`] liest beides, und
+//! [`setzen`] schaltet beim Einschalten nur **unseren** Wert dort wieder an
+//! ([`freigabe_bytes`], [`freigegeben`]).
+//!
 //! `QUIVER_AUTOSTART_DIR` verlegt das Ziel in eine Datei (Tests, andere Sitzungen),
 //! auf allen Systemen. Die Inhalte entstehen in reinen Funktionen
 //! ([`plist_inhalt`], [`desktop_inhalt`], [`windows_befehl`]), damit sie sich ohne
@@ -144,7 +152,7 @@ impl Eintrag {
         let teile = match format {
             Format::Plist => programmargumente(inhalt),
             Format::Desktop => exec_zeile(inhalt),
-            Format::Windows => befehlszeile(inhalt),
+            Format::Windows => windows_teile(inhalt),
         };
         let mut teile = teile.into_iter();
         let programm = teile
@@ -328,8 +336,65 @@ fn exec_zeile(inhalt: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Eine **Windows**-Befehlszeile zerlegen, so wie Windows selbst zerlegt
+/// (`CommandLineToArgvW`): Leerzeichen trennen, Anführungszeichen halten
+/// zusammen, und ein `\` ist nur dann eine Auszeichnung, wenn direkt ein `"`
+/// folgt — `2n` Schrägstriche werden zu `n`, `2n+1` zu `n` und einem
+/// Anführungszeichen. Deshalb bleibt ein Pfad wie `"\\server\share\quiver.exe"`
+/// heil; [`befehlzeile`] hätte daraus einen Schrägstrich gemacht und den
+/// Eintrag bei jedem Start neu geschrieben.
+fn windows_teile(zeile: &str) -> Vec<String> {
+    let mut teile = Vec::new();
+    let mut aktuell = String::new();
+    let mut in_anfuehrung = false;
+    let mut schraegstriche = 0usize;
+    // Ein `""` ergibt ein leeres Argument — anders als in `befehlzeile`.
+    let mut begonnen = false;
+    let anhaengen = |aktuell: &mut String, zeichen: char, anzahl: usize| {
+        for _ in 0..anzahl {
+            aktuell.push(zeichen);
+        }
+    };
+    for c in zeile.trim().chars() {
+        match c {
+            '\\' => schraegstriche += 1,
+            '"' => {
+                anhaengen(&mut aktuell, '\\', schraegstriche / 2);
+                if schraegstriche % 2 == 1 {
+                    aktuell.push('"');
+                } else {
+                    in_anfuehrung = !in_anfuehrung;
+                }
+                schraegstriche = 0;
+                begonnen = true;
+            }
+            c if c.is_whitespace() && !in_anfuehrung => {
+                anhaengen(&mut aktuell, '\\', schraegstriche);
+                schraegstriche = 0;
+                if begonnen || !aktuell.is_empty() {
+                    teile.push(std::mem::take(&mut aktuell));
+                    begonnen = false;
+                }
+            }
+            c => {
+                anhaengen(&mut aktuell, '\\', schraegstriche);
+                schraegstriche = 0;
+                aktuell.push(c);
+            }
+        }
+    }
+    anhaengen(&mut aktuell, '\\', schraegstriche);
+    if begonnen || !aktuell.is_empty() {
+        teile.push(aktuell);
+    }
+    teile
+}
+
 /// Eine Befehlszeile in Programm und Argumente zerlegen: Leerzeichen trennen,
 /// Anführungszeichen halten zusammen, `\"` ist ein Anführungszeichen.
+///
+/// Gilt für `.desktop`-Dateien (Freedesktop-Vorgabe), **nicht** für Windows —
+/// dort zerlegt [`windows_teile`].
 fn befehlszeile(zeile: &str) -> Vec<String> {
     let mut teile = Vec::new();
     let mut aktuell = String::new();
@@ -362,6 +427,32 @@ fn befehlszeile(zeile: &str) -> Vec<String> {
         teile.push(aktuell);
     }
     teile
+}
+
+/// So viele Bytes schreibt Windows nach `StartupApproved\Run`.
+pub const FREIGABE_BYTES: usize = 12;
+
+/// Was Windows unter `…\Explorer\StartupApproved\Run` als „an“ bzw. „aus“
+/// ablegt: 12 Bytes, erstes Byte `02` = an, `03` = aus, der Rest Zeitstempel
+/// und Füllung. Geschrieben wird von quiver nur das erste Byte; der Rest bleibt
+/// null, was Windows genauso annimmt.
+pub fn freigabe_bytes(an: bool) -> [u8; FREIGABE_BYTES] {
+    let mut wert = [0u8; FREIGABE_BYTES];
+    wert[0] = if an { 0x02 } else { 0x03 };
+    wert
+}
+
+/// Ist der Eintrag laut `StartupApproved` freigegeben?
+///
+/// Fehlt der Wert, ist er es: ohne den Eintrag gilt Windows' Vorgabe, und die
+/// ist „an“ — genau so entsteht er beim ersten Eintragen. Sonst entscheidet das
+/// **niedrigste Bit** des ersten Bytes (gerade = an, ungerade = aus); Windows
+/// schreibt außer `02`/`03` auch `06`/`07`.
+pub fn freigegeben(wert: Option<&[u8]>) -> bool {
+    match wert.and_then(|wert| wert.first()) {
+        Some(&erstes) => erstes % 2 == 0,
+        None => true,
+    }
 }
 
 /// Ist der Autostart eingetragen? Gefragt wird das System, nicht das Fenster.
@@ -485,39 +576,94 @@ fn xml_auf(text: &str) -> String {
 /// plus [`ARGUMENT`]. Reine Funktion, damit sie auch außerhalb von Windows
 /// geprüft werden kann — geschrieben wird sie nur von [`windows`].
 pub fn windows_befehl(programm: &Path) -> String {
-    format!("\"{}\" {ARGUMENT}", programm.display())
+    let pfad = programm.display().to_string();
+    // Ein Pfad, der auf `\` endet, bekäme sonst `\"` — und das ist nach den
+    // Windows-Regeln ein Anführungszeichen, kein Pfadende (siehe
+    // [`windows_teile`]). Der Schrägstrich muss verdoppelt werden.
+    let pfad = if pfad.ends_with('\\') {
+        format!("{pfad}\\")
+    } else {
+        pfad
+    };
+    format!("\"{pfad}\" {ARGUMENT}")
 }
 
-/// Windows: ein Wert unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+/// Windows: ein Wert unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+/// und der Freigabevermerk unter `…\Explorer\StartupApproved\Run`.
 #[cfg(target_os = "windows")]
 mod windows {
     use std::path::Path;
 
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_BINARY};
+    use winreg::{RegKey, RegValue};
 
     use super::programm;
     const SCHLUESSEL: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const WERT: &str = "mcp-quiver";
+    /// Hier merkt Windows, ob der Benutzer den Eintrag abgeschaltet hat.
+    const FREIGABE: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    fn schluessel(pfad: &str, zugriff: u32) -> anyhow::Result<RegKey> {
+        Ok(RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(pfad, zugriff)?)
+    }
 
     fn key() -> anyhow::Result<RegKey> {
-        Ok(RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(
-            SCHLUESSEL,
-            winreg::enums::KEY_READ | winreg::enums::KEY_WRITE,
-        )?)
+        schluessel(SCHLUESSEL, KEY_READ | KEY_WRITE)
+    }
+
+    /// Der Vermerk aus `StartupApproved`; `None`, wenn es ihn nicht gibt.
+    fn freigabe() -> Option<Vec<u8>> {
+        schluessel(FREIGABE, KEY_READ)
+            .ok()?
+            .get_raw_value(WERT)
+            .ok()
+            .map(|wert| wert.bytes)
     }
 
     pub fn aktiv() -> bool {
-        key().is_ok_and(|key| key.get_value::<String, _>(WERT).is_ok())
+        // Nur lesen: der Zustand soll auch dann stimmen, wenn der Schlüssel
+        // gerade nicht schreibbar ist.
+        let eingetragen = schluessel(SCHLUESSEL, KEY_READ)
+            .is_ok_and(|key| key.get_value::<String, _>(WERT).is_ok());
+        // Ein Eintrag, den Windows abgeschaltet hat, startet nichts; er ist
+        // also nicht „an“, auch wenn er unter `Run` steht (siehe Modulkopf).
+        eingetragen && super::freigegeben(freigabe().as_deref())
     }
 
     pub fn setzen(an: bool) -> anyhow::Result<()> {
         let key = key()?;
         if an {
+            // Erst die Freigabe: der Run-Wert allein startet nichts, wenn der
+            // Benutzer ihn im Task-Manager abgeschaltet hat.
+            freigeben()?;
             key.set_value(WERT, &befehl(&programm()))?;
         } else if key.get_value::<String, _>(WERT).is_ok() {
             key.delete_value(WERT)?;
         }
+        Ok(())
+    }
+
+    /// Unseren Eintrag in `StartupApproved` wieder auf „an“ setzen.
+    ///
+    /// Nur, wenn er dort steht und abgeschaltet ist: fehlt er, gilt Windows'
+    /// Vorgabe („an“), und fremde Werte gehen uns nichts an.
+    fn freigeben() -> anyhow::Result<()> {
+        let Some(vorhanden) = freigabe() else {
+            return Ok(());
+        };
+        if super::freigegeben(Some(&vorhanden)) {
+            return Ok(());
+        }
+        let key = schluessel(FREIGABE, KEY_READ | KEY_WRITE)?;
+        key.set_raw_value(
+            WERT,
+            &RegValue {
+                bytes: super::freigabe_bytes(true).to_vec(),
+                vtype: REG_BINARY,
+            },
+        )?;
+        tracing::info!("Autostart war unter Windows abgeschaltet — wieder eingeschaltet");
         Ok(())
     }
 
@@ -632,6 +778,64 @@ mod tests {
             "Programm in Anführungszeichen, dann das Argument"
         );
         assert!(wert.ends_with(ARGUMENT), "ohne Argument käme ein Fenster");
+    }
+
+    /// Der Run-Wert kommt so zurück, wie er geschrieben wurde — auch mit
+    /// Leerzeichen, UNC-Pfaden (`\\server\share`) und einem Pfad, der auf `\`
+    /// endet.
+    #[test]
+    fn windows_wert_geht_heil_durch_das_zuruecklesen() {
+        for programm in [
+            Path::new(r"C:\Users\ich\AppData\Local\Programs\mcp-quiver\quiver.exe"),
+            Path::new(r"C:\Program Files\quiver\quiver.exe"),
+            Path::new(r"\\server\share\mcp-quiver\quiver.exe"),
+            Path::new(r"C:\quiver\"),
+        ] {
+            let wert = windows_befehl(programm);
+            let eintrag = Eintrag::lesen(&wert, Format::Windows);
+            assert_eq!(
+                eintrag.programm.as_deref(),
+                Some(programm),
+                "{wert} wurde nicht heil gelesen"
+            );
+            assert_eq!(eintrag.argumente, vec![String::from(ARGUMENT)], "{wert}");
+            // … und deshalb bleibt der Eintrag unangetastet.
+            assert_eq!(
+                entscheiden(Some(&wert), Format::Windows, programm, None),
+                Befund::Passt,
+                "{wert}"
+            );
+        }
+        // Getrennt wird an Leerzeichen und Tabulatoren, Anführungszeichen
+        // halten zusammen.
+        assert_eq!(windows_teile("\"a b\" --background"), vec!["a b", ARGUMENT]);
+        assert_eq!(windows_teile("a\tb"), vec!["a", "b"]);
+        assert_eq!(
+            windows_teile("  "),
+            Vec::<String>::new(),
+            "nichts ist nichts"
+        );
+    }
+
+    /// `StartupApproved` in beide Richtungen: 12 Bytes, erstes Byte `02` = an,
+    /// `03` = aus. Fehlt der Wert, gilt „an“ (Windows' Vorgabe).
+    #[test]
+    fn startup_approved_wird_gelesen_und_geschrieben() {
+        assert_eq!(FREIGABE_BYTES, 12);
+        let an = freigabe_bytes(true);
+        let aus = freigabe_bytes(false);
+        assert_eq!(an[0], 0x02, "Windows schreibt 02 für an");
+        assert_eq!(aus[0], 0x03, "und 03 für aus");
+        assert_eq!(&an[1..], &[0u8; 11], "der Rest ist der Zeitstempel");
+        // Was wir schreiben, lesen wir auch so.
+        assert!(freigegeben(Some(&an)));
+        assert!(!freigegeben(Some(&aus)));
+        // Fehlt der Wert, ist der Eintrag freigegeben.
+        assert!(freigegeben(None));
+        assert!(freigegeben(Some(&[])), "leer zählt wie nicht da");
+        // Windows schreibt auch 06/07 (verschobene Startzeit): gerade = an.
+        assert!(freigegeben(Some(&[0x06, 0, 0, 0])));
+        assert!(!freigegeben(Some(&[0x07, 0, 0, 0])));
     }
 
     /// Der Autostart-Eintrag im **temporären** Zuhause: der Pfad entsteht aus

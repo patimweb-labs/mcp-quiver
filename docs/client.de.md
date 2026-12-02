@@ -12,7 +12,7 @@ was privat bleibt. Die Installation je Plattform steht in der
 [Agenten](#agenten) · [Die Tools-Seite](#die-tools-seite) ·
 [Protokoll und Datenschutz](#protokoll-und-datenschutz) ·
 [Fenster und Layout](#fenster-und-layout) · [Umgebung](#umgebung) ·
-[Fehlersuche](#fehlersuche)
+[Protokoll des Clients](#protokoll-des-clients) · [Fehlersuche](#fehlersuche)
 
 ## Start und Tray
 
@@ -33,7 +33,19 @@ Fenster, schaltet **Beim Anmelden starten** und beendet. Derselbe Schalter steht
 auf der Seite *Verbindung*; ob er an ist, wird aus dem System gelesen
 (LaunchAgent, Registry-Wert oder `.desktop`-Datei), nicht im Fenster gemerkt.
 Der Autostart startet immer mit `--background` (bis 0.11: `--hintergrund`, gilt
-weiter). Beim Start prüft der Client, ob der **vorhandene** Eintrag noch zum
+weiter) und damit **ohne Fenster**: quiver sitzt beim Anmelden nur im Tray.
+
+Unter Windows gehören **zwei** Werte dazu. Neben
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (dem Befehl) merkt sich
+Windows unter `…\CurrentVersion\Explorer\StartupApproved\Run`, ob der Benutzer
+den Eintrag abgeschaltet hat — das ist der Schalter *Autostart* in den
+Windows-Einstellungen und die Spalte *Status* im Task-Manager. Ein Eintrag, der
+dort auf „aus“ steht, startet nichts, auch wenn der Run-Wert da ist. Der Client
+liest deshalb beides (der Haken zeigt „aus“, wenn Windows den Eintrag nicht
+startet) und schaltet beim Einschalten **nur unseren eigenen** Wert wieder auf
+„an“; fremde Einträge bleiben unangetastet.
+
+Beim Start prüft der Client, ob der **vorhandene** Eintrag noch zum
 laufenden Programm passt: zeigt er auf ein anderes oder verschwundenes Programm
 oder auf ein altes bzw. fehlendes Argument, wird er neu geschrieben — mit dem
 laufenden Programm und `--background`, alt → neu im Protokoll. Einen fehlenden
@@ -477,7 +489,8 @@ ADMX/Intune spiegeln.
 
 **Wer es lesen darf.** Der Profilordner ist `0700`; alles darin — der
 Profilzustand (`state.json`), die Fenstereinstellungen (`ui.json`),
-die Protokolle, die Tresor-Dateien und die Sperrdatei — ist `0600`. Das gilt
+die Protokolle, das Client-Protokoll (`quiver.log`), die Tresor-Dateien und die
+Sperrdatei — ist `0600`. Das gilt
 beim Anlegen (atomar: eine Zwischendatei neben dem Ziel, dann umbenennen, damit
 nie etwas halb geschrieben ist und ein Symlink am Ziel ersetzt statt verfolgt
 wird) und wieder bei jedem Start, der von Hand verstellte Rechte nachzieht.
@@ -541,6 +554,22 @@ Alles optional:
 `--headless` startet nur den Kern (bis Strg+C); `--background` (weiter auch
 `--hintergrund`) bringt das Tray ohne Fenster.
 
+`--autostart-an`, `--autostart-aus` und `--autostart-stand` schalten den
+Autostart ohne Fenster: `an` schreibt den Eintrag, `aus` entfernt ihn, `stand`
+meldet nur `an` oder `aus`. Dieselbe Programmlogik wie der Schalter im Fenster —
+gedacht für Skripte der Verwaltung, für die Fehlersuche und für den Rauchtest in
+der CI. Die Antwort steht auf stdout und im Protokoll.
+
+## Protokoll des Clients
+
+Das Protokoll des Clients geht auf stderr **und** nach `<Profil>/quiver.log`
+(höchstens 4 MB, danach beginnt die Datei beim nächsten Start neu). Die Datei
+ist wichtig, weil quiver beim Anmelden ohne Konsole startet: im Windows-Release
+(`windows_subsystem = "windows"`) gibt es kein stderr, dort ist die Datei die
+**einzige** Spur. Steht in der Aufgabenleiste kein Symbol, ist das die erste
+Datei, die man ansieht — dort stehen Start, Autostart-Befund, Tray und die
+Ursache jedes Endes. `RUST_LOG` gilt weiterhin (etwa `RUST_LOG=debug`).
+
 ## Fehlersuche
 
 | Symptom | Ursache und Abhilfe |
@@ -556,5 +585,7 @@ Alles optional:
 | Ein Tool meldet „Prozess wurde beendet“ | Im Protokoll den Reiter *Tool-Logs* öffnen; stderr steht dort (maskiert). |
 | Ein Agent sieht keine Tools | Er muss gekoppelt sein und das Token aus *Agenten* nutzen. Endpunkt `http://127.0.0.1:8741/mcp` prüfen und ob der Eintrag auf diesem Gerät abgeschaltet ist. |
 | Zwei Clients streiten um den Port | Dem zweiten `QUIVER_MCP_ADDRESS=127.0.0.1:8742` und ein anderes `QUIVER_PROFILE` geben. |
+| Nach dem Anmelden startet quiver nicht, obwohl der Haken „Beim Anmelden starten“ an ist | Unter Windows nachsehen, ob der Eintrag abgeschaltet ist: Task-Manager → *Autostart*, oder `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`, Wert `mcp-quiver` (erstes Byte `02` = an, `03` = aus). `quiver.exe --autostart-an` schaltet ihn wieder an und schreibt den Run-Wert neu. Danach `<Profil>\quiver.log` ansehen: dort steht, ob der Client gestartet ist. |
+| quiver startet, aber es ist kein Fenster und kein Tray-Symbol zu sehen | `<Profil>\quiver.log` ansehen (im Windows-Release gibt es keine Konsole, stderr ist leer). `--background` startet ohne Fenster; ihn zurückholen zeigt ein zweiter Start von `quiver.exe`. |
 | Tresor-Passwort vergessen | Es gibt keinen Rückweg; die Geheimnisse müssen neu eingegeben werden. Die Werte außerhalb des Tresors bleiben. |
 | Die Einrichtungsseite hängt | Sie endet nach 15 Minuten; abbrechen. Beim Beenden des Clients wird eine laufende Einrichtung aufgeräumt. |

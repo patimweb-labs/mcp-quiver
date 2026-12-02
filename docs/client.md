@@ -10,7 +10,8 @@ Installation per platform is in the [installation guide](installation.md).
 **Inhalt** · [Start and tray](#start-and-tray) · [Signing in](#signing-in) ·
 [Agents](#agents) · [The tools page](#the-tools-page) ·
 [Protocol and privacy](#protocol-and-privacy) · [Window and layout](#window-and-layout) ·
-[Environment](#environment) · [Troubleshooting](#troubleshooting)
+[Environment](#environment) · [Client log](#client-log) ·
+[Troubleshooting](#troubleshooting)
 
 ## Start and tray
 
@@ -30,7 +31,19 @@ The tray menu shows the state (`Verbunden · 4 Tools · 1 Agent`), opens the
 window, toggles **Start at login** and quits. The same switch sits on the
 *Connection* page; whether it is on is read from the system (LaunchAgent,
 registry value or `.desktop` file), not remembered by the window. Autostart
-always starts with `--background` (until 0.11: `--hintergrund`, still accepted).
+always starts with `--background` (until 0.11: `--hintergrund`, still accepted)
+and therefore **without a window**: at login quiver sits in the tray only.
+
+On Windows **two** values belong to it. Next to
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (the command) Windows
+remembers under `…\CurrentVersion\Explorer\StartupApproved\Run` whether the
+user switched the entry off — that is the *Startup apps* switch in Windows
+Settings and the *Status* column in Task Manager. An entry that is off there
+starts nothing, even if the Run value is present. The client therefore reads
+both (the checkbox shows "off" when Windows will not start the entry) and, when
+switching it on, re-enables **only our own** value; other entries are left
+alone.
+
 On start the client checks whether an **existing** entry still matches the
 running program: if it points at another or vanished program, or at an old or
 missing argument, it is rewritten — with the running program and `--background`,
@@ -466,7 +479,8 @@ are read as booleans. The only exception is the policy names in `policy.json`
 
 **Who may read it.** The profile folder is `0700`; everything inside — the
 profile state (`state.json`), the window settings (`ui.json`), the
-protocols, the vault files and the lock file — is `0600`. That holds when the
+protocols, the client log (`quiver.log`), the vault files and the lock file —
+is `0600`. That holds when the
 files are created (atomic write: a temporary file next to the target, then a
 rename, so nothing is ever half written and a symlink at the target is replaced
 rather than followed) and again at every start, which corrects files that were
@@ -529,6 +543,22 @@ All optional:
 `--headless` runs the core only (until Ctrl+C); `--background` (still also
 `--hintergrund`) brings the tray without the window.
 
+`--autostart-an`, `--autostart-aus` and `--autostart-stand` switch autostart
+without a window: `an` writes the entry, `aus` removes it, `stand` only reports
+`an` or `aus`. Same program logic as the switch in the window — meant for
+management scripts, for diagnosis and for the smoke test in CI. The answer goes
+to stdout and to the log.
+
+## Client log
+
+The client log goes to stderr **and** to `<profile>/quiver.log` (4 MB at most,
+after that the file starts over on the next launch). The file matters because
+quiver starts at login without a console: in the Windows release
+(`windows_subsystem = "windows"`) there is no stderr, so the file is the
+**only** trace. If there is no tray icon, this is the first file to look at — it
+holds the start, the autostart verdict, the tray and the cause of every end.
+`RUST_LOG` still applies (e.g. `RUST_LOG=debug`).
+
 ## Troubleshooting
 
 | Symptom | Cause and remedy |
@@ -544,5 +574,7 @@ All optional:
 | A tool fails with "process ended" | Open *Tool logs* on the Protocol page; stderr is kept there (masked). |
 | An agent sees no tools | It must be paired and use the token from *Agents*. Check the endpoint `http://127.0.0.1:8741/mcp` and that the entry is not switched off on this device. |
 | Two clients fight over the port | Give the second one `QUIVER_MCP_ADDRESS=127.0.0.1:8742` and a different `QUIVER_PROFILE`. |
+| After login quiver does not start although "Start at login" is on | On Windows check whether the entry is switched off: Task Manager → *Startup apps*, or `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`, value `mcp-quiver` (first byte `02` = on, `03` = off). `quiver.exe --autostart-an` switches it on again and rewrites the Run value. Then look at `<profile>\quiver.log`: it says whether the client started. |
+| quiver starts but neither a window nor a tray icon shows up | Look at `<profile>\quiver.log` (the Windows release has no console, stderr is empty). `--background` starts without a window; a second start of `quiver.exe` brings it back. |
 | Forgot the vault password | There is no recovery; the secrets must be entered again. The values outside the vault are kept. |
 | Setup page hangs | It ends after 15 minutes; cancel it. Quitting the client cleans up a running setup. |

@@ -7,6 +7,9 @@
 //! * `--background` (weiter auch `--hintergrund`): nur Tray und Kern; das
 //!   Fenster öffnet sich auf Wunsch
 //! * `--headless`: nur der Kern, ohne Fenster und ohne Tray, bis Strg+C
+//! * `--autostart-an`, `--autostart-aus`, `--autostart-stand`: den Autostart
+//!   setzen bzw. melden und enden, ohne Fenster und ohne Kern (Skripte, CI,
+//!   Fehlersuche)
 //!
 //! Der MCP-Endpunkt und der Abgleich laufen in allen drei Fällen weiter, auch
 //! wenn kein Fenster zu sehen ist.
@@ -14,6 +17,7 @@
 // Unter Windows kein zusätzliches Konsolenfenster im Release-Bau.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -27,7 +31,7 @@ use quiver_fenster::kern::EchterKern;
 use quiver_fenster::modell::Sicht;
 use quiver_fenster::profil::Einstellungen;
 use quiver_fenster::tray::{self, Tray, TrayZustand};
-use quiver_fenster::{autostart, ende, instanz, logik};
+use quiver_fenster::{autostart, ende, instanz, logdatei, logik};
 
 fn main() -> anyhow::Result<()> {
     let argumente = logik::argumente(std::env::args().skip(1));
@@ -40,8 +44,17 @@ fn main() -> anyhow::Result<()> {
         );
         return Ok(());
     }
-    einrichten_log();
+    // Das Protokoll steht vor allem anderen fest, was in eine Datei gehört:
+    // beim Anmelden startet quiver ohne Konsole, dort ist stderr leer.
     let konfig = kernkonfig(KernKonfig::standard(), |name| std::env::var(name).ok());
+    einrichten_log(&konfig.profil);
+    // Der Autostart lässt sich auch ohne Fenster schalten: für Skripte der
+    // Verwaltung, für die Fehlersuche und für den Rauchtest in der CI. Das
+    // läuft **vor** der Instanzprüfung – es braucht weder Fenster noch Kern
+    // noch Profilsperre.
+    if let Some(auftrag) = argumente.autostart {
+        return autostart_auftrag(auftrag);
+    }
     // Nur eine Instanz je Profil (Paket 3): Läuft schon eine, zeigt sie ihr
     // Fenster und dieser Start endet. Erkannt wird sie an der Sperrdatei im
     // Profil; der Port darin ist nur zum Zeigen da. Geprüft wird **vor** dem
@@ -103,11 +116,33 @@ fn neustart_starten(programm: &std::path::Path, eigen: &std::path::Path) {
     }
 }
 
-/// Protokoll nach stderr, Stufe über `RUST_LOG`.
-fn einrichten_log() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+/// Protokoll nach stderr **und** in die Datei im Profil (siehe
+/// [`quiver_fenster::logdatei`]). Stufe über `RUST_LOG`.
+fn einrichten_log(profil: &std::path::Path) {
+    logdatei::einrichten(profil);
+}
+
+/// `--autostart-an`, `--autostart-aus`, `--autostart-stand`: den Eintrag
+/// setzen bzw. melden und enden.
+///
+/// Dieselbe Programmlogik wie der Schalter im Fenster und im Tray — nur ohne
+/// Klick. Die Antwort steht auf stdout **und** im Protokoll: im Release-Bau
+/// unter Windows gibt es keine Konsole, dort ist die Datei der einzige Ort.
+fn autostart_auftrag(auftrag: logik::Autostart) -> anyhow::Result<()> {
+    if let Some(an) = match auftrag {
+        logik::Autostart::An => Some(true),
+        logik::Autostart::Aus => Some(false),
+        logik::Autostart::Stand => None,
+    } {
+        autostart::setzen(an)?;
+    }
+    let an = autostart::aktiv();
+    let wort = if an { "an" } else { "aus" };
+    // stdout darf fehlen (Release-Bau unter Windows, von Hand gestartet):
+    // dann steht die Antwort wenigstens im Protokoll.
+    let _ = writeln!(std::io::stdout(), "Autostart {wort}");
+    tracing::info!(autostart = an, auftrag = ?auftrag, "Autostart {wort}");
+    Ok(())
 }
 
 /// Die Konfiguration aus der Umgebung: `QUIVER_PROFILE` verlegt den
@@ -249,7 +284,7 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    let ergebnis = eframe::run_native(
         "mcp-quiver",
         optionen,
         Box::new(move |cc| {
@@ -289,8 +324,36 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
                 .mit_lage(lage);
             Ok(Box::new(fenster))
         }),
-    )
-    .map_err(|fehler| anyhow::anyhow!("Fenster nicht startbar: {fehler}"))
+    );
+    // Ein Start ohne Grafik scheitert **hier** und nirgends sonst: unter Windows
+    // bringt ein System ohne Treiber (VM, RDP-Sitzung) nur den GDI-Treiber mit
+    // OpenGL 1.1 mit, eframe zeichnet über glow und braucht 2.0. Der Release-Bau
+    // hat keine Konsole — ohne diese Zeile bleibt als Spur nur „Exitcode 1".
+    if let Err(fehler) = &ergebnis {
+        tracing::error!("Fenster nicht startbar: {fehler}");
+        if let Some(hinweis) = grafik_hinweis(&fehler.to_string()) {
+            tracing::error!("{hinweis}");
+        }
+    }
+    ergebnis.map_err(|fehler| anyhow::anyhow!("Fenster nicht startbar: {fehler}"))
+}
+
+/// Was neben der Fehlermeldung im Protokoll steht, wenn es an der Grafik lag.
+///
+/// Geprüft wird der Text des Fehlers, nicht der Rechner: dieselbe Ursache soll
+/// dieselbe Zeile ergeben, egal ob sie von glow, glutin oder dem Systemtreiber
+/// gemeldet wird. `None` heißt „kein bekannter Fall“ — dann bleibt es beim
+/// Fehler selbst, statt einen Hinweis zu raten.
+fn grafik_hinweis(fehler: &str) -> Option<&'static str> {
+    let klein = fehler.to_lowercase();
+    if klein.contains("opengl") {
+        Some(
+            "Grafik: OpenGL 2.0 fehlt — der Grafiktreiber dieses Systems kann es nicht. \
+             Einen Grafiktreiber installieren, oder die Sitzung lokal statt über RDP starten.",
+        )
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -304,6 +367,17 @@ mod tests {
                 .find(|(schluessel, _)| *schluessel == name)
                 .map(|(_, wert)| wert.to_string())
         }
+    }
+
+    /// Der Fehlertext von eframe kommt von der Kiste darunter und ist nicht
+    /// unsere Sache — erkannt wird er trotzdem, und ein fremder Fehler bekommt
+    /// keinen Grafik-Hinweis angehängt.
+    #[test]
+    fn grafikfehler_bekommt_einen_hinweis() {
+        let echt = "egui_glow: OpenGL: egui_glow requires opengl 2.0+.";
+        let hinweis = grafik_hinweis(echt).expect("bekannter Fall");
+        assert!(hinweis.contains("Grafiktreiber"), "{hinweis}");
+        assert!(grafik_hinweis("Das Profil ist gesperrt").is_none());
     }
 
     #[test]

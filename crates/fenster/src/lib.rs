@@ -13,7 +13,8 @@
 //! Infobereich oder StatusNotifierItem, [`autostart`] der Eintrag beim
 //! Anmelden, [`instanz`] sorgt dafür, dass es nur eine Instanz je Gerät gibt.
 //! [`auftritt`] beschreibt, wie quiver dabei nach außen aussieht: mit Fenster
-//! im Dock und in der Taskleiste, weggelegt nur im Tray.
+//! im Dock und in der Taskleiste, weggelegt nur im Tray. [`logdatei`] schreibt
+//! das Protokoll zusätzlich in eine Datei — beim Anmelden gibt es keine Konsole.
 
 pub mod ansichten;
 pub mod app;
@@ -23,6 +24,7 @@ pub mod datei;
 pub mod ende;
 pub mod instanz;
 pub mod kern;
+pub mod logdatei;
 pub mod logik;
 pub mod modell;
 pub mod profil;
