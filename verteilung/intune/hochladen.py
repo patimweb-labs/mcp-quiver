@@ -700,6 +700,9 @@ def patch_body(
     """
     if platform == "windows":
         rumpf = {
+            # Graph verlangt den abgeleiteten Typ im Körper, sonst
+            # „ModelValidationFailure“ (so auch Microsofts Beispielskripte).
+            "@odata.type": TYPE_MSI,
             "committedContentVersion": content_version,
             "fileName": file_name,
             "productCode": identity.product_code,
@@ -728,12 +731,35 @@ def patch_body(
             }
         ]
     return {
+        "@odata.type": TYPE_DMG,
         "committedContentVersion": content_version,
         "fileName": file_name,
         "primaryBundleId": BUNDLE_ID,
         "primaryBundleVersion": version,
         "includedApps": enthalten,
     }
+
+
+def msi_manifest(identity: PackageIdentity, app: dict) -> str:
+    """Das Manifest, das Intune beim Anlegen einer MSI-Datei verlangt.
+
+    Base64 einer `MobileMsiData`-Zeile wie in Microsofts Beispielen zum
+    Hochladen von Branchen-Apps. Der Kontext folgt der App: `useDeviceContext`
+    an heißt Gerät (System), sonst Benutzer.
+    """
+    if not identity.upgrade_code:
+        raise UploadError("MSI ohne UpgradeCode – Intune braucht ihn im Manifest")
+    geraet = bool(app.get("useDeviceContext"))
+    kontext = "System" if geraet else "User"
+    xml = (
+        f'<MobileMsiData MsiExecutionContext="{kontext}" MsiRequiresReboot="false" '
+        f'MsiUpgradeCode="{identity.upgrade_code}" '
+        f'MsiIsMachineInstall="{"true" if geraet else "false"}" '
+        f'MsiIsUserInstall="{"false" if geraet else "true"}" '
+        'MsiIncludesServices="false" MsiContainsSystemRegistryKeys="false" '
+        'MsiContainsSystemFolders="false"></MobileMsiData>'
+    )
+    return base64.b64encode(xml.encode("utf-8")).decode("ascii")
 
 
 def _file_path(app_id: str, content_version: str, file_id: str) -> str:
@@ -924,7 +950,7 @@ def update_app(config: Config, platform: str, workdir: Path) -> str:
             "name": name,
             "size": pfad.stat().st_size,
             "sizeEncrypted": verschluesselt.stat().st_size,
-            "manifest": None,
+            "manifest": msi_manifest(identity, app) if platform == "windows" else None,
             "isDependency": False,
         },
     )
