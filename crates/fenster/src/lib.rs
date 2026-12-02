@@ -12,9 +12,12 @@
 //! Im Hintergrund geht es weiter: [`tray`] ist das Symbol in Menüleiste,
 //! Infobereich oder StatusNotifierItem, [`autostart`] der Eintrag beim
 //! Anmelden, [`instanz`] sorgt dafür, dass es nur eine Instanz je Gerät gibt.
+//! [`auftritt`] beschreibt, wie quiver dabei nach außen aussieht: mit Fenster
+//! im Dock und in der Taskleiste, weggelegt nur im Tray.
 
 pub mod ansichten;
 pub mod app;
+pub mod auftritt;
 pub mod autostart;
 pub mod datei;
 pub mod ende;

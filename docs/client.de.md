@@ -32,7 +32,31 @@ Das Tray-Menü zeigt den Zustand (`Verbunden · 4 Tools · 1 Agent`), öffnet da
 Fenster, schaltet **Beim Anmelden starten** und beendet. Derselbe Schalter steht
 auf der Seite *Verbindung*; ob er an ist, wird aus dem System gelesen
 (LaunchAgent, Registry-Wert oder `.desktop`-Datei), nicht im Fenster gemerkt.
-Der Autostart startet immer mit `--hintergrund`.
+Der Autostart startet immer mit `--background` (bis 0.11: `--hintergrund`, gilt
+weiter). Beim Start prüft der Client, ob der **vorhandene** Eintrag noch zum
+laufenden Programm passt: zeigt er auf ein anderes oder verschwundenes Programm
+oder auf ein altes bzw. fehlendes Argument, wird er neu geschrieben — mit dem
+laufenden Programm und `--background`, alt → neu im Protokoll. Einen fehlenden
+Eintrag legt er nicht an: der Client zieht nach, er schaltet den Autostart nie
+von selbst ein. Läuft quiver aus einem Cargo-Zielordner (`target/debug`,
+`target/release` oder unterhalb von `CARGO_TARGET_DIR`) oder aus einem
+Wegwerf-Pfad (App-Translocation unter macOS, AppImage-Einbindung unter Linux),
+zieht er nichts nach; ein Entwickler-Build trägt sich nur über den Schalter ein.
+Im `.app`-Bündel steht der Pfad zur ausführbaren Datei
+(`…/Contents/MacOS/quiver`), bei einem AppImage der Pfad aus `$APPIMAGE`, unter
+Windows das Installationsziel des MSI
+(`%LOCALAPPDATA%\Programs\mcp-quiver`).
+
+Im Hintergrund ist quiver **nur** im Tray zu sehen: kein Dock-Symbol, kein
+Eintrag in Cmd+Tab, keine Taskleistenschaltfläche. Mit offenem Fenster verhält
+es sich wie ein normales Programm — Dock, Cmd+Tab und Taskleiste sind da, damit
+man es findet und wechseln kann. Unter macOS schaltet der Client dafür die
+Aktivierungsrichtlinie der Anwendung zur Laufzeit um (`Regular` mit Fenster,
+`Accessory` weggelegt); `LSUIElement` bleibt `false`, weil eine feste
+Einstellung nur eines von beidem könnte. Unter Windows nimmt das weggelegte
+Fenster seine Schaltfläche aus der Taskleiste mit. Unter Wayland lässt sich ein
+Fenster nicht verstecken, dort wird minimiert; unter X11 und XWayland wird
+versteckt wie unter Windows.
 
 ## Anmelden
 
@@ -514,8 +538,8 @@ Alles optional:
 | `QUIVER_VAULT=memory` (`speicher` gilt weiter) | Geheimnisse im Arbeitsspeicher statt in der Tresor-Datei (Läufe ohne Spuren, zum Ausprobieren) |
 | `QUIVER_TOOLS_DIR` | Ordner mit flach liegenden Programmen statt der Ablage im Datenordner (Entwicklung) |
 
-`--headless` startet nur den Kern (bis Strg+C); `--hintergrund` bringt das Tray
-ohne Fenster.
+`--headless` startet nur den Kern (bis Strg+C); `--background` (weiter auch
+`--hintergrund`) bringt das Tray ohne Fenster.
 
 ## Fehlersuche
 

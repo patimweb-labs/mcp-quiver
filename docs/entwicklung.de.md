@@ -104,12 +104,12 @@ npm run pruefung:anmeldung  # Geräteanmeldung → Bestätigung → Weiterleitun
 
 ```bash
 cargo run -p quiver-fenster                  # das Fenster
-cargo run -p quiver-fenster -- --hintergrund # nur Tray und Kern, ohne Fenster
+cargo run -p quiver-fenster -- --background  # nur Tray und Kern, ohne Fenster
 cargo run -p quiver-fenster -- --headless    # nur der Kern, bis Strg+C
 ```
 
 `--headless` startet nur den Kern. Ohne das kommen Fenster und Tray; 
-`--hintergrund` bringt nur das Tray.
+`--background` bringt nur das Tray; der alte Name `--hintergrund` gilt weiter.
 
 Das macOS-Bündel ohne das echte Profil ausprobieren:
 

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use crate::ansichten;
+use crate::auftritt::{self, Auftritt, Lage};
 use crate::ende::{EndeFahne, EndeGrund};
 use crate::modell::{Meldung, Seite, Sicht};
 use crate::profil::Einstellungen;
@@ -230,6 +231,11 @@ pub struct Fenster<K: KernZugang> {
     /// steht einen Augenblick, dann schließt das Fenster und die neue Fassung
     /// startet.
     getauscht_seit: Option<std::time::Instant>,
+    /// Wo das Fenster gerade steht: gezeigt oder weggelegt. Daraus folgt, wie
+    /// quiver nach außen auftritt (Dock, Cmd+Tab, Taskleiste oder nur Tray).
+    lage: Lage,
+    /// Zuletzt angewandter Auftritt — umgeschaltet wird nur bei Wechsel.
+    auftritt: Option<Auftritt>,
 }
 
 /// Leert die Zwischenablage nach kurzer Zeit, wenn noch unser Wert darin
@@ -327,6 +333,10 @@ impl<K: KernZugang> Fenster<K> {
             ende_gemeldet: false,
             zwischenablage: Zwischenablage::default(),
             getauscht_seit: None,
+            // Von Hand gestartet zeigt quiver sein Fenster; `--background`
+            // sagt es anders (siehe [`Fenster::mit_lage`]).
+            lage: Lage::Gezeigt,
+            auftritt: None,
         }
     }
 
@@ -340,6 +350,29 @@ impl<K: KernZugang> Fenster<K> {
     pub fn mit_autostart(mut self, schalter: AutostartSchalter) -> Self {
         self.autostart = Some(schalter);
         self
+    }
+
+    /// Wo das Fenster beginnt: gezeigt (Doppelklick, `open`) oder weggelegt
+    /// (`--background`, Autostart). Der Auftritt ist damit schon gesetzt —
+    /// `main` wendet ihn beim Anlegen der Anwendung an; danach wird nur bei
+    /// Wechsel umgeschaltet (Accessory → Regular verliert sonst manchmal die
+    /// Menüleiste).
+    pub fn mit_lage(mut self, lage: Lage) -> Self {
+        self.lage = lage;
+        self.auftritt = Some(Auftritt::aus_lage(lage));
+        self
+    }
+
+    /// Der Auftritt nach außen folgt der Lage des Fensters: offen im Dock und
+    /// in der Taskleiste, weggelegt nur im Tray (macOS schaltet dafür die
+    /// Aktivierungsrichtlinie um, sonst folgt die Taskleiste dem Fenster).
+    fn auftritt_pflegen(&mut self) {
+        let auftritt = Auftritt::aus_lage(self.lage);
+        if self.auftritt == Some(auftritt) {
+            return;
+        }
+        auftritt::anwenden(auftritt);
+        self.auftritt = Some(auftritt);
     }
 
     /// Tray-Symbol und die Befehle, die es (und eine zweite Instanz) schickt.
@@ -371,7 +404,14 @@ impl<K: KernZugang> Fenster<K> {
         let befehle: Vec<Befehl> = empfaenger.try_iter().collect();
         for befehl in befehle {
             match befehl {
-                Befehl::Zeigen => tray::zeigen(ctx),
+                Befehl::Zeigen => {
+                    // Erst die Richtlinie (`Regular`), dann aktivieren, dann
+                    // das Fenster zeigen — in dieser Reihenfolge fehlt nach dem
+                    // Wechsel weder Menüleiste noch Fokus.
+                    self.lage = Lage::Gezeigt;
+                    self.auftritt_pflegen();
+                    tray::zeigen(ctx);
+                }
                 Befehl::AutostartUmschalten => {
                     // Vorgabe der Firma (Aufgabe 34): der Autostart ist gesetzt.
                     if self.sicht.modell.vorgaben.autostart.is_some() {
@@ -549,13 +589,19 @@ impl<K: KernZugang> eframe::App for Fenster<K> {
     /// Läuft auch, wenn das Fenster weggelegt ist (Tray, zweite Instanz).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.befehle_ausfuehren(ctx);
+        self.auftritt_pflegen();
         self.tray_pflegen();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.befehle_ausfuehren(&ctx);
-        schliessen_abfangen(&ctx, self.beenden);
+        // Schließen und Cmd+Q legen das Fenster weg — dann verschwindet quiver
+        // auch aus Dock und Taskleiste und bleibt nur im Tray.
+        if schliessen_abfangen(&ctx, self.beenden) | cmd_q_abfangen(&ctx, self.beenden) {
+            self.lage = Lage::Weggelegt;
+        }
+        self.auftritt_pflegen();
         self.bild(ui);
         self.tray_pflegen();
     }
@@ -692,11 +738,9 @@ mod tests {
             befehle.contains(&egui::ViewportCommand::CancelClose),
             "das Schließen wird abgefangen: {befehle:?}"
         );
-        let weglegen = if tray::MINIMIEREN {
-            egui::ViewportCommand::Minimized(true)
-        } else {
-            egui::ViewportCommand::Visible(false)
-        };
+        // Derselbe Befehl, den die Anwendung schickt: unter Wayland wird
+        // minimiert, sonst versteckt (siehe `tray::weglegen_art`).
+        let weglegen = tray::weglegen_befehl();
         assert!(
             befehle.contains(&weglegen),
             "Fenster weggelegt: {befehle:?}"
@@ -730,11 +774,9 @@ mod tests {
             befehle.contains(&egui::ViewportCommand::CancelClose),
             "Cmd+Q beendet nicht: {befehle:?}"
         );
-        let weglegen = if tray::MINIMIEREN {
-            egui::ViewportCommand::Minimized(true)
-        } else {
-            egui::ViewportCommand::Visible(false)
-        };
+        // Derselbe Befehl, den die Anwendung schickt: unter Wayland wird
+        // minimiert, sonst versteckt (siehe `tray::weglegen_art`).
+        let weglegen = tray::weglegen_befehl();
         assert!(
             befehle.contains(&weglegen),
             "Fenster in den Tray: {befehle:?}"

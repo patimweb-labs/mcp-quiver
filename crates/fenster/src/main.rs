@@ -4,7 +4,8 @@
 //! `quiver` — das Client-Fenster.
 //!
 //! * ohne Argument: Fenster, Kern und Tray
-//! * `--hintergrund`: nur Tray und Kern; das Fenster öffnet sich auf Wunsch
+//! * `--background` (weiter auch `--hintergrund`): nur Tray und Kern; das
+//!   Fenster öffnet sich auf Wunsch
 //! * `--headless`: nur der Kern, ohne Fenster und ohne Tray, bis Strg+C
 //!
 //! Der MCP-Endpunkt und der Abgleich laufen in allen drei Fällen weiter, auch
@@ -20,6 +21,7 @@ use std::sync::mpsc;
 use eframe::egui;
 use quiver_client::{Kern, KernKonfig};
 use quiver_fenster::app::{Fenster, KernZugang};
+use quiver_fenster::auftritt::{self, Auftritt, Lage};
 use quiver_fenster::ende::{EndeFahne, EndeGrund};
 use quiver_fenster::kern::EchterKern;
 use quiver_fenster::modell::Sicht;
@@ -203,6 +205,9 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
     let mut sicht = Sicht::neu(kern.modell(), &einstellungen);
     // Vorgaben der Firma (Aufgabe 34 §3) haben Vorrang vor dem Profil: der
     // Autostart wird gesetzt (nicht nur angezeigt), die Server-Adresse ist fest.
+    // Ohne Vorgabe bleibt der Eintrag, wie der Benutzer ihn gestellt hat — er
+    // wird aber auf dieses Programm nachgezogen, wenn er auf ein anderes zeigt
+    // (`autostart::nachziehen`); eingeschaltet wird dabei nichts.
     sicht.autostart = match sicht.modell.vorgaben.autostart {
         Some(an) => {
             if let Err(fehler) = autostart::setzen(an) {
@@ -210,7 +215,10 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
             }
             an
         }
-        None => autostart::aktiv(),
+        None => {
+            autostart::nachziehen();
+            autostart::aktiv()
+        }
     };
     let ende_fahne = EndeFahne::neu();
 
@@ -234,6 +242,9 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
     if hintergrund {
         viewport = viewport.with_visible(false).with_active(false);
     }
+    // Wie quiver nach außen auftritt: beim Start im Hintergrund ohne Dock- und
+    // Taskleistensymbol, von Hand gestartet als normales Programm.
+    let lage = Lage::aus_fenster(!hintergrund);
     let optionen = eframe::NativeOptions {
         viewport,
         ..Default::default()
@@ -243,6 +254,9 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
         optionen,
         Box::new(move |cc| {
             quiver_oberflaeche::einrichten(&cc.egui_ctx);
+            // Die Aktivierungsrichtlinie steht fest, bevor das erste Bild
+            // gezeichnet wird: sonst blitzt beim Anmelden ein Dock-Symbol auf.
+            auftritt::anwenden(Auftritt::aus_lage(lage));
             kern.wecken(cc.egui_ctx.clone());
             zustand.wecken_mit(cc.egui_ctx.clone());
             // Das Menü steht schon beim ersten Aufbau — sonst wäre es einen
@@ -253,19 +267,26 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
                 sicht.sprache,
             ));
             let tray = Tray::starten(zustand.clone());
-            if tray.is_none() {
-                // Ohne Tray gäbe es keinen Weg zum Fenster — dann gleich zeigen,
-                // auch wenn `--hintergrund` gewünscht war.
-                tracing::warn!("kein Tray — das Fenster ist der einzige Weg zu quiver.");
-                tray::zeigen(&cc.egui_ctx);
-            }
+            // Ohne Tray gäbe es keinen Weg zum Fenster — dann gleich zeigen,
+            // auch wenn der Hintergrund gewünscht war. Und dann steht quiver
+            // auch im Dock und in der Taskleiste: es ist der einzige Weg.
+            let lage = match &tray {
+                Some(_) => lage,
+                None => {
+                    tracing::warn!("kein Tray — das Fenster ist der einzige Weg zu quiver.");
+                    auftritt::anwenden(Auftritt::Vordergrund);
+                    tray::zeigen(&cc.egui_ctx);
+                    Lage::Gezeigt
+                }
+            };
             // Signale (Strg+C, SIGTERM) beenden geordnet und stehen mit
             // Ursache im Protokoll.
             ende::signal_faden(cc.egui_ctx.clone(), ende_fahne.clone(), kern.anhalter());
             let fenster = Fenster::neu(kern, sicht, Some(profil))
                 .mit_autostart(Box::new(autostart::setzen))
                 .mit_tray(tray, befehl_empfaenger)
-                .mit_ende(ende_fahne.clone());
+                .mit_ende(ende_fahne.clone())
+                .mit_lage(lage);
             Ok(Box::new(fenster))
         }),
     )
