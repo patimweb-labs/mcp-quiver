@@ -8,6 +8,21 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.13.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.13.0...v0.13.1) (2026-12-02)
+
+
+### Behoben
+
+* **fenster:** Autostart unter Windows startet, und zwar ohne Fenster ([3862edf](https://github.com/patimweb-labs/mcp-quiver/commit/3862edf2dab592b06ea571eba90cecc3cea4ae9d))
+* **fenster:** Autostart unter Windows startet, und zwar ohne Fenster ([a063959](https://github.com/patimweb-labs/mcp-quiver/commit/a0639594a75b09a9d00caa8f856057a610b76ef4))
+* **verteilung:** MSI-Manifest beim Anlegen der Datei, [@odata](https://github.com/odata).type beim PATCH ([c59c3e8](https://github.com/patimweb-labs/mcp-quiver/commit/c59c3e82d46d5d8355224b50b9797a44c95bc64d))
+* **verteilung:** MSI-Manifest beim Anlegen der Datei, [@odata](https://github.com/odata).type beim PATCH ([971cbc3](https://github.com/patimweb-labs/mcp-quiver/commit/971cbc353beb612f3015e4948ef3a07cdbc9f853))
+
+
+### Dokumentation
+
+* **ci:** Software-OpenGL im Lauf windows-autostart vermerkt ([561d93d](https://github.com/patimweb-labs/mcp-quiver/commit/561d93d355ef04599e9f2987fa8b7db2ec6eb428))
+
 ## [0.13.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
