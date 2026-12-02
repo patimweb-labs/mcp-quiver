@@ -291,6 +291,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LAUF: ${{ needs.vorrat.outputs.lauf }}
           NAME: paket-${{ matrix.name }}
+        shell: bash
         run: |
           set -uo pipefail
           genommen=nein
@@ -316,6 +317,7 @@ jobs:
 
       - name: Übernommenes Paket nach dist
         if: steps.vorrat.outputs.genommen == 'ja'
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
