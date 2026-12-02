@@ -106,25 +106,87 @@ App-Registrierungen → Neue Registrierung**
 | Unterstützte Kontotypen | **Nur Konten in diesem Organisationsverzeichnis** (ein Mandant) |
 | Umleitungs-URI | keine |
 
-Dann zwei Dinge:
+Dann zwei Dinge — das zweite nur ohne Föderation:
 
 * **API-Berechtigungen → Berechtigung hinzufügen → Microsoft Graph →
   Anwendungsberechtigungen →** `DeviceManagementApps.ReadWrite.All`,
   danach **Administratorzustimmung für den Mandanten erteilen**.
 * **Zertifikate & Geheimnisse → Clientgeheimnisse → Neues Clientgeheimnis**.
   Den Wert sofort kopieren — er wird einmal angezeigt. Das ist das
-  Client-Secret.
+  Client-Secret. **Nur nötig, wenn nicht föderiert angemeldet wird** (siehe
+  unten); sonst bleibt dieser Punkt leer.
 
-Notiert werden Mandanten-ID, Anwendungs-ID (Client) und das Geheimnis. Mehr
-ist nicht nötig: keine delegierte Berechtigung, kein Benutzer, keine
-Portalsitzung.
+Notiert werden Mandanten-ID und Anwendungs-ID (Client). Mehr ist nicht nötig:
+keine delegierte Berechtigung, kein Benutzer, keine Portalsitzung.
+
+### Anmeldung ohne Secret (Workload-Identity-Föderation)
+
+Ein Client-Secret ist ein Passwort mit Ablaufdatum: es kann kopiert, verloren
+und vergessen werden. Besser weist sich die Pipeline mit einem **kurzlebigen
+OIDC-Token** aus, das Azure DevOps für sie ausstellt; Entra tauscht es gegen
+ein Graph-Token. Im Mandanten liegt dann kein Geheimnis.
+
+**1. Föderierte Anmeldeinformation an der App-Registrierung.** Entra Admin
+Center → Anwendungen → App-Registrierungen → *mcp-quiver Verteilung* →
+**Zertifikate & Geheimnisse → Föderierte Anmeldeinformationen →
+Anmeldeinformation hinzufügen → Szenario: Anderer Identitätsanbieter**:
+
+| Feld | Wert |
+| --- | --- |
+| Aussteller | `https://vstoken.dev.azure.com/<organisations-id>` |
+| Antragstellerkennung | `sc://<organisation>/<projekt>/<name-der-service-connection>` |
+| Zielgruppe | `api://AzureADTokenExchange` |
+
+Aussteller und Antragstellerkennung stehen in der Service Connection unter
+**Zusammenfassung**. Beide müssen zeichengenau passen; sonst lehnt Entra den
+Tausch mit `AADSTS70021` ab.
+
+**2. Die Service Connection.** Projekt → **Projekteinstellungen → Service
+Connections → Neue Service Connection → Azure Resource Manager → Manuell**
+(kein automatischer Ablauf, kein Abonnement nötig). Unter
+**Authentifizierung** → **Workload-Identity-Föderation** wählen und **keine
+Azure-Rollen** vergeben: das Skript spricht nur mit Graph, nicht mit Azure
+Resource Manager. Der Name der Verbindung ist Teil der
+Antragstellerkennung oben.
+
+**3. Das Token in der Pipeline holen.** Azure DevOps stellt es über die
+OIDC-Anfrageadresse der Service Connection bereit:
+
+```yaml
+- script: |
+    curl -sS -H "Authorization: Bearer $(System.AccessToken)" \
+      "$(System.OidcRequestUri)?api-version=7.1&serviceConnectionId=$(serviceConnectionId)" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["oidcToken"])' \
+      > "$(Pipeline.Workspace)/oidc-token"
+    INTUNE_CLIENT_ASSERTION_FILE="$(Pipeline.Workspace)/oidc-token" \
+      python3 verteilung/intune/hochladen.py --version $(version)
+```
+
+* `serviceConnectionId` ist die Id der Verbindung (steht in ihrer Adresse im
+  Portal), kein Name.
+* Das Token gilt wenige Minuten: direkt nach dem Holen verwenden, nicht
+  zwischenspeichern, nicht als Artefakt ablegen.
+* `INTUNE_CLIENT_ASSERTION_FILE` statt `INTUNE_CLIENT_ASSERTION` bevorzugen —
+  die Datei hält das Token aus der Prozessumgebung und damit aus jedem
+  Kindprozess heraus.
+
+**4. Reihenfolge.** Das Skript nimmt zuerst `INTUNE_CLIENT_ASSERTION_FILE`,
+dann `INTUNE_CLIENT_ASSERTION`, dann `INTUNE_CLIENT_SECRET`. Ist nichts
+gesetzt, bricht es mit einer Meldung ab, die beide Wege nennt.
+`INTUNE_TENANT_ID` und `INTUNE_CLIENT_ID` sind immer Pflicht.
+
+**Empfehlung: Föderation vor Secret.** Kein Geheimnis im Mandanten, nichts zu
+rotieren, kein Ablaufdatum im Kalender. Das Secret bleibt der Rückfallweg für
+Läufe außerhalb von Azure DevOps.
 
 ### Umgebung
 
 ```bash
 export INTUNE_TENANT_ID=00000000-0000-0000-0000-000000000000
 export INTUNE_CLIENT_ID=00000000-0000-0000-0000-000000000000
-export INTUNE_CLIENT_SECRET=…          # nie ins Repo, nie ins Protokoll
+export INTUNE_CLIENT_ASSERTION_FILE=/pfad/zum/oidc-token   # bevorzugt
+# export INTUNE_CLIENT_ASSERTION=…     # dasselbe Token direkt
+# export INTUNE_CLIENT_SECRET=…        # nur ohne Föderation
 export INTUNE_APP_WINDOWS=00000000-0000-0000-0000-000000000000
 export INTUNE_APP_MACOS=00000000-0000-0000-0000-000000000000
 export QUIVER_RELEASE_REPO=patimweb-labs/mcp-quiver   # optional, das ist die Vorgabe
@@ -155,9 +217,11 @@ Fassung schon drinsteht; die Versionsangaben aus dem Paket lesen; eine
 `commit`, auf `commitFileSuccess` warten; dann die Versionsfelder patchen und
 die App gegenlesen. Es schreibt eine Zeile je Schritt und am Ende eine Zeile
 je App (`aktualisiert x → y`, `schon aktuell` oder `Fehler`). Der
-Rückgabewert ist ≠ 0, sobald etwas scheitert. Weder das Geheimnis noch ein
-Token noch eine SAS-Adresse erscheint in der Ausgabe — auch nicht in einer
-Fehlermeldung.
+Rückgabewert ist ≠ 0, sobald etwas scheitert. Weder das Geheimnis noch die
+Assertion noch ein Token noch eine SAS-Adresse erscheint in der Ausgabe — auch
+nicht in einer Fehlermeldung; von einer abgelehnten Anmeldung bleiben nur
+`error` und `error_description` übrig, gekürzt, aber mit Trace- und
+Correlation-ID.
 
 `--dry-run` lädt und prüft, liest die Apps und zeigt, was geschrieben würde;
 geschrieben wird nichts.

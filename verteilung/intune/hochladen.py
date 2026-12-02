@@ -12,7 +12,9 @@ Repo ist öffentlich):
 
     INTUNE_TENANT_ID       Mandant (Directory ID)
     INTUNE_CLIENT_ID       App-Registrierung, Anwendungsberechtigung
-    INTUNE_CLIENT_SECRET   Geheimnis dieser Registrierung
+    INTUNE_CLIENT_ASSERTION_FILE  Pfad zum föderierten Token (bevorzugt)
+    INTUNE_CLIENT_ASSERTION       föderiertes Token selbst
+    INTUNE_CLIENT_SECRET   Geheimnis dieser Registrierung (Rückfallweg)
     INTUNE_APP_WINDOWS     appId der Branchen-App (MSI)
     INTUNE_APP_MACOS       appId der macOS-DMG-App
     QUIVER_RELEASE_REPO    Standard `patimweb-labs/mcp-quiver`
@@ -20,6 +22,12 @@ Repo ist öffentlich):
 Drei weitere Variablen gibt es nur für die Tests: `INTUNE_GRAPH_BASE`,
 `INTUNE_LOGIN_BASE` und `QUIVER_RELEASE_BASE` richten das Skript auf den
 lokalen Fake statt auf Graph und GitHub.
+
+Zwei Wege zur Anmeldung, in dieser Reihenfolge: **Workload-Identity-Föderation**
+(`INTUNE_CLIENT_ASSERTION_FILE`, dann `INTUNE_CLIENT_ASSERTION` — ein
+kurzlebiges OIDC-Token der Pipeline, das gegen ein Entra-Token getauscht
+wird) und erst danach das **Client-Secret**. Die Datei geht vor der Variablen
+vor, weil sie das Token aus der Prozessumgebung heraushält.
 
 Das Skript **legt keine Apps an** und rührt Zuweisungen, Anforderungen,
 Name, Beschreibung und „App-Version ignorieren“ nicht an: es tauscht nur den
@@ -90,6 +98,11 @@ DEFAULT_REPO = "patimweb-labs/mcp-quiver"
 
 SCOPE = "https://graph.microsoft.com/.default"
 
+# So nennt Entra ein föderiertes Token (JWT) im Tausch gegen ein Zugriffstoken.
+ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+ASSERTION_FILE = "INTUNE_CLIENT_ASSERTION_FILE"
+ASSERTION_VAR = "INTUNE_CLIENT_ASSERTION"
+
 # Die Bundle-ID steht im Bau (`verteilung/macos/paket.sh`, `Info.plist.in`);
 # sie ist keine Angabe des Mandanten, sondern des Produkts.
 BUNDLE_ID = "de.weppelmann.mcp-quiver"
@@ -145,6 +158,20 @@ class UploadError(RuntimeError):
     """Abbruch mit genau einer Zeile für die Ausgabe."""
 
 
+class HttpError(UploadError):
+    """HTTP-Fehler samt Rumpf, wenn der Aufrufer ihn selbst deuten will.
+
+    Die Meldung selbst trägt nur den Status: der Rumpf kann eine
+    Fehlerbeschreibung enthalten, die erst der Aufrufer auswerten und kürzen
+    darf, bevor sie in die Ausgabe geht.
+    """
+
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
+        self.body = body
+
+
 def log(platform: str, text: str) -> None:
     print(f"==> {platform}: {_scrub(text)}", flush=True)
 
@@ -160,8 +187,14 @@ def http(
     headers: dict[str, str] | None = None,
     timeout: float = 300.0,
     retries: int = 3,
+    body_errors: bool = False,
 ) -> bytes:
-    """Eine Anfrage; bei 429/5xx wird kurz gewartet und wiederholt."""
+    """Eine Anfrage; bei 429/5xx wird kurz gewartet und wiederholt.
+
+    Mit `body_errors` kommt ein HTTP-Fehler als `HttpError` zurück, statt als
+    fertige Meldung — so kann die Anmeldung `error` und `error_description`
+    auswerten und alles andere weglassen.
+    """
     kopf = {"User-Agent": "mcp-quiver-intune/1", **(headers or {})}
     letzter = ""
     for versuch in range(retries):
@@ -170,12 +203,14 @@ def http(
             with urllib.request.urlopen(anfrage, timeout=timeout) as antwort:
                 return antwort.read()
         except urllib.error.HTTPError as fehler:
-            rumpf = fehler.read()[:400].decode("utf-8", "replace")
-            letzter = f"HTTP {fehler.code} {rumpf}".strip()
+            rumpf = fehler.read()
+            letzter = f"HTTP {fehler.code} {rumpf[:400].decode('utf-8', 'replace')}".strip()
             if fehler.code in (429, 500, 502, 503, 504) and versuch + 1 < retries:
                 warten = float(fehler.headers.get("Retry-After") or 2 * (versuch + 1))
                 time.sleep(min(warten, 60.0))
                 continue
+            if body_errors:
+                raise HttpError(fehler.code, rumpf.decode("utf-8", "replace")) from None
             raise UploadError(f"{method} {safe_url(url)}: {letzter}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as fehler:
             letzter = str(getattr(fehler, "reason", fehler))
@@ -194,30 +229,89 @@ def _with_query(url: str, **params: str) -> str:
     return urllib.parse.urlunsplit(teile._replace(query=neu))
 
 
+_TRACE_ID = re.compile(r"(?:Trace|Correlation) ID:")
+
+
+def _kurz(text: object, limit: int = 240) -> str:
+    """Eine Zeile, gekürzt — Trace- und Correlation-ID bleiben stehen.
+
+    Entra hängt an eine lange `error_description` die Kennungen an, mit denen
+    sich der Fall beim Anbieter wiederfinden lässt. Deshalb wird vom Ende her
+    gekürzt, wenn dort eine Kennung steht, sonst vom Anfang.
+    """
+    zeile = " ".join(str(text).split())
+    if len(zeile) <= limit:
+        return zeile
+    schwanz = ""
+    treffer = _TRACE_ID.search(zeile)
+    if treffer:
+        rest = zeile[treffer.start():]
+        if len(rest) <= limit:
+            schwanz = rest
+    kopf = zeile[: max(limit - len(schwanz) - 4, 0)].rstrip(" ,;")
+    return f"{kopf} … {schwanz}".strip() if schwanz else f"{kopf} …"
+
+
+def _entra_grund(antwort: dict) -> str:
+    """Nur `error` und `error_description` — nichts, was ein Geheimnis sein könnte."""
+    teile = [
+        _scrub(_kurz(antwort[feld]))
+        for feld in ("error", "error_description")
+        if antwort.get(feld)
+    ]
+    return " — ".join(teile) or "ohne Begründung"
+
+
+def _entra_fehler(status: int, body: str) -> UploadError:
+    """Ein abgelehnter Token-Tausch, auf das Nötige gekürzt."""
+    try:
+        antwort = json.loads(body)
+    except json.JSONDecodeError:
+        antwort = {}
+    if not isinstance(antwort, dict):
+        antwort = {}
+    return UploadError(f"Anmeldung abgelehnt (HTTP {status}): {_entra_grund(antwort)}")
+
+
 def fetch_token(
     tenant_id: str,
     client_id: str,
-    client_secret: str,
+    client_secret: str = "",
     *,
+    assertion: str | None = None,
     login_base: str = LOGIN,
 ) -> str:
-    """App-only-Anmeldung (Client Credentials) an Entra."""
+    """App-only-Anmeldung an Entra — föderiertes Token oder Client-Secret.
+
+    Mit `assertion` geht ein `client_assertion_type`/`client_assertion`-Paar
+    an den Token-Endpunkt und **kein** `client_secret`; ohne `assertion` der
+    bisherige Weg über das Secret. Beides zugleich gibt es nicht: die
+    Assertion gewinnt, das Secret wird gar nicht erst gesendet.
+    """
+    felder = {
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "scope": SCOPE,
+    }
+    if assertion:
+        register_secret(assertion)
+        felder["client_assertion_type"] = ASSERTION_TYPE
+        felder["client_assertion"] = assertion
+    else:
+        felder["client_secret"] = client_secret
+
     url = f"{login_base.rstrip('/')}/{urllib.parse.quote(tenant_id)}/oauth2/v2.0/token"
-    rumpf = urllib.parse.urlencode(
-        {
-            "grant_type": "client_credentials",
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "scope": SCOPE,
-        }
-    ).encode()
-    roh = http(
-        "POST",
-        url,
-        data=rumpf,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        timeout=60.0,
-    )
+    try:
+        roh = http(
+            "POST",
+            url,
+            data=urllib.parse.urlencode(felder).encode(),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=60.0,
+            body_errors=True,
+        )
+    except HttpError as fehler:
+        raise _entra_fehler(fehler.status, fehler.body) from None
     try:
         antwort = json.loads(roh)
     except json.JSONDecodeError:
@@ -225,10 +319,34 @@ def fetch_token(
     token = antwort.get("access_token")
     if not token:
         # `error`/`error_description` nennen die Ursache, nie das Geheimnis.
-        grund = antwort.get("error_description") or antwort.get("error") or "ohne Begründung"
-        raise UploadError(f"Anmeldung abgelehnt: {grund}")
+        raise UploadError(f"Anmeldung abgelehnt: {_entra_grund(antwort)}")
     register_secret(token)
     return token
+
+
+def read_assertion(env: dict[str, str]) -> str:
+    """Das föderierte Token aus Datei oder Umgebung — Datei zuerst.
+
+    Die Datei gewinnt, weil sie das kurzlebige Token aus der
+    Prozessumgebung heraushält (jeder Prozess und jedes Kind sieht `environ`).
+    Fehlt beides, bleibt es beim leeren Wert; ob das genügt, entscheidet
+    `main` und nennt dort beide Wege.
+    """
+    pfad = (env.get(ASSERTION_FILE) or "").strip()
+    if pfad:
+        try:
+            inhalt = Path(pfad).read_text(encoding="utf-8").strip()
+        except OSError as fehler:
+            grund = fehler.strerror or str(fehler)
+            raise UploadError(f"{ASSERTION_FILE} {pfad} ist nicht lesbar ({grund})") from None
+        if not inhalt:
+            raise UploadError(f"{ASSERTION_FILE} {pfad} ist leer")
+        register_secret(inhalt)
+        return inhalt
+    wert = (env.get(ASSERTION_VAR) or "").strip()
+    if wert:
+        register_secret(wert)
+    return wert
 
 
 class Graph:
@@ -711,6 +829,7 @@ class Config:
     release_base: str = RELEASE
     tenant_id: str = ""
     client_id: str = ""
+    client_assertion: str = ""
     client_secret: str = ""
     token: str = ""
 
@@ -886,11 +1005,15 @@ def env_config(args: argparse.Namespace, env: dict[str, str]) -> Config:
         release_base=(env.get("QUIVER_RELEASE_BASE") or RELEASE).strip(),
         tenant_id=(env.get("INTUNE_TENANT_ID") or "").strip(),
         client_id=(env.get("INTUNE_CLIENT_ID") or "").strip(),
+        client_assertion=read_assertion(env),
         client_secret=(env.get("INTUNE_CLIENT_SECRET") or "").strip(),
     )
     if not version_tuple(config.version):
         raise UploadError(f"--version {args.version} ist keine Fassungsnummer (erwartet z. B. 0.12.0)")
+    # Das Secret bleibt im Speicher, auch wenn die Föderation gewinnt: was
+    # gesetzt ist, darf in keiner Zeile auftauchen.
     register_secret(config.client_secret)
+    register_secret(config.client_assertion)
     return config
 
 
@@ -913,16 +1036,35 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> in
                 for name, wert in (
                     ("INTUNE_TENANT_ID", config.tenant_id),
                     ("INTUNE_CLIENT_ID", config.client_id),
-                    ("INTUNE_CLIENT_SECRET", config.client_secret),
                 )
                 if not wert
             ]
             if fehlend:
                 raise UploadError(f"Umgebungsvariable {', '.join(fehlend)} fehlt")
-            config.token = fetch_token(
-                config.tenant_id, config.client_id, config.client_secret, login_base=config.login_base
-            )
-            log("anmeldung", f"App-only-Token für Mandant {config.tenant_id[:8]}… geholt")
+            if config.client_assertion:
+                # Föderiertes Token: kein Secret, kein Geheimnis im Mandanten.
+                config.token = fetch_token(
+                    config.tenant_id,
+                    config.client_id,
+                    assertion=config.client_assertion,
+                    login_base=config.login_base,
+                )
+                log(
+                    "anmeldung",
+                    f"föderiertes Token für Mandant {config.tenant_id[:8]}… eingetauscht",
+                )
+            elif config.client_secret:
+                config.token = fetch_token(
+                    config.tenant_id, config.client_id, config.client_secret, login_base=config.login_base
+                )
+                log("anmeldung", f"App-only-Token für Mandant {config.tenant_id[:8]}… geholt")
+            else:
+                raise UploadError(
+                    "keine Anmeldung möglich: "
+                    f"{ASSERTION_FILE} (Pfad zum föderierten Token) oder "
+                    f"{ASSERTION_VAR} (föderiertes Token selbst) setzen — "
+                    "oder INTUNE_CLIENT_SECRET"
+                )
     except UploadError as fehler:
         print(f"Fehler: {_scrub(str(fehler))}", file=sys.stderr, flush=True)
         return 1
