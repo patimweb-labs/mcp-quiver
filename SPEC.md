@@ -475,8 +475,16 @@ Client. Der **Client** fragt nur seinen Server – nie das Internet – und zeig
 bei einer neueren Fassung einen Hinweis mit dem Text der Firma und einem Link
 auf die Änderungen. Nur neuere Versionen, keine Vorabfassungen, nie zurück.
 
+Der Hinweis ist ein **Toast unten rechts über dem Inhalt** (rund 360 px breit,
+der Inhalt verschiebt sich nicht) mit einem Kreuz oben rechts. Das Kreuz
+schließt ihn **je Version** und dauerhaft: die Version steht als
+`dismissedUpdateVersion` im Profil (`ui.json`), der Toast kommt erst bei einer
+neueren Version wieder. Die Tray-Zeile behält ihren Hinweis. Während des
+Tauschs und nach dem Tausch gibt es kein Kreuz; Fortschritt, „Getauscht“ und
+ein Fehler stehen im selben Toast.
+
 Gibt es ein Paket für **seine** Installation, bietet der Client **Jetzt
-aktualisieren** und **Später** an (ADR 0005). Der Server holt das Paket des
+aktualisieren** an (ADR 0005). Der Server holt das Paket des
 Releases über `https`, prüft es gegen `SHA256SUMS`, legt es unter
 `<daten>/updates/<version>/` ab und liefert es mit dem Geräte-Token aus
 (gestreamt, Größe, `ETag`, Drossel). Der Client prüft Größe und SHA-256 aus der

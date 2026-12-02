@@ -585,17 +585,18 @@ async fn keine_vorabversion_und_kein_rueckschritt() {
     welt.kern.beenden().await;
 }
 
+/// Ein geschlossener Hinweis ist Sache des Fensters: der Kern lässt den Stand
+/// stehen, damit der Tray ihn weiter zeigt (Aufgabe 39, Toast).
 #[tokio::test]
-async fn spaeter_blendet_den_hinweis_aus() {
+async fn der_kern_laesst_den_hinweis_stehen() {
     let welt = Welt::neu("9.0.0").await;
     welt.kern.update_pruefen().await.expect("gefragt");
-    welt.warte_auf_lage(|lage| matches!(lage, UpdateLage::Verfuegbar { .. }))
+    let lage = welt
+        .warte_auf_lage(|lage| matches!(lage, UpdateLage::Verfuegbar { .. }))
         .await;
-    welt.kern.update_spaeter();
-    assert_eq!(
-        welt.lage(),
-        UpdateLage::Keins,
-        "„Später“ nimmt den Hinweis weg"
+    assert!(
+        matches!(lage, UpdateLage::Verfuegbar { .. }),
+        "der Hinweis bleibt im Modell"
     );
     welt.kern.beenden().await;
 }

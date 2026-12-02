@@ -400,6 +400,13 @@ pub struct Sicht {
     /// kurzer Zeit, und was unter 300 ms dauert, flackert nicht (Nachtrag zu
     /// Aufgabe 37).
     pub fortschritt_seit: Option<(quiver_client::Fortschritt, std::time::Instant)>,
+    /// Die Update-Version, deren Hinweis der Benutzer weggeklickt hat
+    /// (Aufgabe 39). Sie steht im Profil (`dismissedUpdateVersion`) und bleibt
+    /// über den Neustart weg – bis eine neuere Version kommt.
+    pub geschlossene_update_version: Option<String>,
+    /// Der weggeklickte Fehlerbericht des Updates. Er steht nur im Speicher:
+    /// ein Fehler überlebt den Neustart ohnehin nicht.
+    pub geschlossener_update_fehler: Option<String>,
 }
 
 impl Sicht {
@@ -471,12 +478,47 @@ impl Sicht {
             log_stand: u64::MAX,
             protokoll_gescrollt: false,
             fortschritt_seit: None,
+            geschlossene_update_version: einstellungen.dismissed_update_version.clone(),
+            geschlossener_update_fehler: None,
+        }
+    }
+
+    /// Der Toast des Updates (Aufgabe 39) — [`None`], wenn er nicht zu sehen
+    /// ist.
+    pub fn update_toast(&self) -> Option<logik::UpdateToast> {
+        // Die Version steht im Profil, der Fehler nur im Speicher.
+        let geschlossen = match self.modell.update {
+            quiver_client::UpdateLage::Verfuegbar { .. } => {
+                self.geschlossene_update_version.as_deref()
+            }
+            quiver_client::UpdateLage::Fehler { .. } => self.geschlossener_update_fehler.as_deref(),
+            _ => None,
+        };
+        logik::update_toast(self.sprache, &self.modell.update, geschlossen)
+    }
+
+    /// Das Kreuz am Toast: was gerade dasteht, nicht mehr zeigen.
+    ///
+    /// Bei einer verfügbaren Version gilt das dauerhaft (das Profil merkt sie
+    /// sich), ein Fehlerbericht verschwindet nur aus dem Speicher.
+    pub fn update_toast_schliessen(&mut self) {
+        match &self.modell.update {
+            quiver_client::UpdateLage::Verfuegbar { version, .. } => {
+                self.geschlossene_update_version = Some(version.clone());
+            }
+            quiver_client::UpdateLage::Fehler { text } => {
+                self.geschlossener_update_fehler = Some(text.clone());
+            }
+            _ => {}
         }
     }
 
     /// Was in der Einstellungsdatei landet.
     pub fn einstellungen(&self) -> Einstellungen {
-        Einstellungen::neu(self.thema, self.sprache)
+        Einstellungen {
+            dismissed_update_version: self.geschlossene_update_version.clone(),
+            ..Einstellungen::neu(self.thema, self.sprache)
+        }
     }
 
     /// Eine Meldung des Kerns verarbeiten — reine Funktion über dem Modell.

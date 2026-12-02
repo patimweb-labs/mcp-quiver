@@ -4,8 +4,8 @@ Englisch: [updates.md](updates.md)
 
 Der Server erfährt, dass eine neuere Fassung veröffentlicht ist, und zeigt es in
 der Verwaltung. Der Client erfährt es **von seinem Server** und bietet das
-Update an: „Jetzt aktualisieren“ oder „Später“. Der Client fragt nie das
-Internet. Wer keine Geräteverwaltung hat, kann weiter von Hand aus den Paketen
+Update an: „Jetzt aktualisieren“ — oder er lässt sich als Toast wegklicken.
+Der Client fragt nie das Internet. Wer keine Geräteverwaltung hat, kann weiter von Hand aus den Paketen
 des Releases aktualisieren; den Entwurf begründet
 [ADR 0005](adr/0005-client-update.md), Schritt für Schritt für Intune steht in
 [intune.de.md](intune.de.md).
@@ -20,7 +20,7 @@ des Releases aktualisieren; den Entwurf begründet
 | Gemerkt in | Tabelle `update_stand` (Schema 6), damit ein Neustart nicht sofort wieder fragt |
 | Server legt ab | das Paket unter `<data>/updates/<version>/`, geprüft gegen `SHA256SUMS` |
 | Client fragt | nur seinen Server (`GET /api/v1/geraet/updates`, `…/updates/paket/{name}`) |
-| Client zeigt | Fenster und Tray: Version, Text des Betreibers, Link auf die Änderungen, „Jetzt aktualisieren“ / „Später“ |
+| Client zeigt | Fenster (Toast unten rechts) und Tray: Version, Text des Betreibers, Link auf die Änderungen, „Jetzt aktualisieren“ und ein Kreuz |
 | Client installiert | sich selbst — nach Prüfsumme, Größe und Selbsttest (siehe unten) |
 | Verwaltung zeigt | `GET /api/v1/admin/updates`: neueste Client-Version, neuere Server-Version, Geräte mit älterem Client |
 | Geräteverwaltung | MSI oder `.pkg` über Intune — [intune.de.md](intune.de.md) |
@@ -76,22 +76,32 @@ wie die Datenbank. Damit eine volle Platte nicht jede Schreiboperation anhält:
 Der Client fragt seinen Server höchstens alle sechs Stunden (Streuung 30
 Minuten) und bekommt die neueste veröffentlichte Version, den Link und die
 Pakete für sein System. Ist die Version neuer als der laufende Client,
-erscheint über der Seite und in der Tray-Zeile ein Hinweis:
+erscheint ein Hinweis — als **Toast unten rechts über dem Inhalt** und in der
+Tray-Zeile:
 
 * ohne Geräteverwaltung: „Version X ist verfügbar“,
 * mit Geräteverwaltung (irgendeine Vorgabe liegt vor): „Version X kommt über die
   Geräteverwaltung“,
 * überschreibbar durch den Text `UpdateHinweis` des Betreibers.
 
-Gibt es ein Paket für **diese** Installation, stehen daneben zwei Knöpfe:
+Der Toast ist rund 360 px breit (schmaler wird er, wenn das Fenster samt Rand
+nicht mehr hergibt), schwebt über der Seite — der Inhalt verschiebt sich nicht —
+und trägt oben rechts immer ein **Kreuz**. Damit lässt er sich in jedem Zustand
+wegklicken, auch wenn es kein Paket gibt und das Gerät über Intune versorgt
+wird: dann steht dort nur der Grund (vom Betreiber abgeschaltet, Ordner gehört
+dem System, `deb`/`rpm` brauchen root, kein Paket für diese Installation).
 
-* **Jetzt aktualisieren** — laden, prüfen, Selbsttest, tauschen (siehe unten),
-* **Später** — der Hinweis verschwindet für diese Version bis zum nächsten
-  Start.
+Geschlossen heißt **je Version**: die Version steht als `dismissedUpdateVersion`
+im Profil (`ui.json`), der Toast bleibt also auch nach einem Neustart weg — bis
+eine **neuere** Version erscheint. Die Tray-Zeile behält den Hinweis; das Kreuz
+räumt nur den Toast weg, nicht die Tatsache.
 
-Sonst steht nur der Grund da: vom Betreiber abgeschaltet, Ordner gehört dem
-System, `deb`/`rpm` brauchen root, oder kein Paket für diese Installation.
-Daneben steht immer ein Link auf die Änderungen; er öffnet den Systembrowser.
+Gibt es ein Paket für **diese** Installation, steht im Toast **Jetzt
+aktualisieren** — laden, prüfen, Selbsttest, tauschen (siehe unten). Daneben
+stehen immer ein Link auf die Änderungen (er öffnet den Systembrowser) und
+**Erneut prüfen**. Während des Tauschs zeigt der Toast Ring und Fortschritt,
+nach dem Tausch „Neue Version X ist eingespielt“ und einen gescheiterten Tausch
+den Fehler mit Grund — Fortschritt und „Getauscht“ ohne Kreuz, ein Fehler mit.
 
 ## Wie der Client sich selbst tauscht
 

@@ -1,126 +1,180 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Patrick Weppelmann
 
-//! Der Update-Hinweis über der Seite (Aufgabe 34, erweitert in Aufgabe 39):
-//! „Version X ist verfügbar“, der Grund, wenn es nur beim Hinweis bleibt, und
-//! – wenn ein passendes Paket vorliegt – „Jetzt aktualisieren“ und „Später“.
+//! Der Update-Hinweis als Toast: eine schwebende Karte **unten rechts** über
+//! dem Inhalt (Aufgabe 34, als Toast neu gefasst in Aufgabe 39).
+//!
+//! Früher stand hier ein Kasten über jeder Seite und schob den Inhalt nach
+//! unten; schließen ließ er sich nur mit „Später“ und nur, wenn ein Paket
+//! bereitlag. Jetzt schwebt er über der Seite (der Inhalt verschiebt sich
+//! nicht mehr), hat ein Kreuz oben rechts und merkt sich die geschlossene
+//! Version im Profil.
 //!
 //! Während des Tauschs steht hier derselbe Fortschritt wie beim Laden der
-//! Programme (Ring und Text). Die Sichtbarkeit folgt allein aus dem Modell
-//! ([`UpdateLage`]); die Ansicht rechnet nicht und schreibt keinen Text selbst.
+//! Programme (Ring und Text) — ohne Kreuz, denn es läuft etwas. Was zu sehen
+//! ist, entscheidet [`crate::logik::update_toast`]; die Ansicht rechnet nicht
+//! und schreibt keinen Text selbst.
 
 use eframe::egui;
 
 use crate::app::Aktion;
 use crate::bausteine::{self, Icon};
-use crate::logik;
+use crate::logik::UpdateToast;
 use crate::modell::Sicht;
-use crate::texte::t;
-use crate::thema::{self, Ton};
-use quiver_client::update::Angebot;
-use quiver_client::UpdateLage;
+use crate::texte::{t, Sprache};
+use crate::thema::{self, Farben, Ton};
 
-pub fn zeigen(ui: &mut egui::Ui, sicht: &Sicht) -> Vec<Aktion> {
+/// Die Breite des Toasts: `size.control-lg` × 9, also rund 360 px — schmal
+/// genug, um auch in einem 560 px breiten Fenster neben dem Seitenrand Platz
+/// zu haben.
+pub const BREITE: f32 = thema::SIZE_CONTROL_LG * 9.0;
+
+/// Der Toast, wenn es einen zu zeigen gibt. Der Abstand zum Fensterrand ist
+/// der Seitenrand ([`bausteine::SEITENRAND`]), damit der Toast auf einer Linie
+/// mit dem Inhalt endet.
+pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht) -> Vec<Aktion> {
     let mut aktionen = Vec::new();
+    let Some(toast) = sicht.update_toast() else {
+        return aktionen;
+    };
     let f = *sicht.thema.farben();
     let sprache = sicht.sprache;
-    let lage = sicht.modell.update.clone();
-    let (ton, text, aenderungen) = match &lage {
-        UpdateLage::Unbekannt | UpdateLage::Keins => return aktionen,
-        UpdateLage::Verfuegbar {
-            hinweis,
-            aenderungen,
-            ..
-        } => (Ton::Leise, hinweis.clone(), aenderungen.clone()),
-        UpdateLage::Arbeit { .. } | UpdateLage::Getauscht { .. } => {
-            (Ton::Leise, String::new(), None)
-        }
-        UpdateLage::Fehler { text } => (Ton::Fehler, text.clone(), None),
-    };
 
-    ui.add_space(thema::SPACE_2);
-    bausteine::kasten(ui, &f, |ui| {
-        match &lage {
-            // Läuft: Ring und Text wie beim Laden der Programme.
-            UpdateLage::Arbeit { schritt, anteil } => {
-                let text = logik::update_schritt_text(sprache, *schritt, *anteil);
-                if ui.style().animation_time > 0.0 {
-                    bausteine::status_dreht(ui, &f, Ton::Leise, &text);
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(100));
-                } else {
-                    bausteine::status(ui, &f, Ton::Leise, &text);
-                }
-            }
-            UpdateLage::Getauscht { version } => {
-                let text = logik::update_getauscht_text(sprache, version);
-                bausteine::status_dreht(ui, &f, Ton::Gut, &text);
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(100));
-            }
-            _ => {
-                ui.horizontal_wrapped(|ui| {
-                    let icon = match ton {
-                        Ton::Fehler => Icon::Hinweis,
-                        _ => Icon::Paket,
-                    };
-                    bausteine::icon(ui, &f, icon, ton);
-                    ui.add(egui::Label::new(bausteine::text(&f, &text, ton)).wrap());
-                });
-                ui.add_space(thema::SPACE_1);
-                if let UpdateLage::Verfuegbar { angebot, .. } = &lage {
-                    zeigen_angebot(ui, sicht, angebot, &mut aktionen);
-                }
-                ui.horizontal(|ui| {
-                    // Der Link führt zur Veröffentlichung; geöffnet wird er
-                    // vom System, nicht von quiver.
-                    if let Some(link) = aenderungen.clone() {
-                        bausteine::icon(ui, &f, Icon::Extern, Ton::Leise);
-                        ui.add(egui::Hyperlink::from_label_and_url(
-                            bausteine::text(&f, t(sprache, "update.aenderungen"), Ton::Leise)
-                                .small(),
-                            link,
-                        ));
+    let rand = bausteine::SEITENRAND;
+    // Rund 360 px — und weniger, wenn das Fenster samt Rändern nicht so breit
+    // ist (dann bleibt der Toast trotzdem innerhalb des Fensters).
+    let breite = (ctx.content_rect().width() - 2.0 * rand).min(BREITE);
+
+    // Kurzes Einblenden von unten — nur wenn das Thema Bewegung erlaubt
+    // (`animation_time > 0`; bei `0` steht der Toast sofort da).
+    // Die Kennung trägt den Text: eine neuere Version blendet neu ein.
+    let zeit = ctx.global_style().animation_time;
+    let ein = if zeit > 0.0 {
+        ctx.animate_bool_with_time(
+            egui::Id::unique(("update-toast-einblenden", &toast.titel)),
+            true,
+            zeit,
+        )
+    } else {
+        1.0
+    };
+    let versatz = rand + (1.0 - ein) * thema::SPACE_3;
+
+    egui::Area::new(egui::Id::unique("update-toast"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-rand, -versatz))
+        .fade_in(false)
+        .show(ctx, |ui| {
+            ui.multiply_opacity(ein);
+            ui.set_max_width(breite);
+            egui::Frame::new()
+                .fill(f.bg_raised)
+                .stroke(egui::Stroke::new(thema::SIZE_BORDER, f.border_strong))
+                .corner_radius(egui::CornerRadius::same(thema::RADIUS_MD as u8))
+                .inner_margin(egui::Margin::same(thema::SPACE_4 as i8))
+                .show(ui, |ui| {
+                    ui.set_width(breite - 2.0 * thema::SPACE_4);
+                    ui.spacing_mut().item_spacing.y = thema::SPACE_2;
+                    if toast.dreht {
+                        laeuft(ui, &f, &toast);
+                    } else {
+                        kopf(ui, &f, &toast, sprache, sicht);
+                        if let Some(text) = &toast.text {
+                            // Klein darunter — außer bei einem Fehler: der
+                            // kann ein Pfad ohne Leerzeichen sein und bricht
+                            // deshalb überall (`absatz`).
+                            if toast.ton == Ton::Fehler {
+                                bausteine::absatz(ui, &f, text.clone(), Ton::Fehler);
+                            } else {
+                                ui.add(
+                                    egui::Label::new(bausteine::text(&f, text, Ton::Leise).small())
+                                        .wrap(),
+                                );
+                            }
+                        }
+                        knoepfe(ui, &f, &toast, sprache, &mut aktionen);
                     }
-                    if bausteine::knopf(ui, &f, Icon::Neuladen, &t(sprache, "update.pruefen"))
-                        .clicked()
-                    {
-                        aktionen.push(Aktion::UpdatePruefen);
-                    }
                 });
-            }
-        }
-    });
-    ui.add_space(thema::SPACE_2);
+        });
+
     aktionen
 }
 
-/// Der Knopf „Jetzt aktualisieren“ und der Grund, wenn es keinen gibt.
-fn zeigen_angebot(ui: &mut egui::Ui, sicht: &Sicht, angebot: &Angebot, aktionen: &mut Vec<Aktion>) {
-    let f = *sicht.thema.farben();
-    let sprache = sicht.sprache;
-    match angebot {
-        Angebot::Bereit { paket } => {
-            ui.horizontal(|ui| {
-                if bausteine::knopf(ui, &f, Icon::Herunterladen, &t(sprache, "update.jetzt"))
-                    .clicked()
-                {
-                    aktionen.push(Aktion::UpdateInstallieren);
+/// Läuft der Tausch (oder ist er durch)? Ring und Text wie beim Laden der
+/// Programme — kein Kreuz, keine Knöpfe.
+fn laeuft(ui: &mut egui::Ui, f: &Farben, toast: &UpdateToast) {
+    if ui.style().animation_time > 0.0 {
+        bausteine::status_dreht(ui, f, toast.ton, &toast.titel);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
+    } else {
+        // Ohne Bewegung dreht sich nichts: dann steht der Text für sich.
+        bausteine::status(ui, f, toast.ton, &toast.titel);
+    }
+}
+
+/// Die Kopfzeile: Zeichen, Titel und — oben rechts — das Kreuz.
+fn kopf(ui: &mut egui::Ui, f: &Farben, toast: &UpdateToast, sprache: Sprache, sicht: &mut Sicht) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = thema::SPACE_2;
+        let icon = match toast.ton {
+            Ton::Fehler => Icon::Hinweis,
+            _ => Icon::Paket,
+        };
+        bausteine::icon(ui, f, icon, toast.ton);
+        // Das Kreuz bekommt seinen Platz vorab: sonst nähme der umbrechende
+        // Titel die ganze Zeile und schöbe es aus der Karte.
+        let platz = if toast.schliessen {
+            thema::SIZE_CONTROL_SM + thema::SPACE_2
+        } else {
+            0.0
+        };
+        let titel_breite = ui.available_width() - platz;
+        ui.scope(|ui| {
+            ui.set_max_width(titel_breite);
+            ui.label(
+                egui::RichText::new(&toast.titel)
+                    .font(egui::FontId::new(thema::FONT_SIZE_MD, thema::fett()))
+                    .color(thema::ton(f, toast.ton)),
+            );
+        });
+        if toast.schliessen {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                // Der Name ist Hinweis **und** zugänglicher Name des Kreuzes.
+                let name = t(sprache, "update.schliessen");
+                if bausteine::icon_knopf(ui, f, Icon::Schliessen, &name, false).clicked() {
+                    sicht.update_toast_schliessen();
                 }
-                if bausteine::knopf(ui, &f, Icon::Schliessen, &t(sprache, "update.spaeter"))
-                    .clicked()
-                {
-                    aktionen.push(Aktion::UpdateSpaeter);
-                }
-                // Was geholt würde, steht daneben – klein und leise.
-                ui.add(egui::Label::new(
-                    bausteine::text(&f, &paket.name, Ton::Blass).small(),
-                ));
             });
         }
-        Angebot::Keins { grund } => {
-            let text = logik::angebot_grund_text(sprache, *grund);
-            ui.add(egui::Label::new(bausteine::text(&f, &text, Ton::Leise).small()).wrap());
+    });
+}
+
+/// „Jetzt aktualisieren“ (falls angeboten), der Link auf die Änderungen und
+/// „Erneut prüfen“ — umbrechend, damit auf 360 px alles Platz findet.
+fn knoepfe(
+    ui: &mut egui::Ui,
+    f: &Farben,
+    toast: &UpdateToast,
+    sprache: Sprache,
+    aktionen: &mut Vec<Aktion>,
+) {
+    bausteine::leiste(ui, |ui| {
+        if toast.installieren
+            && bausteine::knopf(ui, f, Icon::Herunterladen, &t(sprache, "update.jetzt")).clicked()
+        {
+            aktionen.push(Aktion::UpdateInstallieren);
         }
-    }
+        // Der Link führt zur Veröffentlichung; geöffnet wird er vom System,
+        // nicht von quiver.
+        if let Some(link) = &toast.aenderungen {
+            ui.add(egui::Hyperlink::from_label_and_url(
+                bausteine::text(f, t(sprache, "update.aenderungen"), Ton::Leise).small(),
+                link,
+            ));
+        }
+        if bausteine::knopf(ui, f, Icon::Neuladen, &t(sprache, "update.pruefen")).clicked() {
+            aktionen.push(Aktion::UpdatePruefen);
+        }
+    });
 }

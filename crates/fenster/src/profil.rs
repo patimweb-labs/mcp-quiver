@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Patrick Weppelmann
 
-//! Was sich das Fenster über einen Neustart hinweg merkt: Theme und Sprache.
+//! Was sich das Fenster über einen Neustart hinweg merkt: Theme, Sprache und
+//! die weggeklickte Update-Version.
 //!
 //! Der Kern legt seinen Stand in `<profil>/state.json` ab; das Fenster
 //! schreibt daneben `<profil>/ui.json`. Damit bleibt es beim Kern
@@ -18,7 +19,8 @@ use crate::thema::Thema;
 /// Der Name der Oberflächen-Einstellungen.
 const DATEI: &str = quiver_client::migration::UI;
 
-/// Theme und Sprache, wie sie in der Datei stehen.
+/// Theme, Sprache und die weggeklickte Update-Version, wie sie in der Datei
+/// stehen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Einstellungen {
     /// `dark`, `light` oder `mono`.
@@ -27,6 +29,16 @@ pub struct Einstellungen {
     /// `de` oder `en`.
     #[serde(rename = "language", alias = "sprache", default)]
     pub sprache: String,
+    /// Die Version, deren Update-Hinweis der Benutzer weggeklickt hat
+    /// (Aufgabe 39). Sie kommt erst wieder, wenn eine **neuere** erscheint.
+    /// `None` heißt: nie geschlossen – und ein Profil ohne den Schlüssel
+    /// bleibt gültig.
+    #[serde(
+        rename = "dismissedUpdateVersion",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dismissed_update_version: Option<String>,
 }
 
 impl Einstellungen {
@@ -35,6 +47,7 @@ impl Einstellungen {
         Self {
             thema: thema.name().to_string(),
             sprache: sprache.code().to_string(),
+            dismissed_update_version: None,
         }
     }
 
@@ -116,5 +129,38 @@ mod tests {
         let e = Einstellungen::default();
         assert_eq!(e.thema(), Thema::Dunkel);
         assert_eq!(e.sprache(), Sprache::De);
+        assert!(e.dismissed_update_version.is_none());
+    }
+
+    /// Die geschlossene Version steht unter dem englischen Schlüssel im Profil
+    /// und kommt beim Laden wieder heraus (Aufgabe 39).
+    #[test]
+    fn geschlossene_version_ueberlebt_den_neustart() {
+        let ordner = ordner();
+        let mut e = Einstellungen::neu(Thema::Hell, Sprache::De);
+        e.dismissed_update_version = Some("0.11.0".into());
+        e.speichern(&ordner).expect("schreibbar");
+        let roh = std::fs::read_to_string(pfad(&ordner)).expect("gelesen");
+        assert!(
+            roh.contains("\"dismissedUpdateVersion\""),
+            "englischer Schlüssel: {roh}"
+        );
+        assert_eq!(
+            Einstellungen::laden(&ordner).dismissed_update_version,
+            Some("0.11.0".into())
+        );
+        std::fs::remove_dir_all(&ordner).ok();
+    }
+
+    /// Ein Profil von vorher kennt den Schlüssel nicht – es lädt trotzdem.
+    #[test]
+    fn altes_profil_ohne_schluessel_laedt_weiter() {
+        let ordner = ordner();
+        std::fs::write(pfad(&ordner), r#"{"theme":"light","language":"en"}"#).expect("schreibbar");
+        let e = Einstellungen::laden(&ordner);
+        assert_eq!(e.thema(), Thema::Hell);
+        assert_eq!(e.sprache(), Sprache::En);
+        assert!(e.dismissed_update_version.is_none());
+        std::fs::remove_dir_all(&ordner).ok();
     }
 }

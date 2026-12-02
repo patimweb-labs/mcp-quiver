@@ -655,10 +655,11 @@ struct Stand {
     verbindung: Verbindung,
     endpunkt: String,
     /// Der Stand des Updates (Aufgabe 34).
+    ///
+    /// Er steht hier ungekürzt: ob der Hinweis im Fenster zu sehen ist,
+    /// entscheidet das Fenster (geschlossene Version im Profil,
+    /// [`Modell::update`]). Der Tray zeigt ihn weiter.
     update: UpdateLage,
-    /// Diese Version wurde mit „Später“ abgelehnt (Aufgabe 39): der Hinweis
-    /// bleibt weg, bis der Client neu startet oder eine neuere Version kommt.
-    update_abgelehnt: Option<String>,
 }
 
 impl Stand {
@@ -724,14 +725,7 @@ impl Stand {
             tresor_fehler: self.tresor_fehler.clone(),
             schluessel: self.schluessel.clone(),
             profil_hinweis: self.profil_hinweis.clone(),
-            update: match (&self.update, &self.update_abgelehnt) {
-                (UpdateLage::Verfuegbar { version, .. }, Some(abgelehnt))
-                    if version == abgelehnt =>
-                {
-                    UpdateLage::Keins
-                }
-                (lage, _) => lage.clone(),
-            },
+            update: self.update.clone(),
             vorgaben: Vorgaben::default(),
             fortschritt: self.fortschritt.clone(),
         }
@@ -3557,7 +3551,6 @@ impl Kern {
             verbindung,
             endpunkt: endpunkt.clone(),
             update: UpdateLage::Unbekannt,
-            update_abgelehnt: None,
         };
         let (sender, _) = watch::channel(stand.modell(&BTreeSet::new()));
         let innen = Arc::new(Innen {
@@ -4969,18 +4962,6 @@ impl Kern {
     /// Beim Server fragen, ob es etwas Neues gibt.
     pub async fn update_pruefen(&self) -> anyhow::Result<()> {
         update::pruefen(&self.innen).await
-    }
-
-    /// „Später“: der Hinweis verschwindet für diese Version bis zum nächsten
-    /// Start. Gefragt wird weiter – nur eben nicht mehr angeboten.
-    pub fn update_spaeter(&self) {
-        let lage = self.innen.stand().update.clone();
-        if let UpdateLage::Verfuegbar { version, .. } = lage {
-            let mut stand = self.innen.stand();
-            stand.update_abgelehnt = Some(version);
-            drop(stand);
-            self.innen.modell_schicken();
-        }
     }
 
     /// „Jetzt aktualisieren“: laden, prüfen, Selbsttest, tauschen (Aufgabe 39).
