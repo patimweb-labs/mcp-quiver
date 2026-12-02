@@ -58,6 +58,12 @@ New-Item -ItemType Directory -Path $Profil -Force | Out-Null
 # Fenster des Prozesses über `user32` — `MainWindowHandle` nennt nur *ein*
 # Fenster und meldet 0, wenn es versteckt ist. Gebraucht wird beides: „kein
 # sichtbares Fenster“ und „ein Fenster mit diesem Titel ist da“.
+#
+# `IsWindowVisible` allein reicht dafür nicht: winit legt für die Ereignisschleife
+# ein eigenes 0×0-Fenster an, das `WS_VISIBLE` **hat** (sonst bekäme es kein
+# `WM_PAINT`), aber wegen `WS_EX_LAYERED` nie zu sehen ist — und ohne Titel.
+# Gezählt wird deshalb, was ein Benutzer sehen würde: sichtbar, mit Titel, kein
+# Werkzeugfenster (die stehen nicht in der Taskleiste).
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -68,10 +74,34 @@ public static class QuiverFenster
 {
     delegate bool Rueckruf(IntPtr hWnd, IntPtr lParam);
 
+    const int GWL_EXSTYLE = -20;
+    const long WS_EX_TOOLWINDOW = 0x00000080;
+
     [DllImport("user32.dll")] static extern bool EnumWindows(Rueckruf rueckruf, IntPtr lParam);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint prozess);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr hWnd, StringBuilder text, int laenge);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr hWnd, StringBuilder name, int laenge);
+
+    static string Titel(IntPtr hWnd)
+    {
+        var text = new StringBuilder(512);
+        GetWindowTextW(hWnd, text, 512);
+        return text.ToString();
+    }
+
+    static string Klasse(IntPtr hWnd)
+    {
+        var name = new StringBuilder(256);
+        GetClassNameW(hWnd, name, 256);
+        return name.ToString();
+    }
+
+    static bool IstWerkzeugfenster(IntPtr hWnd)
+    {
+        return (GetWindowLongPtrW(hWnd, GWL_EXSTYLE).ToInt64() & WS_EX_TOOLWINDOW) != 0;
+    }
 
     /// Alle Fenster des Prozesses: "sichtbar:<titel>" bzw. "versteckt:<titel>".
     public static List<string> Alle(int prozess)
@@ -83,27 +113,49 @@ public static class QuiverFenster
             GetWindowThreadProcessId(hWnd, out besitzer);
             if (besitzer == (uint)prozess)
             {
-                var titel = new StringBuilder(512);
-                GetWindowTextW(hWnd, titel, 512);
-                gefunden.Add((IsWindowVisible(hWnd) ? "sichtbar:" : "versteckt:") + titel.ToString());
+                gefunden.Add((IsWindowVisible(hWnd) ? "sichtbar:" : "versteckt:") + Titel(hWnd));
             }
             return true;
         }, IntPtr.Zero);
         return gefunden;
     }
 
-    /// Nur die sichtbaren Fenster des Prozesses (Titel).
+    /// Nur die Fenster, die ein Benutzer sehen würde (Titel, ohne Werkzeugfenster).
     public static List<string> Sichtbare(int prozess)
     {
         var sichtbar = new List<string>();
-        foreach (var fenster in Alle(prozess))
+        EnumWindows((hWnd, lParam) =>
         {
-            if (fenster.StartsWith("sichtbar:"))
-            {
-                sichtbar.Add(fenster.Substring("sichtbar:".Length));
-            }
-        }
+            uint besitzer;
+            GetWindowThreadProcessId(hWnd, out besitzer);
+            if (besitzer != (uint)prozess) { return true; }
+            if (!IsWindowVisible(hWnd) || IstWerkzeugfenster(hWnd)) { return true; }
+            var titel = Titel(hWnd);
+            if (titel.Length == 0) { return true; }
+            sichtbar.Add(titel);
+            return true;
+        }, IntPtr.Zero);
         return sichtbar;
+    }
+
+    /// Jedes Fenster des Prozesses mit Klasse und Art — für den Fall, dass ein
+    /// Test scheitert: dann steht im Protokoll, *welches* Fenster gestört hat.
+    public static List<string> Bericht(int prozess)
+    {
+        var zeilen = new List<string>();
+        EnumWindows((hWnd, lParam) =>
+        {
+            uint besitzer;
+            GetWindowThreadProcessId(hWnd, out besitzer);
+            if (besitzer != (uint)prozess) { return true; }
+            zeilen.Add(string.Format(
+                "{0,-9} {1,-22} titel='{2}'",
+                IsWindowVisible(hWnd) ? "sichtbar" : "versteckt",
+                Klasse(hWnd),
+                Titel(hWnd)));
+            return true;
+        }, IntPtr.Zero);
+        return zeilen;
     }
 }
 '@
@@ -161,7 +213,8 @@ if ($laufend.HasExited) {
 }
 $alle = [QuiverFenster]::Alle($laufend.Id)
 $sichtbar = [QuiverFenster]::Sichtbare($laufend.Id)
-Write-Host "    Fenster: $(if ($alle.Count -eq 0) { 'keine' } else { $alle -join ', ' })"
+Write-Host '    Fenster des Prozesses:'
+foreach ($zeile in [QuiverFenster]::Bericht($laufend.Id)) { Write-Host "      $zeile" }
 if ($sichtbar.Count -gt 0) {
     Zeige-Protokoll
     throw "Der Start mit --background zeigt ein Fenster ($($sichtbar -join ', ')) — quiver soll nur im Tray sitzen."
