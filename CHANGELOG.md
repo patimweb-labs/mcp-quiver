@@ -8,6 +8,24 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.12.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.11.0...v0.12.0) (2026-12-02)
+
+
+### Neu
+
+* **fenster:** im Hintergrund ohne Dock- und Taskleisten-Symbol ([f8ec0ff](https://github.com/patimweb-labs/mcp-quiver/commit/f8ec0ff34e496202c1e3a57315f87514e31e2ff5))
+* **fenster:** im Hintergrund ohne Dock- und Taskleisten-Symbol, Autostart nachziehen ([a12effd](https://github.com/patimweb-labs/mcp-quiver/commit/a12effd6fdce2af550c085fa9d971e2449a81378))
+* **fenster:** Update-Hinweis als schließbarer Toast ([f9b4606](https://github.com/patimweb-labs/mcp-quiver/commit/f9b46066595045def45a5a04b8e79c658bcfa672))
+* **fenster:** Update-Hinweis als schließbarer Toast ([d9c09fa](https://github.com/patimweb-labs/mcp-quiver/commit/d9c09fa1a17abd9fba372c3b424c4c92eb8446d3))
+* **verteilung:** Intune-Apps per Skript aktualisieren ([5071498](https://github.com/patimweb-labs/mcp-quiver/commit/5071498f0572eb27df48a2b1c3ef7cb81ee70d1e))
+* **verteilung:** Intune-Apps per Skript aktualisieren ([9c26a5d](https://github.com/patimweb-labs/mcp-quiver/commit/9c26a5d2cc870e59d541ec0800bcaac7859c5772))
+
+
+### Behoben
+
+* **fenster:** Autostart-Eintrag auf das laufende Programm nachziehen ([8481182](https://github.com/patimweb-labs/mcp-quiver/commit/8481182a12dada459e495dfa968e2014e35c1889))
+* **fenster:** verlegten Cargo-Zielordner als Entwickler-Build erkennen ([9dd2919](https://github.com/patimweb-labs/mcp-quiver/commit/9dd2919790a1e4145a12e0ff9366490cce87363e))
+
 ## [0.11.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.10.0...v0.11.0) (2026-12-01)
 
 
