@@ -86,6 +86,93 @@ Intune → **Devices** → **Configuration** → **Create** → **New policy** �
 The profile writes the managed preferences for `de.weppelmann.mcp-quiver` — the
 only place quiver reads them from. The user's own preferences are ignored.
 
+## Automatic upload
+
+The first step of both platforms — getting a package in as a new version of
+the existing app — also works without the portal, from a pipeline. The script
+`verteilung/intune/hochladen.py` lifts **existing** apps; it does not create
+any, and it touches nothing but the content and the version fields.
+
+### Prerequisite: an app registration
+
+In the tenant that holds the apps: **Entra admin center → Applications → App
+registrations → New registration**
+
+| Field | Value |
+| --- | --- |
+| Name | `mcp-quiver distribution` |
+| Supported account types | **Accounts in this organizational directory only** (one tenant) |
+| Redirect URI | none |
+
+Then two things:
+
+* **API permissions → Add a permission → Microsoft Graph → Application
+  permissions →** `DeviceManagementApps.ReadWrite.All`, followed by **Grant
+  admin consent** for the tenant.
+* **Certificates & secrets → Client secrets → New client secret**. Copy the
+  value right away — it is shown once. That is the client secret.
+
+Note the tenant id, the application (client) id and the secret. Nothing else
+is needed: no delegated permission, no user, no portal session.
+
+### Environment
+
+```bash
+export INTUNE_TENANT_ID=00000000-0000-0000-0000-000000000000
+export INTUNE_CLIENT_ID=00000000-0000-0000-0000-000000000000
+export INTUNE_CLIENT_SECRET=…          # never into the repo, never into a log
+export INTUNE_APP_WINDOWS=00000000-0000-0000-0000-000000000000
+export INTUNE_APP_MACOS=00000000-0000-0000-0000-000000000000
+export QUIVER_RELEASE_REPO=patimweb-labs/mcp-quiver   # optional, this is the default
+```
+
+`INTUNE_APP_WINDOWS` and `INTUNE_APP_MACOS` are the app ids of the two objects
+created by hand earlier (they stand in the URL of the app page in the portal).
+Only the app for the selected platform has to be set.
+
+Three more variables exist for the tests: `INTUNE_GRAPH_BASE`,
+`INTUNE_LOGIN_BASE` and `QUIVER_RELEASE_BASE` point the script at a local fake
+instead of Graph and GitHub. The test suite uses them; the pipeline does not.
+
+### Running
+
+```bash
+python3 verteilung/intune/hochladen.py --version 0.12.0 --dry-run
+python3 verteilung/intune/hochladen.py --version 0.12.0
+python3 verteilung/intune/hochladen.py --version 0.12.0 --only macos
+```
+
+Per app the script does this: download `quiver-<version>-…` and `SHA256SUMS`
+from the public release and check the checksum; read the app and its type
+(MSI or DMG — a different type is an error); stop if the version is already
+there; read the version fields from the package; create a `contentVersion`,
+upload the encrypted content in blocks, `commit`, wait for
+`commitFileSuccess`; then patch the version fields and read the app back. It
+prints one line per step and, at the end, one line per app (`aktualisiert x →
+y`, `schon aktuell` or `Fehler`). Exit code ≠ 0 if anything failed. Neither the
+secret nor a token nor a SAS address ever appears in the output — also not in
+an error message.
+
+`--dry-run` downloads and verifies, reads the apps and prints what it would
+write; it writes nothing.
+
+Needed on the runner: Python 3.9 or newer, `openssl` (encryption) and
+`msitools` for `msiinfo` (reading the MSI): `apt-get install -y msitools`.
+
+### Limits
+
+* only **existing** apps — a missing app or a wrong app id is an error,
+  nothing is created.
+* macOS **arm64 only**: one app object carries one package. Intel Macs would
+  need a second app object, which the script does not know.
+* assignments, requirements, detection rules, name, description, publisher
+  and *Ignore app version* stay as they are.
+* the `.dmg` is not opened (it cannot be, on Linux). The bundle id
+  `de.weppelmann.mcp-quiver` is part of the build, the version comes from
+  `--version`; both are checked against the file name.
+* the version in Intune has to be the one the product reports to the server,
+  otherwise clients report an older version than they run.
+
 ## Linux (without Intune)
 
 Root writes `/etc/mcp-quiver/policy.json` (see

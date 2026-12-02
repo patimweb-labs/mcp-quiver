@@ -47,6 +47,20 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
 
+  verteilung:
+    # Das Intune-Skript (`verteilung/intune/`) hat keine eigenen Abhängigkeiten:
+    # Standardbibliothek, `openssl` und für den Ablauf ein lokaler Fake-Graph.
+    # `msitools` braucht nur der echte Lauf, nicht die Tests.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Intune-Skript prüfen
+        run: |
+          python3 -m py_compile verteilung/intune/hochladen.py
+          python3 -m unittest discover -v verteilung/intune/tests
+
   admin:
     runs-on: ubuntu-latest
     defaults:
