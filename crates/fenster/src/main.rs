@@ -284,7 +284,7 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    let ergebnis = eframe::run_native(
         "mcp-quiver",
         optionen,
         Box::new(move |cc| {
@@ -324,8 +324,36 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
                 .mit_lage(lage);
             Ok(Box::new(fenster))
         }),
-    )
-    .map_err(|fehler| anyhow::anyhow!("Fenster nicht startbar: {fehler}"))
+    );
+    // Ein Start ohne Grafik scheitert **hier** und nirgends sonst: unter Windows
+    // bringt ein System ohne Treiber (VM, RDP-Sitzung) nur den GDI-Treiber mit
+    // OpenGL 1.1 mit, eframe zeichnet über glow und braucht 2.0. Der Release-Bau
+    // hat keine Konsole — ohne diese Zeile bleibt als Spur nur „Exitcode 1".
+    if let Err(fehler) = &ergebnis {
+        tracing::error!("Fenster nicht startbar: {fehler}");
+        if let Some(hinweis) = grafik_hinweis(&fehler.to_string()) {
+            tracing::error!("{hinweis}");
+        }
+    }
+    ergebnis.map_err(|fehler| anyhow::anyhow!("Fenster nicht startbar: {fehler}"))
+}
+
+/// Was neben der Fehlermeldung im Protokoll steht, wenn es an der Grafik lag.
+///
+/// Geprüft wird der Text des Fehlers, nicht der Rechner: dieselbe Ursache soll
+/// dieselbe Zeile ergeben, egal ob sie von glow, glutin oder dem Systemtreiber
+/// gemeldet wird. `None` heißt „kein bekannter Fall“ — dann bleibt es beim
+/// Fehler selbst, statt einen Hinweis zu raten.
+fn grafik_hinweis(fehler: &str) -> Option<&'static str> {
+    let klein = fehler.to_lowercase();
+    if klein.contains("opengl") {
+        Some(
+            "Grafik: OpenGL 2.0 fehlt — der Grafiktreiber dieses Systems kann es nicht. \
+             Einen Grafiktreiber installieren, oder die Sitzung lokal statt über RDP starten.",
+        )
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -339,6 +367,17 @@ mod tests {
                 .find(|(schluessel, _)| *schluessel == name)
                 .map(|(_, wert)| wert.to_string())
         }
+    }
+
+    /// Der Fehlertext von eframe kommt von der Kiste darunter und ist nicht
+    /// unsere Sache — erkannt wird er trotzdem, und ein fremder Fehler bekommt
+    /// keinen Grafik-Hinweis angehängt.
+    #[test]
+    fn grafikfehler_bekommt_einen_hinweis() {
+        let echt = "egui_glow: OpenGL: egui_glow requires opengl 2.0+.";
+        let hinweis = grafik_hinweis(echt).expect("bekannter Fall");
+        assert!(hinweis.contains("Grafiktreiber"), "{hinweis}");
+        assert!(grafik_hinweis("Das Profil ist gesperrt").is_none());
     }
 
     #[test]

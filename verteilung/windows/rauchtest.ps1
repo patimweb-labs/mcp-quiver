@@ -22,6 +22,14 @@
 #
 # Aufruf ohne `pwsh` (Windows PowerShell 5.1) geht auch; gebraucht wird nur
 # `Add-Type` und die Registry.
+#
+# Zum Programm: `quiver.exe` zeichnet über OpenGL und braucht dafür 2.0. Ein
+# Läufer ohne Grafikkarte hat nur den GDI-Treiber mit OpenGL 1.1 und endet mit
+# Exitcode 1. Deshalb legt der Workflow vor diesem Test Mesa (llvmpipe) **neben**
+# `quiver.exe` — `opengl32.dll` und `libgallium_wgl.dll`, dazu
+# `GALLIUM_DRIVER=llvmpipe`. Hier wird nichts geladen: auf einem Rechner mit
+# Grafiktreiber braucht es das nicht, und ein Test, der sich seine Abhängigkeiten
+# selbst aus dem Netz holt, prüft etwas anderes als das, was ausgeliefert wird.
 
 [CmdletBinding()]
 param(
