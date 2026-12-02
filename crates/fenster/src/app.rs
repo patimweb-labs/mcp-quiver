@@ -236,6 +236,11 @@ pub struct Fenster<K: KernZugang> {
     lage: Lage,
     /// Zuletzt angewandter Auftritt — umgeschaltet wird nur bei Wechsel.
     auftritt: Option<Auftritt>,
+    /// Wie oft das Weggelegt-Sein beim Start noch durchgesetzt wird. eframe
+    /// zeigt ein Fenster nach dem **ersten gezeichneten Bild** von selbst
+    /// (siehe [`verstecken_schritte`]), deshalb reicht ein einziges
+    /// `Visible(false)` aus dem Anlegen des Fensters nicht.
+    verstecken_ausstehend: u8,
 }
 
 /// Leert die Zwischenablage nach kurzer Zeit, wenn noch unser Wert darin
@@ -337,6 +342,7 @@ impl<K: KernZugang> Fenster<K> {
             // sagt es anders (siehe [`Fenster::mit_lage`]).
             lage: Lage::Gezeigt,
             auftritt: None,
+            verstecken_ausstehend: 0,
         }
     }
 
@@ -360,6 +366,13 @@ impl<K: KernZugang> Fenster<K> {
     pub fn mit_lage(mut self, lage: Lage) -> Self {
         self.lage = lage;
         self.auftritt = Some(Auftritt::aus_lage(lage));
+        // Ein Start im Hintergrund muss das Verstecken zweimal durchsetzen;
+        // `with_visible(false)` allein gilt nur bis zum ersten Bild.
+        self.verstecken_ausstehend = if lage == Lage::Weggelegt {
+            VERSTECKEN_SCHRITTE
+        } else {
+            0
+        };
         self
     }
 
@@ -393,6 +406,33 @@ impl<K: KernZugang> Fenster<K> {
             self.sicht.sprache,
         ));
         tray.auffrischen();
+    }
+
+    /// Das Verstecken beim Start durchsetzen (siehe [`verstecken_schritte`]).
+    ///
+    /// Läuft **vor** den Befehlen aus Tray und zweiter Instanz: kommt im selben
+    /// Bild ein „Fenster zeigen“, gewinnt es.
+    fn verstecken_pflegen(&mut self, ctx: &egui::Context) {
+        if self.lage != Lage::Weggelegt {
+            self.verstecken_ausstehend = 0;
+            return;
+        }
+        let (ausstehend, nochmal) = verstecken_schritte(self.verstecken_ausstehend);
+        self.verstecken_ausstehend = ausstehend;
+        if ausstehend == 0 && !nochmal {
+            return;
+        }
+        // Nur, wo wirklich versteckt wird: unter Wayland wird minimiert, und
+        // ein wiederholtes Minimieren käme dem Benutzer in die Quere.
+        if tray::weglegen_befehl() == egui::ViewportCommand::Visible(false) {
+            tray::weglegen(ctx);
+        }
+        if nochmal {
+            // Ein Bild mehr, in dem dasselbe noch einmal steht: eframe zeigt
+            // das Fenster nach dem ersten gezeichneten Bild (siehe
+            // [`VERSTECKEN_SCHRITTE`]).
+            ctx.request_repaint();
+        }
     }
 
     /// Befehle ausführen, die nicht aus dem Fenster kommen: Tray und zweite
@@ -585,9 +625,34 @@ impl<K: KernZugang> Fenster<K> {
 /// So lange steht „Quiver startet neu“ da, bevor das Fenster schließt.
 pub const NEUSTART_ANZEIGE: std::time::Duration = std::time::Duration::from_millis(1200);
 
+/// So oft setzt quiver das Verstecken beim Start durch.
+///
+/// eframe macht ein Fenster nach dem **ersten gezeichneten Bild** von selbst
+/// sichtbar (`epi_integration::post_rendering`: „We keep hidden until we've
+/// painted something“) — `ViewportBuilder::with_visible(false)` gilt also nur
+/// bis dahin. In eframe 0.37 werden die Befehle eines Bildes **nach** dem
+/// Zeichnen angewandt, ein `Visible(false)` aus dem ersten Bild genügt deshalb
+/// schon. Verlassen wollen wir uns darauf nicht: die Reihenfolge ist eframes
+/// Sache und kann sich mit der nächsten Fassung ändern. Deshalb steht das
+/// Verstecken in **zwei** Bildern, und das zweite wird dafür angestoßen. Ein
+/// drittes braucht es nicht — `post_rendering` läuft nur einmal.
+pub const VERSTECKEN_SCHRITTE: u8 = 2;
+
+/// Ein Schritt davon: `(was noch aussteht, ob ein weiteres Bild nötig ist)`.
+///
+/// Reine Funktion, damit die Reihenfolge ohne Fenster prüfbar ist.
+pub fn verstecken_schritte(ausstehend: u8) -> (u8, bool) {
+    match ausstehend {
+        0 => (0, false),
+        1 => (0, false),
+        rest => (rest - 1, true),
+    }
+}
+
 impl<K: KernZugang> eframe::App for Fenster<K> {
     /// Läuft auch, wenn das Fenster weggelegt ist (Tray, zweite Instanz).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.verstecken_pflegen(ctx);
         self.befehle_ausfuehren(ctx);
         self.auftritt_pflegen();
         self.tray_pflegen();
@@ -664,6 +729,20 @@ pub fn cmd_q_abfangen(ctx: &egui::Context, beenden: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Der Hintergrundstart versteckt das Fenster in zwei Bildern: eframe zeigt
+    /// es nach dem ersten gezeichneten Bild von selbst (siehe
+    /// [`VERSTECKEN_SCHRITTE`]). Geprüft wird die Reihenfolge der Schritte.
+    #[test]
+    fn der_hintergrundstart_versteckt_in_zwei_bildern() {
+        assert_eq!(VERSTECKEN_SCHRITTE, 2);
+        // Erstes Bild: verstecken und das nächste anstoßen.
+        assert_eq!(verstecken_schritte(VERSTECKEN_SCHRITTE), (1, true));
+        // Zweites Bild: verstecken, danach ist Ruhe.
+        assert_eq!(verstecken_schritte(1), (0, false));
+        // Und danach wird nichts mehr angefasst (kein Dauerzeichnen).
+        assert_eq!(verstecken_schritte(0), (0, false));
+    }
 
     #[test]
     fn aktionen_sind_vergleichbar() {

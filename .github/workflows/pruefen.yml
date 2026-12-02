@@ -105,7 +105,9 @@ jobs:
           {
             # `tokens/` und `assets/marke` sind einkompiliert (build.rs bzw.
             # include_bytes!); `deny.toml` und die Workflows ändern die Regeln.
-            urteil rust '^(crates/|Cargo\.|rust-toolchain\.toml$|\.cargo/|tokens/|assets/|deny\.toml$|\.github/workflows/)'
+            # Der Rauchtest des Autostarts gehört zum Client: ändert er sich,
+            # muss der Job `windows-autostart` ihn auch laufen lassen.
+            urteil rust '^(crates/|Cargo\.|rust-toolchain\.toml$|\.cargo/|tokens/|assets/|deny\.toml$|\.github/workflows/|verteilung/windows/rauchtest\.ps1$)'
             # Die Verwaltung prüft gegen den echten Server: alles, was Server,
             # Protokoll, Domäne, Token oder sie selbst anfasst.
             urteil admin '^(admin/|crates/|tokens/|assets/|\.github/workflows/)'
@@ -205,6 +207,55 @@ jobs:
       - name: Doktortests
         if: needs.umfang.outputs.rust == 'ja'
         run: cargo test --workspace --doc
+
+  windows-autostart:
+    # Der Autostart lässt sich nur auf Windows prüfen — und nur dort, wo ein
+    # Fenster wirklich gezeigt wird. Es ist der einzige Ort, an dem die
+    # Windows-Eigenheiten zusammenkommen, die auf einem Entwicklerrechner
+    # niemand sieht: das unsichtbare Fenster (`--background`), das der
+    # Fensterrahmen trotzdem aufmacht, der zweite Start, der es zeigt, und der
+    # Run-Wert samt `StartupApproved`.
+    #
+    # Der Läufer ist ein Wegwerfsystem: das **echte** HKCU wird benutzt, das
+    # Profil liegt in `%RUNNER_TEMP%`, der Tresor im Arbeitsspeicher, der
+    # MCP-Endpunkt auf einem eigenen Port. Gebaut wird **Release**, weil nur so
+    # ausgeliefert wird: dort gibt es unter Windows keine Konsole
+    # (`windows_subsystem`), und damit auch kein stderr — das Protokoll in der
+    # Datei ist die einzige Spur (siehe `crates/fenster/src/logdatei.rs`).
+    name: windows-autostart
+    needs: umfang
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Umfang bekannt?
+        if: needs.umfang.result != 'success'
+        run: |
+          echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
+          exit 1
+      - name: Nichts zu tun
+        if: needs.umfang.outputs.rust == 'nein'
+        run: echo "Keine Rust-relevanten Dateien geändert (Doku und Ähnliches) — hier gibt es nichts zu prüfen."
+      - uses: actions/checkout@v4
+        if: needs.umfang.outputs.rust == 'ja'
+        with:
+          submodules: recursive
+      # Eigener Schlüssel: dieser Job baut `release`, die Matrix `dev`. Ein
+      # gemeinsamer Vorrat überschriebe sich gegenseitig, und gespeichert wird
+      # wie überall nur auf `main`.
+      - uses: Swatinem/rust-cache@v2
+        if: needs.umfang.outputs.rust == 'ja'
+        with:
+          shared-key: windows-autostart
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Client bauen (Release, wie ausgeliefert)
+        if: needs.umfang.outputs.rust == 'ja'
+        run: cargo build --release -p quiver-fenster
+      - name: Rauchtest Autostart
+        if: needs.umfang.outputs.rust == 'ja'
+        shell: pwsh
+        run: |
+          ./verteilung/windows/rauchtest.ps1 -Exe ./target/release/quiver.exe -Profil "$env:RUNNER_TEMP/quiver-rauchtest"
 
   verteilung:
     # Das Intune-Skript (`verteilung/intune/`) hat keine eigenen Abhängigkeiten:

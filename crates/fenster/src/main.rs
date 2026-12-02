@@ -7,6 +7,9 @@
 //! * `--background` (weiter auch `--hintergrund`): nur Tray und Kern; das
 //!   Fenster öffnet sich auf Wunsch
 //! * `--headless`: nur der Kern, ohne Fenster und ohne Tray, bis Strg+C
+//! * `--autostart-an`, `--autostart-aus`, `--autostart-stand`: den Autostart
+//!   setzen bzw. melden und enden, ohne Fenster und ohne Kern (Skripte, CI,
+//!   Fehlersuche)
 //!
 //! Der MCP-Endpunkt und der Abgleich laufen in allen drei Fällen weiter, auch
 //! wenn kein Fenster zu sehen ist.
@@ -14,6 +17,7 @@
 // Unter Windows kein zusätzliches Konsolenfenster im Release-Bau.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -27,7 +31,7 @@ use quiver_fenster::kern::EchterKern;
 use quiver_fenster::modell::Sicht;
 use quiver_fenster::profil::Einstellungen;
 use quiver_fenster::tray::{self, Tray, TrayZustand};
-use quiver_fenster::{autostart, ende, instanz, logik};
+use quiver_fenster::{autostart, ende, instanz, logdatei, logik};
 
 fn main() -> anyhow::Result<()> {
     let argumente = logik::argumente(std::env::args().skip(1));
@@ -40,8 +44,17 @@ fn main() -> anyhow::Result<()> {
         );
         return Ok(());
     }
-    einrichten_log();
+    // Das Protokoll steht vor allem anderen fest, was in eine Datei gehört:
+    // beim Anmelden startet quiver ohne Konsole, dort ist stderr leer.
     let konfig = kernkonfig(KernKonfig::standard(), |name| std::env::var(name).ok());
+    einrichten_log(&konfig.profil);
+    // Der Autostart lässt sich auch ohne Fenster schalten: für Skripte der
+    // Verwaltung, für die Fehlersuche und für den Rauchtest in der CI. Das
+    // läuft **vor** der Instanzprüfung – es braucht weder Fenster noch Kern
+    // noch Profilsperre.
+    if let Some(auftrag) = argumente.autostart {
+        return autostart_auftrag(auftrag);
+    }
     // Nur eine Instanz je Profil (Paket 3): Läuft schon eine, zeigt sie ihr
     // Fenster und dieser Start endet. Erkannt wird sie an der Sperrdatei im
     // Profil; der Port darin ist nur zum Zeigen da. Geprüft wird **vor** dem
@@ -103,11 +116,33 @@ fn neustart_starten(programm: &std::path::Path, eigen: &std::path::Path) {
     }
 }
 
-/// Protokoll nach stderr, Stufe über `RUST_LOG`.
-fn einrichten_log() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+/// Protokoll nach stderr **und** in die Datei im Profil (siehe
+/// [`quiver_fenster::logdatei`]). Stufe über `RUST_LOG`.
+fn einrichten_log(profil: &std::path::Path) {
+    logdatei::einrichten(profil);
+}
+
+/// `--autostart-an`, `--autostart-aus`, `--autostart-stand`: den Eintrag
+/// setzen bzw. melden und enden.
+///
+/// Dieselbe Programmlogik wie der Schalter im Fenster und im Tray — nur ohne
+/// Klick. Die Antwort steht auf stdout **und** im Protokoll: im Release-Bau
+/// unter Windows gibt es keine Konsole, dort ist die Datei der einzige Ort.
+fn autostart_auftrag(auftrag: logik::Autostart) -> anyhow::Result<()> {
+    if let Some(an) = match auftrag {
+        logik::Autostart::An => Some(true),
+        logik::Autostart::Aus => Some(false),
+        logik::Autostart::Stand => None,
+    } {
+        autostart::setzen(an)?;
+    }
+    let an = autostart::aktiv();
+    let wort = if an { "an" } else { "aus" };
+    // stdout darf fehlen (Release-Bau unter Windows, von Hand gestartet):
+    // dann steht die Antwort wenigstens im Protokoll.
+    let _ = writeln!(std::io::stdout(), "Autostart {wort}");
+    tracing::info!(autostart = an, auftrag = ?auftrag, "Autostart {wort}");
+    Ok(())
 }
 
 /// Die Konfiguration aus der Umgebung: `QUIVER_PROFILE` verlegt den
