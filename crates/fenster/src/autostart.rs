@@ -201,8 +201,11 @@ fn befund_von(eintrag: &Eintrag, programm: &Path) -> Befund {
     }
 }
 
-/// Liegt das Programm unter `CARGO_TARGET_DIR`, oder enthält der Pfad eine
-/// Komponente `target` gefolgt von `debug` oder `release`?
+/// Liegt das Programm unter `CARGO_TARGET_DIR`, oder folgt im Pfad auf eine
+/// Komponente, die `target` enthält (`target`, `.cargo-target`, …), irgendwo
+/// später `debug` oder `release`? Das zweite erkennt auch einen verlegten
+/// Zielordner (`~/.cargo-target/<repo>/debug/quiver`), wenn die Variable zur
+/// Laufzeit nicht gesetzt ist.
 fn entwickler_build(programm: &Path, zielordner: Option<&Path>) -> bool {
     if let Some(ziel) = zielordner {
         if programm.starts_with(ziel) {
@@ -213,9 +216,12 @@ fn entwickler_build(programm: &Path, zielordner: Option<&Path>) -> bool {
         .components()
         .map(|teil| teil.as_os_str().to_string_lossy().to_ascii_lowercase())
         .collect();
-    teile
-        .windows(2)
-        .any(|fenster| fenster[0] == "target" && matches!(fenster[1].as_str(), "debug" | "release"))
+    teile.iter().enumerate().any(|(i, teil)| {
+        teil.contains("target")
+            && teile[i + 1..]
+                .iter()
+                .any(|spaeter| matches!(spaeter.as_str(), "debug" | "release"))
+    })
 }
 
 /// Ein Pfad, der beim nächsten Start weg ist: App-Translocation unter macOS
@@ -945,10 +951,16 @@ mod tests {
             entscheiden(Some(&eintrag), Format::Plist, &verlegt, Some(ziel)),
             Befund::Nichts
         );
-        // Ohne die Umgebungsvariable ist derselbe Pfad ein gewöhnlicher Pfad …
+        // … und ohne die Umgebungsvariable erkennt ihn der Name `.cargo-target`.
         assert_eq!(
             entscheiden(Some(&eintrag), Format::Plist, &verlegt, None),
-            Befund::Nachziehen(verlegt.clone())
+            Befund::Nichts
+        );
+        // Ein gewöhnlicher Ort mit `release` im Pfad, aber ohne `target`, zieht nach.
+        let gewoehnlich = Path::new("/opt/release/quiver");
+        assert_eq!(
+            entscheiden(Some(&eintrag), Format::Plist, gewoehnlich, None),
+            Befund::Nachziehen(gewoehnlich.to_path_buf())
         );
         // … aber `target/debug` erkennt sich selbst.
         let zielordner =
