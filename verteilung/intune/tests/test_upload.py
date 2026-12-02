@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import io
@@ -135,6 +136,7 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(
             rumpf,
             {
+                "@odata.type": "#microsoft.graph.windowsMobileMSI",
                 "appId": APP_MSI,
                 "committedContentVersion": "1",
                 "fileName": MSI_NAME,
@@ -482,3 +484,24 @@ class UploadTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManifestTest(unittest.TestCase):
+    """Das MSI-Manifest, das Intune beim Anlegen der Datei verlangt."""
+
+    def test_benutzerkontext(self) -> None:
+        ident = hochladen.PackageIdentity(version="1.2.3", product_code="{A}", upgrade_code="{B}")
+        xml = base64.b64decode(hochladen.msi_manifest(ident, {"useDeviceContext": False})).decode()
+        self.assertIn('MsiExecutionContext="User"', xml)
+        self.assertIn('MsiUpgradeCode="{B}"', xml)
+        self.assertIn('MsiIsUserInstall="true"', xml)
+
+    def test_geraetekontext(self) -> None:
+        ident = hochladen.PackageIdentity(version="1.2.3", upgrade_code="{B}")
+        xml = base64.b64decode(hochladen.msi_manifest(ident, {"useDeviceContext": True})).decode()
+        self.assertIn('MsiExecutionContext="System"', xml)
+
+    def test_ohne_upgrade_code_klarer_fehler(self) -> None:
+        with self.assertRaises(hochladen.UploadError):
+            hochladen.msi_manifest(hochladen.PackageIdentity(version="1.2.3"), {})
+

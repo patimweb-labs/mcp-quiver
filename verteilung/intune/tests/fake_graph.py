@@ -266,6 +266,11 @@ class FakeIntune:
             return 200, self.apps[app_id], "application/json"
         if method == "PATCH":
             aenderung = json.loads(rumpf or b"{}")
+            # Wie das echte Graph: ohne den abgeleiteten Typ im Körper
+            # „ModelValidationFailure“.
+            if aenderung.get("@odata.type") != self.apps[app_id].get("@odata.type"):
+                return 400, {"error": {"code": "ModelValidationFailure",
+                                       "message": "Exception has been thrown by the target of an invocation."}}, "application/json"
             self.patches.append({"appId": app_id, **aenderung})
             self.apps[app_id].update(aenderung)
             return 200, self.apps[app_id], "application/json"
@@ -279,6 +284,11 @@ class FakeIntune:
 
     def _file_anlegen(self, app_id: str, cv: str, rumpf: bytes) -> tuple[int, object, str | None]:
         angaben = json.loads(rumpf or b"{}")
+        # Wie das echte Intune: eine MSI-Datei braucht ein Manifest.
+        typ = (self.apps.get(app_id) or {}).get("@odata.type")
+        if typ == "#microsoft.graph.windowsMobileMSI" and not angaben.get("manifest"):
+            return 400, {"error": {"code": "BadRequest",
+                                   "message": "Invalid manifest: must not be null for the current app type."}}, "application/json"
         self._zaehler += 1
         file_id = f"file-{self._zaehler}"
         self.files[file_id] = {
