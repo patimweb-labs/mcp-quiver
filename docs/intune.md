@@ -104,23 +104,86 @@ registrations → New registration**
 | Supported account types | **Accounts in this organizational directory only** (one tenant) |
 | Redirect URI | none |
 
-Then two things:
+Then two things — the second only when not using federation:
 
 * **API permissions → Add a permission → Microsoft Graph → Application
   permissions →** `DeviceManagementApps.ReadWrite.All`, followed by **Grant
   admin consent** for the tenant.
 * **Certificates & secrets → Client secrets → New client secret**. Copy the
-  value right away — it is shown once. That is the client secret.
+  value right away — it is shown once. That is the client secret. **Only
+  needed when not signing in federated** (see below); otherwise leave this
+  empty.
 
-Note the tenant id, the application (client) id and the secret. Nothing else
-is needed: no delegated permission, no user, no portal session.
+Note the tenant id and the application (client) id. Nothing else is needed:
+no delegated permission, no user, no portal session.
+
+### Sign-in without a secret (workload identity federation)
+
+A client secret is a password with an expiry date: it can be copied, lost and
+forgotten. Better: the pipeline identifies itself with a **short-lived OIDC
+token** that Azure DevOps issues for it, and Entra exchanges it for a Graph
+token. No secret then lives in the tenant.
+
+**1. Federated credential on the app registration.** Entra admin center →
+Applications → App registrations → *mcp-quiver distribution* →
+**Certificates & secrets → Federated credentials → Add credential →
+Scenario: Other identity provider**:
+
+| Field | Value |
+| --- | --- |
+| Issuer | `https://vstoken.dev.azure.com/<organization-id>` |
+| Subject identifier | `sc://<organization>/<project>/<service-connection-name>` |
+| Audience | `api://AzureADTokenExchange` |
+
+Issuer and subject identifier stand in the service connection under
+**Summary**. Both have to match character for character; otherwise Entra
+rejects the exchange with `AADSTS70021`.
+
+**2. The service connection.** Project → **Project settings → Service
+connections → New service connection → Azure Resource Manager → Manual** (no
+automatic flow, no subscription needed). Under **Authentication** pick
+**Workload identity federation** and grant **no Azure roles**: the script talks
+to Graph only, never to Azure Resource Manager. The name of the connection is
+part of the subject identifier above.
+
+**3. Fetching the token in the pipeline.** Azure DevOps offers it through the
+OIDC request URI of the service connection:
+
+```yaml
+- script: |
+    curl -sS -H "Authorization: Bearer $(System.AccessToken)" \
+      "$(System.OidcRequestUri)?api-version=7.1&serviceConnectionId=$(serviceConnectionId)" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["oidcToken"])' \
+      > "$(Pipeline.Workspace)/oidc-token"
+    INTUNE_CLIENT_ASSERTION_FILE="$(Pipeline.Workspace)/oidc-token" \
+      python3 verteilung/intune/hochladen.py --version $(version)
+```
+
+* `serviceConnectionId` is the id of the connection (it stands in its URL in
+the portal), not the name.
+* The token is valid for a few minutes: use it right after fetching it, do not
+cache it, do not keep it as an artefact.
+* Prefer `INTUNE_CLIENT_ASSERTION_FILE` over `INTUNE_CLIENT_ASSERTION` — the
+file keeps the token out of the process environment and therefore out of
+every child process.
+
+**4. Order.** The script takes `INTUNE_CLIENT_ASSERTION_FILE` first, then
+`INTUNE_CLIENT_ASSERTION`, then `INTUNE_CLIENT_SECRET`. If none is set it stops
+with a message that names both ways. `INTUNE_TENANT_ID` and
+`INTUNE_CLIENT_ID` are always required.
+
+**Recommendation: federation before secret.** No secret in the tenant, nothing
+to rotate, no expiry date in the calendar. The secret stays the fallback for
+runs outside Azure DevOps.
 
 ### Environment
 
 ```bash
 export INTUNE_TENANT_ID=00000000-0000-0000-0000-000000000000
 export INTUNE_CLIENT_ID=00000000-0000-0000-0000-000000000000
-export INTUNE_CLIENT_SECRET=…          # never into the repo, never into a log
+export INTUNE_CLIENT_ASSERTION_FILE=/path/to/oidc-token   # preferred
+# export INTUNE_CLIENT_ASSERTION=…     # the same token directly
+# export INTUNE_CLIENT_SECRET=…        # only without federation
 export INTUNE_APP_WINDOWS=00000000-0000-0000-0000-000000000000
 export INTUNE_APP_MACOS=00000000-0000-0000-0000-000000000000
 export QUIVER_RELEASE_REPO=patimweb-labs/mcp-quiver   # optional, this is the default
@@ -150,8 +213,9 @@ upload the encrypted content in blocks, `commit`, wait for
 `commitFileSuccess`; then patch the version fields and read the app back. It
 prints one line per step and, at the end, one line per app (`aktualisiert x →
 y`, `schon aktuell` or `Fehler`). Exit code ≠ 0 if anything failed. Neither the
-secret nor a token nor a SAS address ever appears in the output — also not in
-an error message.
+secret nor the assertion nor a token nor a SAS address ever appears in the
+output — also not in an error message; a rejected sign-in leaves only `error`
+and `error_description`, shortened, but with the trace and correlation id kept.
 
 `--dry-run` downloads and verifies, reads the apps and prints what it would
 write; it writes nothing.

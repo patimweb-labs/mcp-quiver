@@ -6,8 +6,11 @@ import contextlib
 import hashlib
 import io
 import pathlib
+import shutil
 import sys
+import tempfile
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
@@ -16,6 +19,8 @@ import hochladen  # noqa: E402
 from fake_graph import (  # noqa: E402
     APP_DMG,
     APP_MSI,
+    ASSERTION_EXPIRED,
+    ASSERTION_TYPE,
     SAS_SECRET,
     TOKEN,
     FakeIntune,
@@ -26,6 +31,13 @@ from fake_graph import (  # noqa: E402
 
 VERSION = "0.12.0"
 SECRET = "client-secret-der-registrierung"
+# Ein föderiertes Token ist ein JWT — hier mit Platzhalterinhalt, ohne Mandant.
+ASSERTION = (
+    "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9."
+    "eyJhdWQiOiJhcGk6Ly9BenVyZUFET1Rva2VuRXhjaGFuZ2UiLCJzdWIiOiJwaXBlbGluZSJ9."
+    "signatur-der-pipeline"
+)
+ASSERTION_VAR = ASSERTION + "-aus-der-variablen"
 MSI_NAME = f"quiver-{VERSION}-windows-x86_64.msi"
 DMG_NAME = f"quiver-{VERSION}-macos-arm64.dmg"
 
@@ -82,6 +94,26 @@ class UploadTest(unittest.TestCase):
 
     def mit_msi(self, ident=MSI_IDENT):
         return mock.patch.object(hochladen, "read_msi_identity", return_value=ident)
+
+    def assertion_datei(self, inhalt: str = ASSERTION) -> pathlib.Path:
+        """Eine Datei wie sie die Pipeline schreibt — mit Zeilenende."""
+        ordner = tempfile.mkdtemp(prefix="quiver-assertion-")
+        self.addCleanup(shutil.rmtree, ordner, ignore_errors=True)
+        pfad = pathlib.Path(ordner) / "oidc-token"
+        pfad.write_text(inhalt + "\n", encoding="utf-8")
+        return pfad
+
+    def ohne_secret(self, fake: FakeIntune, **kwargs) -> dict[str, str]:
+        umgebung = self.env(fake, **kwargs)
+        umgebung.pop("INTUNE_CLIENT_SECRET", None)
+        return umgebung
+
+    def token_felder(self, fake: FakeIntune) -> dict[str, str]:
+        """Der Rumpf der Anmeldung, den der Fake gesehen hat."""
+        anfrage = next(
+            r for r in fake.requests if r["method"] == "POST" and r["path"].endswith("/token")
+        )
+        return dict(urllib.parse.parse_qsl(anfrage["body"].decode()))
 
     def entschluesselt(self, fake: FakeIntune) -> bytes:
         """Was tatsächlich im Blob-Speicher liegt, mit den Angaben entschlüsselt."""
@@ -288,10 +320,13 @@ class UploadTest(unittest.TestCase):
 
     def test_ausgabe_enthaelt_kein_secret_und_keine_sas(self) -> None:
         fake = self.fake()
+        # Beides gesetzt: die Föderation gewinnt, gedruckt werden darf keins.
+        umgebung = self.env(fake, INTUNE_CLIENT_ASSERTION=ASSERTION)
         with self.mit_msi():
-            code, text = self.run_main(fake)
+            code, text = self.run_main(fake, umgebung=umgebung)
         self.assertEqual(code, 0, text)
         self.assertNotIn(SECRET, text)
+        self.assertNotIn(ASSERTION, text)
         self.assertNotIn("GEHEIM-1234", text)
         self.assertNotIn("sig=", text)
         self.assertNotIn("sv=2024", text)
@@ -318,17 +353,124 @@ class UploadTest(unittest.TestCase):
         )
         self.assertEqual(token, TOKEN)
         anfrage = next(r for r in fake.requests if r["path"].endswith("/token"))
-        felder = dict(
-            __import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(anfrage["body"].decode())
-        )
+        felder = dict(urllib.parse.parse_qsl(anfrage["body"].decode()))
         self.assertEqual(felder["grant_type"], "client_credentials")
         self.assertEqual(felder["scope"], hochladen.SCOPE)
         self.assertEqual(felder["client_secret"], SECRET)
+        self.assertNotIn("client_assertion", felder)
         # Der Token geht als Bearer an Graph, nie in die Ausgabe.
         hochladen.Graph(token, f"{fake.base}/beta").call(
             "GET", f"/deviceAppManagement/mobileApps/{APP_MSI}"
         )
         self.assertIn(f"Bearer {TOKEN}", {r["authorization"] for r in fake.requests if r["authorization"]})
+
+    # ------------------------------------------- Anmeldung ohne Secret
+
+    def test_assertion_aus_der_datei(self) -> None:
+        fake = self.fake()
+        umgebung = self.ohne_secret(fake, INTUNE_CLIENT_ASSERTION_FILE=str(self.assertion_datei()))
+        with self.mit_msi():
+            code, text = self.run_main(fake, "--only", "windows", umgebung=umgebung)
+        self.assertEqual(code, 0, text)
+        felder = self.token_felder(fake)
+        self.assertEqual(felder["client_assertion"], ASSERTION)  # ohne Zeilenende
+        self.assertEqual(felder["client_assertion_type"], ASSERTION_TYPE)
+        self.assertEqual(felder["grant_type"], "client_credentials")
+        self.assertEqual(felder["scope"], hochladen.SCOPE)
+        # Kein Secret in der Anfrage — der ganze Sinn der Föderation.
+        self.assertNotIn("client_secret", felder)
+        self.assertIn("föderiertes Token", text)
+
+    def test_assertion_aus_der_variable(self) -> None:
+        fake = self.fake()
+        umgebung = self.ohne_secret(fake, INTUNE_CLIENT_ASSERTION=ASSERTION)
+        with self.mit_msi():
+            code, text = self.run_main(fake, "--only", "windows", umgebung=umgebung)
+        self.assertEqual(code, 0, text)
+        felder = self.token_felder(fake)
+        self.assertEqual(felder["client_assertion"], ASSERTION)
+        self.assertEqual(felder["client_assertion_type"], ASSERTION_TYPE)
+        self.assertNotIn("client_secret", felder)
+        self.assertNotIn(ASSERTION, text)
+
+    def test_datei_geht_vor_der_variable(self) -> None:
+        # Die Datei hält das Token aus der Prozessumgebung heraus.
+        fake = self.fake()
+        umgebung = self.ohne_secret(
+            fake,
+            INTUNE_CLIENT_ASSERTION_FILE=str(self.assertion_datei()),
+            INTUNE_CLIENT_ASSERTION=ASSERTION_VAR,
+        )
+        with self.mit_msi():
+            code, text = self.run_main(fake, "--only", "windows", umgebung=umgebung)
+        self.assertEqual(code, 0, text)
+        felder = self.token_felder(fake)
+        self.assertEqual(felder["client_assertion"], ASSERTION)
+        self.assertNotIn(ASSERTION_VAR, text)
+
+    def test_assertion_geht_vor_dem_secret(self) -> None:
+        fake = self.fake()
+        umgebung = self.env(fake, INTUNE_CLIENT_ASSERTION=ASSERTION)
+        with self.mit_msi():
+            code, text = self.run_main(fake, "--only", "windows", umgebung=umgebung)
+        self.assertEqual(code, 0, text)
+        felder = self.token_felder(fake)
+        self.assertEqual(felder["client_assertion"], ASSERTION)
+        self.assertNotIn("client_secret", felder)
+        self.assertNotIn(SECRET, text)
+
+    def test_ohne_zugangsdaten_nennt_beide_wege(self) -> None:
+        fake = self.fake()
+        umgebung = self.ohne_secret(fake)
+        code, text = self.run_main(fake, umgebung=umgebung)
+        self.assertEqual(code, 1, text)
+        self.assertIn("INTUNE_CLIENT_ASSERTION_FILE", text)
+        self.assertIn("INTUNE_CLIENT_ASSERTION", text)
+        self.assertIn("INTUNE_CLIENT_SECRET", text)
+        self.assertFalse([r for r in fake.requests if r["path"].endswith("/token")])
+
+    def test_unlesbare_assertion_datei_nennt_den_pfad(self) -> None:
+        fake = self.fake()
+        fehlt = self.assertion_datei().parent / "gibt-es-nicht"
+        umgebung = self.ohne_secret(fake, INTUNE_CLIENT_ASSERTION_FILE=str(fehlt))
+        code, text = self.run_main(fake, umgebung=umgebung)
+        self.assertEqual(code, 1, text)
+        self.assertIn("INTUNE_CLIENT_ASSERTION_FILE", text)
+        self.assertIn("nicht lesbar", text)
+        self.assertFalse([r for r in fake.requests if r["path"].endswith("/token")])
+
+    def test_abgelehnte_assertion_nennt_ursache_und_kennung(self) -> None:
+        fake = self.fake()
+        with self.assertRaises(hochladen.UploadError) as fehler:
+            hochladen.fetch_token(
+                "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+                assertion=ASSERTION_EXPIRED,
+                login_base=f"{fake.base}/login",
+            )
+        meldung = str(fehler.exception)
+        self.assertIn("AADSTS700024", meldung)
+        # Gekürzt, aber die Kennungen bleiben: ohne sie findet der Anbieter nichts.
+        self.assertIn("Trace ID:", meldung)
+        self.assertIn("Correlation ID:", meldung)
+        self.assertNotIn("Fülltext, damit" * 5, meldung)
+        self.assertLess(len(meldung), 700)
+        self.assertNotIn(ASSERTION_EXPIRED, hochladen._scrub(meldung))
+
+    def test_lange_fehlerbeschreibung_wird_gekuerzt(self) -> None:
+        lang = "AADSTS90000: " + "x" * 900 + (
+            " Trace ID: 00000000-0000-0000-0000-0000000000aa "
+            "Correlation ID: 00000000-0000-0000-0000-0000000000bb Timestamp: 2026-01-01 00:00:00Z"
+        )
+        kurz = hochladen._kurz(lang)
+        self.assertLess(len(kurz), len(lang))
+        self.assertTrue(kurz.startswith("AADSTS90000:"))
+        for kennung in ("Trace ID:", "Correlation ID:", "0000000000bb"):
+            self.assertIn(kennung, kurz)
+
+    def test_kurze_fehlerbeschreibung_bleibt_ganz(self) -> None:
+        kurz = "AADSTS7000215: Invalid client secret provided."
+        self.assertEqual(hochladen._kurz(kurz), kurz)
 
     def test_abgelehnte_anmeldung_nennt_die_ursache(self) -> None:
         fake = self.fake()

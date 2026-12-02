@@ -23,6 +23,11 @@ SAS_SECRET = "sig=GEHEIM-1234"
 TENANT = "00000000-0000-0000-0000-000000000001"
 TOKEN = "fake-token-1234"
 
+# So muss ein föderiertes Token angekündigt werden; "abgelaufen" lehnt der
+# Fake ab und liefert eine lange Entra-Meldung mit Kennungen.
+ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+ASSERTION_EXPIRED = "abgelaufen"
+
 APP_MSI = "11111111-1111-1111-1111-111111111111"
 APP_DMG = "22222222-2222-2222-2222-222222222222"
 
@@ -190,6 +195,46 @@ class FakeIntune:
 
     def _token(self, rumpf: bytes) -> tuple[int, object, str | None]:
         felder = dict(urllib.parse.parse_qsl(rumpf.decode()))
+        if felder.get("grant_type") != "client_credentials":
+            return 400, {"error": "unsupported_grant_type"}, "application/json"
+        if felder.get("scope") != "https://graph.microsoft.com/.default":
+            return 400, {"error": "invalid_scope"}, "application/json"
+
+        assertion = felder.get("client_assertion")
+        if assertion is not None:
+            if felder.get("client_assertion_type") != ASSERTION_TYPE:
+                return (
+                    400,
+                    {
+                        "error": "invalid_client",
+                        "error_description": "AADSTS700023: client_assertion_type fehlt oder ist falsch.",
+                    },
+                    "application/json",
+                )
+            if assertion == ASSERTION_EXPIRED:
+                return (
+                    400,
+                    {
+                        "error": "invalid_client",
+                        "error_description": (
+                            "AADSTS700024: Client assertion is not within its valid time range. "
+                            + "Fülltext, damit die Kürzung greift. " * 40
+                            + "Trace ID: 00000000-0000-0000-0000-0000000000aa "
+                            "Correlation ID: 00000000-0000-0000-0000-0000000000bb "
+                            "Timestamp: 2026-01-01 00:00:00Z"
+                        ),
+                    },
+                    "application/json",
+                )
+            if "client_secret" in felder:
+                # Entweder Föderation oder Secret — beides zugleich ist falsch.
+                return (
+                    400,
+                    {"error": "invalid_request", "error_description": "AADSTS90014: zu viele Anmeldeweisen."},
+                    "application/json",
+                )
+            return 200, {"token_type": "Bearer", "expires_in": 3600, "access_token": TOKEN}, "application/json"
+
         if felder.get("client_secret") == "falsch":
             return (
                 400,
@@ -199,10 +244,12 @@ class FakeIntune:
                 },
                 "application/json",
             )
-        if felder.get("grant_type") != "client_credentials":
-            return 400, {"error": "unsupported_grant_type"}, "application/json"
-        if felder.get("scope") != "https://graph.microsoft.com/.default":
-            return 400, {"error": "invalid_scope"}, "application/json"
+        if not felder.get("client_secret"):
+            return (
+                400,
+                {"error": "invalid_client", "error_description": "AADSTS7000218: client_secret fehlt."},
+                "application/json",
+            )
         return 200, {"token_type": "Bearer", "expires_in": 3600, "access_token": TOKEN}, "application/json"
 
     def _asset(self, name: str) -> tuple[int, object, str | None]:
