@@ -595,7 +595,8 @@ pub fn tray_menu(modell: &Modell, autostart: bool, sprache: Sprache) -> Vec<Tray
 /// Was auf der Kommandozeile steht.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Argumente {
-    /// `--hintergrund`: nur Tray und Kern, das Fenster erst auf Wunsch.
+    /// `--background` (weiter auch `--hintergrund`): nur Tray und Kern, das
+    /// Fenster erst auf Wunsch.
     pub hintergrund: bool,
     /// `--headless`: nur der Kern, ohne Fenster und ohne Tray.
     pub kopflos: bool,
@@ -606,11 +607,15 @@ pub struct Argumente {
 
 /// Die Argumente lesen. Unbekanntes wird nicht bemängelt — eine Anwendung mit
 /// Tray darf ein zusätzliches `--flag` nicht am Start hindern.
+///
+/// `--hintergrund` ist der Name aus 0.11 und bleibt gültig: Autostart-Einträge
+/// von damals zeigen darauf und starten unverändert (siehe
+/// [`crate::autostart::ARGUMENT`]).
 pub fn argumente<S: AsRef<str>>(argumente: impl IntoIterator<Item = S>) -> Argumente {
     let mut werte = Argumente::default();
     for argument in argumente {
         match argument.as_ref() {
-            "--hintergrund" => werte.hintergrund = true,
+            "--background" | "--hintergrund" => werte.hintergrund = true,
             "--headless" => werte.kopflos = true,
             "--selbsttest" => werte.selbsttest = true,
             _ => {}
@@ -3375,12 +3380,16 @@ mod tests {
     #[test]
     fn argumente_lesen_hintergrund_und_kopflos() {
         assert_eq!(argumente(Vec::<&str>::new()), Argumente::default());
-        let hintergrund = argumente(["--hintergrund"]);
-        assert!(hintergrund.hintergrund);
-        assert!(
-            !hintergrund.kopflos,
-            "ein Argument schaltet nicht das andere"
-        );
+        // Beide Namen legen dasselbe um; `--hintergrund` ist der aus 0.11 und
+        // bleibt gültig, `--background` ist der englische Name.
+        for name in ["--background", "--hintergrund"] {
+            let hintergrund = argumente([name]);
+            assert!(hintergrund.hintergrund, "{name} startet im Hintergrund");
+            assert!(
+                !hintergrund.kopflos,
+                "ein Argument schaltet nicht das andere"
+            );
+        }
         let kopflos = argumente(["--headless"]);
         assert!(kopflos.kopflos);
         assert!(!kopflos.hintergrund);

@@ -187,7 +187,8 @@ checksums and the provenance still prove where the files came from.
   and `Contents/Resources/AppIcon.icns`. Bundle id
   `de.weppelmann.mcp-quiver` — the same id the client announces as its app id.
   `LSUIElement` is **false**: quiver shows a window, sits in the Dock and has a
-  menu bar; the tray icon is the second way to it, not the only one. Minimum
+  menu bar; when put away it is visible only in the menu bar (the client
+  switches the activation policy at runtime, see `docs/client.md`). Minimum
   system version 11.0, matching `MACOSX_DEPLOYMENT_TARGET`. The icon is built
   from `assets/marke/quiver-dock.png` — no new logo.
 * **Linux:** the tarball is the plain tree (`bin/quiver`, `share/…`); `.deb`
@@ -237,8 +238,8 @@ QUIVER_PROFILE="$profil" QUIVER_MCP_ADDRESS=127.0.0.1:0 QUIVER_VAULT=memory \
 ```
 
 `--headless` runs the core only. Without it the window and the tray come up;
-`--hintergrund` brings the tray alone. Port `0` lets the system pick a free
-port, so a second instance never fights with the one in use.
+`--background` (`--hintergrund` still works) brings the tray alone. Port `0`
+lets the system pick a free port, so a second instance never fights with the one in use.
 
 ## Verifying a download
 

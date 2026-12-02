@@ -48,6 +48,20 @@ rfd = "0.18"
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 tray-icon = "0.26"
 
+# Aktivierungsrichtlinie zur Laufzeit umschalten (`crates/fenster/src/auftritt.rs`):
+# mit offenem Fenster `Regular` (Dock, Cmd+Tab), weggelegt `Accessory` (nur
+# Menüleiste). Beide Kisten liegen über eframe/winit ohnehin schon im Baum,
+# es kommt also keine neue Abhängigkeit hinzu — nur ein zusätzliches Merkmal.
+# `default-features = false`: die Vorgabe von `objc2-app-kit` nimmt *alle*
+# Rahmenwerke mit (CloudKit, Core Data, Core Video …), gebraucht wird hier
+# allein `NSApplication`.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+] }
+
 # StatusNotifierItem (KDE, GNOME mit AppIndicator, Xfce …).
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.3", features = ["blocking"] }

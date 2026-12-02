@@ -102,12 +102,12 @@ npm run pruefung:anmeldung  # device sign-in → confirmation → redirect to
 
 ```bash
 cargo run -p quiver-fenster                  # the window
-cargo run -p quiver-fenster -- --hintergrund # tray and core only, no window
+cargo run -p quiver-fenster -- --background  # tray and core only, no window
 cargo run -p quiver-fenster -- --headless    # only the core, until Ctrl+C
 ```
 
 `--headless` runs the core only. Without it the window and the tray come up;
-`--hintergrund` brings the tray alone.
+`--background` brings the tray alone; the old name `--hintergrund` still works.
 
 To try the macOS bundle without touching the real profile:
 

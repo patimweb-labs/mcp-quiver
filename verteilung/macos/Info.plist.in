@@ -8,12 +8,22 @@
   * `CFBundleIdentifier` ist dieselbe Kennung, die der Client als `app_id`
     setzt (`de.weppelmann.mcp-quiver`) — auf Linux ist das die Wayland-App-Id
     und damit der Name der `.desktop`-Datei, hier der Name des Bündels.
-  * **Kein `LSUIElement`.** `true` machte aus quiver einen reinen
-    Hintergrunddienst ohne Dock-Symbol und ohne eigene Menüleiste; der Client
-    ist aber ein Fenster-Programm: er öffnet ein Fenster, Cmd+Tab und das Dock
-    zeigen ihn, und das Tray-Symbol ist nur der zweite Weg dorthin
-    (`crates/fenster/src/tray/native.rs`). `false` ist ausdrücklich gesetzt,
-    damit es eine Entscheidung bleibt und nicht aussieht wie vergessen.
+  * **`LSUIElement` bleibt `false`** — und das ist Absicht: der Client ist ein
+    Fenster-Programm, aber er lebt auch im Hintergrund. `true` machte aus
+    quiver einen reinen Hintergrunddienst ohne Dock-Symbol und ohne eigene
+    Menüleiste, *immer* — auch wenn das Fenster offen ist und man es in
+    Cmd+Tab finden möchte. Gebraucht wird beides: mit offenem Fenster
+    `NSApplicationActivationPolicyRegular` (Dock, Cmd+Tab), weggelegt
+    `Accessory` (nur die Menüleiste; das Tray-Symbol bleibt). Diese Richtlinie
+    schaltet der Client zur Laufzeit um (`crates/fenster/src/auftritt.rs`),
+    je nachdem, ob das Fenster zu sehen ist. Der Preis: der Wechsel muss
+    stimmen — bleibt er aus, steht quiver entweder immer im Dock (wie mit
+    `false` bisher) oder nie (wie mit `true`). Deshalb ist die Entscheidung
+    eine reine Funktion mit Tests, und `false` hier ist der Ausgangspunkt,
+    von dem aus umgeschaltet wird.
+  * Ein **Start im Hintergrund** (Autostart, `--background`) legt das Fenster
+    gleich weg; die Anwendung setzt die Richtlinie dann schon beim Anlegen.
+    `--hintergrund` aus 0.11 gilt weiter.
   * `LSMinimumSystemVersion` passt zu dem, was eframe/winit verlangen und was
     `MACOSX_DEPLOYMENT_TARGET` beim Bauen ist (11.0, siehe `release.yml`).
   * Autostart ist Sache des Clients (`crates/fenster/src/autostart.rs` legt den

@@ -27,13 +27,13 @@ fn schalter_legt_und_entfernt_den_eintrag() {
     let datei = autostart::datei().expect("Ziel im Testordner");
     assert!(datei.starts_with(&ordner), "{datei:?} liegt im Testordner");
 
-    // An: die Datei liegt da und startet mit `--hintergrund`.
+    // An: die Datei liegt da und startet mit `--background`.
     autostart::setzen(true).expect("einschaltbar");
     assert!(autostart::aktiv(), "Zustand kommt aus dem System");
     let text = std::fs::read_to_string(&datei).expect("lesbar");
     assert!(
         text.contains(autostart::ARGUMENT),
-        "ohne --hintergrund startet quiver mit Fenster: {text}"
+        "ohne --background startet quiver mit Fenster: {text}"
     );
     // An bleibt an (idempotent).
     autostart::setzen(true).expect("einschaltbar");

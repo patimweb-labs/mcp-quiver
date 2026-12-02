@@ -194,8 +194,9 @@ Dateien kommen.
   und `Contents/Resources/AppIcon.icns`. Bündel-Kennung
   `de.weppelmann.mcp-quiver` — dieselbe Kennung, die der Client als App-Id
   meldet. `LSUIElement` ist **false**: quiver zeigt ein Fenster, steht im Dock
-  und hat eine Menüleiste; das Tray-Symbol ist der zweite Weg dorthin, nicht
-  der einzige. Mindestsystem 11.0, passend zu `MACOSX_DEPLOYMENT_TARGET`. Das
+  und hat eine Menüleiste; weggelegt ist es nur in der Menüleiste zu sehen
+  (die Aktivierungsrichtlinie schaltet der Client zur Laufzeit um, siehe
+  `docs/client.de.md`). Mindestsystem 11.0, passend zu `MACOSX_DEPLOYMENT_TARGET`. Das
   Symbol entsteht aus `assets/marke/quiver-dock.png` — kein neues Logo.
 * **Linux:** das `.tar.gz` ist der schlichte Baum (`bin/quiver`, `share/…`);
   `.deb` und `.rpm` legen dieselben Dateien unter `/usr` ab. Die
@@ -246,8 +247,9 @@ QUIVER_PROFILE="$profil" QUIVER_MCP_ADDRESS=127.0.0.1:0 QUIVER_VAULT=memory \
 ```
 
 `--headless` startet nur den Kern. Ohne das Argument kommen Fenster und Tray,
-mit `--hintergrund` nur das Tray. Port `0` lässt das System einen freien Port
-wählen, damit eine zweite Instanz nie mit der laufenden kollidiert.
+mit `--background` (`--hintergrund` gilt weiter) nur das Tray. Port `0` lässt
+das System einen freien Port wählen, damit eine zweite Instanz nie mit der
+laufenden kollidiert.
 
 ## Einen Download prüfen
 

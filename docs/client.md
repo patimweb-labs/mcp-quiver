@@ -30,7 +30,17 @@ The tray menu shows the state (`Verbunden · 4 Tools · 1 Agent`), opens the
 window, toggles **Start at login** and quits. The same switch sits on the
 *Connection* page; whether it is on is read from the system (LaunchAgent,
 registry value or `.desktop` file), not remembered by the window. Autostart
-always starts with `--hintergrund`.
+always starts with `--background` (until 0.11: `--hintergrund`, still accepted).
+
+In the background quiver is visible **only** in the tray: no Dock icon, no
+Cmd+Tab entry, no taskbar button. With the window open it behaves like a normal
+program — Dock, Cmd+Tab and the taskbar are there so you can find it and switch
+to it. On macOS the client switches the application's activation policy at
+runtime (`Regular` with a window, `Accessory` when put away); `LSUIElement`
+stays `false`, because a fixed setting could only do one of the two. On Windows
+the put-away window takes its taskbar button with it. On Wayland a window
+cannot be hidden, so it is minimised there; on X11 and XWayland it is hidden
+like on Windows.
 
 ## Signing in
 
@@ -505,8 +515,8 @@ All optional:
 | `QUIVER_VAULT=memory` (`speicher` still works) | Keep secrets in memory instead of the vault file (for trying things out without traces) |
 | `QUIVER_TOOLS_DIR` | Folder with the programs lying flat instead of the storage in the data folder (development) |
 
-`--headless` runs the core only (until Ctrl+C); `--hintergrund` brings the tray
-without the window.
+`--headless` runs the core only (until Ctrl+C); `--background` (still also
+`--hintergrund`) brings the tray without the window.
 
 ## Troubleshooting
 
