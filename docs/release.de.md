@@ -104,9 +104,19 @@ auseinanderlaufen.
   fünf Baujobs erfolgreich waren. Die Pakete der gelungenen Läufe bleiben als
   Artefakte am Lauf. Reparieren und neu taggen (`v0.2.1`) — oder, solange der
   Tag noch nicht draußen ist, Release und Tag löschen, reparieren, neu taggen.
+  Denselben Lauf neu zu starten ist billiger: der Job `vorrat` sucht einen
+  erfolgreichen früheren Lauf auf **demselben Git-Baum**
+  (`git rev-parse HEAD^{tree}`) und die Baujobs übernehmen dessen Pakete,
+  statt sie neu zu bauen. Ein Job, der als *cancelled* ohne einen einzigen
+  Schritt endet, ist ein verhungerter Läufer und kein Fehler im Baum;
+  `wiederholen.yml` startet einen solchen Lauf einmal von selbst neu. Nicht
+  bei einem Release-Lauf aus einem Push auf `main` — dort meldet
+  release-please den Tag kein zweites Mal — den von Hand neu starten.
 * Das Abbild wurde nicht angestoßen: von Hand *Actions → Abbild → Run
   workflow* auf dem Tag starten. Der Lauf checkt den Tag aus und benennt das
   Abbild mit seiner Version.
+
+Gründe und gemessene Zahlen: [ci-zeiten.md](ci-zeiten.md).
 
 ## Was wo gebaut wird
 

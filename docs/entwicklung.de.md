@@ -20,7 +20,11 @@ cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo te
 
 `cargo test` **mit** `--workspace`: ohne das prüft Cargo nur das Wurzelpaket und
 meldet „0 passed“. Dieselben Befehle laufen in der CI
-(`.github/workflows/pruefen.yml`).
+(`.github/workflows/pruefen.yml`) — bis auf die Tests: dort laufen sie mit
+`cargo nextest run --workspace` (ein Prozess je Test, auf Windows und macOS
+Minuten schneller) und die Doktortests getrennt danach mit
+`cargo test --workspace --doc`, weil `nextest` sie nicht kennt. Lokal bleibt
+`cargo test` der kürzere Weg.
 
 `admin/` braucht zusätzlich `npm run typecheck` (`vue-tsc`) und `npm test`.
 

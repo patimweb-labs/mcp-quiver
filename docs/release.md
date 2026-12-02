@@ -100,9 +100,18 @@ the version the program reports to the server must not drift apart.
   succeeded. The packages of the successful legs stay as artifacts of the run.
   Fix the cause and tag again (`v0.2.1`); as long as the tag is not yet out,
   delete release and tag, fix, tag again.
+  Restarting the same run is cheaper: the job `vorrat` looks for a successful
+  earlier run on the **same git tree** (`git rev-parse HEAD^{tree}`) and the
+  build jobs take its packages over instead of building them again. A job that
+  ends as *cancelled* without a single step is a starved runner, not a defect:
+  `wiederholen.yml` restarts such a run once by itself. Not for a release run
+  that came from a push to `main`, though — release-please would not report the
+  tag a second time — restart that one by hand.
 * The image workflow was not started: start it by hand (*Actions → Abbild →
   Run workflow*) on the tag. It checks out the tag and tags the image with its
   version.
+
+The reasons and the measured numbers are in [ci-zeiten.md](ci-zeiten.md).
 
 ## What is built where
 

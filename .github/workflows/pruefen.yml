@@ -1,3 +1,19 @@
+# Was jeder Stand können muss: Lieferkette, Rust auf drei Plattformen, das
+# Intune-Skript, die Verwaltung mitsamt den beiden Browser-Prüfungen.
+#
+# Zwei Dinge sparen hier Zeit, ohne an einer Prüfung zu sparen:
+#
+#   1. `umfang` sieht nach, **was** sich geändert hat. Reine Doku-Änderungen
+#      starten keine Plattform-Matrix. Die Jobs selbst laufen trotzdem immer
+#      und enden grün, wenn nichts zu tun ist — ein übersprungener Job wäre im
+#      Branch-Schutz ein fehlender Pflicht-Check, ein grüner Job nicht. Ist der
+#      Umfang nicht feststellbar (neuer Zweig, fremdes Ereignis), prüft alles.
+#   2. `concurrency` bricht den vorigen Lauf desselben Pull Requests ab. Zwei
+#      Stände parallel zu bauen kostet nur Läufer, die der nächste Stand
+#      besser gebrauchen kann.
+#
+# Die Zahlen und die Gründe stehen in `docs/ci-zeiten.md`.
+
 name: Prüfen
 
 on:
@@ -5,17 +21,123 @@ on:
     branches: [main]
   pull_request:
 
+# Abbrechen gilt **nur** für Pull Requests: dort ist jeder neue Stand der
+# bessere. Auf `main` ist jeder Lauf der Stand, der gemergt wurde — der wird
+# nicht weggeworfen.
+concurrency:
+  group: pruefen-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
 jobs:
-  lieferkette:
-    runs-on: ubuntu-latest
+  # Nur lesen und rechnen: welcher Bereich ist betroffen? Die Ausgabe ist die
+  # Grundlage für die `if:` der schweren Schritte unten.
+  umfang:
+    name: Umfang
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      rust: ${{ steps.u.outputs.rust }}
+      admin: ${{ steps.u.outputs.admin }}
+      lieferkette: ${{ steps.u.outputs.lieferkette }}
+      verteilung: ${{ steps.u.outputs.verteilung }}
+      warum: ${{ steps.u.outputs.warum }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Beide Enden des Vergleichs müssen da sein; die Submodule braucht
+          # dieser Job nicht.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Geänderte Dateien einordnen
+        id: u
+        env:
+          EREIGNIS: ${{ github.event_name }}
+          VORHER: ${{ github.event.before }}
+          JETZT: ${{ github.sha }}
+          BASIS: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+
+          # Der sichere Ausgangspunkt: alles prüfen.
+          alle() {
+            {
+              echo "rust=ja"
+              echo "admin=ja"
+              echo "lieferkette=ja"
+              echo "verteilung=ja"
+              echo "warum=$1"
+            } >> "$GITHUB_OUTPUT"
+            echo "$1"
+          }
+
+          dateien=$(mktemp)
+          case "$EREIGNIS" in
+            pull_request)
+              git diff --name-only "$BASIS...$JETZT" > "$dateien" || { alle "Vergleich nicht möglich, alles prüfen"; exit 0; }
+              ;;
+            push)
+              if [ -z "$VORHER" ] || [ "$VORHER" = "0000000000000000000000000000000000000000" ]; then
+                alle "neuer Zweig, alles prüfen"; exit 0
+              fi
+              git diff --name-only "$VORHER...$JETZT" > "$dateien" || { alle "Vergleich nicht möglich, alles prüfen"; exit 0; }
+              ;;
+            *)
+              alle "Ereignis $EREIGNIS ohne Vergleichsstand, alles prüfen"; exit 0
+              ;;
+          esac
+
+          anzahl=$(wc -l < "$dateien" | tr -d ' ')
+          echo "$anzahl geänderte Datei(en):"
+          head -40 "$dateien"
+
+          urteil() { # $1 = Bereich, $2 = Muster, das ihn auslöst
+            if [ -s "$dateien" ] && grep -Eq "$2" "$dateien"; then
+              echo "$1=ja"
+            else
+              echo "$1=nein"
+            fi
+          }
+
+          {
+            # `tokens/` und `assets/marke` sind einkompiliert (build.rs bzw.
+            # include_bytes!); `deny.toml` und die Workflows ändern die Regeln.
+            urteil rust '^(crates/|Cargo\.|rust-toolchain\.toml$|\.cargo/|tokens/|assets/|deny\.toml$|\.github/workflows/)'
+            # Die Verwaltung prüft gegen den echten Server: alles, was Server,
+            # Protokoll, Domäne, Token oder sie selbst anfasst.
+            urteil admin '^(admin/|crates/|tokens/|assets/|\.github/workflows/)'
+            urteil lieferkette '^(crates/|Cargo\.|deny\.toml$|admin/|\.github/workflows/)'
+            urteil verteilung '^(verteilung/|\.github/workflows/)'
+            echo "warum=$anzahl geänderte Datei(en)"
+          } >> "$GITHUB_OUTPUT"
+
+  lieferkette:
+    name: lieferkette
+    needs: umfang
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Umfang bekannt?
+        if: needs.umfang.result != 'success'
+        run: |
+          echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
+          exit 1
+      - name: Nichts zu tun
+        if: needs.umfang.outputs.lieferkette == 'nein'
+        run: echo "Keine Änderung an Kisten, Cargo-Dateien, Regeln oder Verwaltung — die Lieferkette bleibt geprüft."
+      - uses: actions/checkout@v4
+        if: needs.umfang.outputs.lieferkette == 'ja'
         with:
           submodules: recursive
       # Sicherheitslücken (auch eingestellte Kisten), Lizenzen, Herkunft
       # (nur crates.io), doppelte Krypto-Kisten: die Regeln stehen in
       # `deny.toml`, jede Ausnahme mit Grund und Weg im Baum.
       - uses: EmbarkStudios/cargo-deny-action@v2
+        if: needs.umfang.outputs.lieferkette == 'ja'
         with:
           command: check advisories licenses sources bans
           # Dieselbe Version wie in `rust-toolchain.toml`: die Aktion liest die
@@ -23,66 +145,145 @@ jobs:
           rust-version: "1.100.0"
       # Die Verwaltung ist die zweite Hälfte der Lieferkette.
       - uses: actions/setup-node@v4
+        if: needs.umfang.outputs.lieferkette == 'ja'
         with:
           node-version: 22
       - name: npm audit
+        if: needs.umfang.outputs.lieferkette == 'ja'
         working-directory: admin
         run: npm audit --audit-level=high
 
   rust:
+    needs: umfang
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     steps:
+      - name: Umfang bekannt?
+        if: needs.umfang.result != 'success'
+        run: |
+          echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
+          exit 1
+      - name: Nichts zu tun
+        if: needs.umfang.outputs.rust == 'nein'
+        run: echo "Keine Rust-relevanten Dateien geändert (Doku und Ähnliches) — hier gibt es nichts zu bauen."
       - uses: actions/checkout@v4
+        if: needs.umfang.outputs.rust == 'ja'
         with:
           submodules: recursive
       - name: Linux-Pakete für eframe
-        if: runner.os == 'Linux'
+        if: needs.umfang.outputs.rust == 'ja' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev libdbus-1-dev
+      # Gespeichert wird nur auf `main`: ein Vorrat, den jeder Zweig
+      # überschreibt, hilft niemandem, und das Hochladen kostet gemessen bis zu
+      # 220 s (Windows) je Lauf. Gelesen wird überall — auch auf Zweigen, die
+      # von `main` abgehen.
       - uses: Swatinem/rust-cache@v2
+        if: needs.umfang.outputs.rust == 'ja'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
+        if: needs.umfang.outputs.rust == 'ja'
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --workspace --no-fail-fast
+        if: needs.umfang.outputs.rust == 'ja'
+      # `nextest` startet jeden Test in einem eigenen Prozess und verteilt die
+      # Tests **aller** Testdateien gemeinsam über alle Kerne; `cargo test`
+      # arbeitet Datei für Datei ab und wird vom langsamsten Test je Datei
+      # gebremst. Gemessen spart das auf Windows und macOS Minuten. Doktortests
+      # kennt `nextest` nicht, sie laufen deshalb getrennt danach.
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        if: needs.umfang.outputs.rust == 'ja'
+        with:
+          tool: nextest@0.9.152
+      - name: Tests (nextest)
+        if: needs.umfang.outputs.rust == 'ja'
+        run: cargo nextest run --workspace --no-fail-fast
+      - name: Doktortests
+        if: needs.umfang.outputs.rust == 'ja'
+        run: cargo test --workspace --doc
 
   verteilung:
     # Das Intune-Skript (`verteilung/intune/`) hat keine eigenen Abhängigkeiten:
     # Standardbibliothek, `openssl` und für den Ablauf ein lokaler Fake-Graph.
     # `msitools` braucht nur der echte Lauf, nicht die Tests.
+    needs: umfang
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      - name: Umfang bekannt?
+        if: needs.umfang.result != 'success'
+        run: |
+          echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
+          exit 1
+      - name: Nichts zu tun
+        if: needs.umfang.outputs.verteilung == 'nein'
+        run: echo "Keine Änderung an der Verteilung — hier gibt es nichts zu prüfen."
       - uses: actions/checkout@v4
+        if: needs.umfang.outputs.verteilung == 'ja'
         with:
           submodules: recursive
       - name: Intune-Skript prüfen
+        if: needs.umfang.outputs.verteilung == 'ja'
         run: |
           python3 -m py_compile verteilung/intune/hochladen.py
           python3 -m unittest discover -v verteilung/intune/tests
 
   admin:
+    needs: umfang
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: admin
     steps:
+      - name: Umfang bekannt?
+        if: needs.umfang.result != 'success'
+        run: |
+          echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
+          exit 1
+      - name: Nichts zu tun
+        if: needs.umfang.outputs.admin == 'nein'
+        run: echo "Keine Änderung an der Verwaltung, am Server oder an den Tokens — hier gibt es nichts zu prüfen."
       - uses: actions/checkout@v4
+        if: needs.umfang.outputs.admin == 'ja'
         with:
           submodules: recursive
       - uses: actions/setup-node@v4
+        if: needs.umfang.outputs.admin == 'ja'
         with:
           node-version: 22
       - run: npm ci
+        if: needs.umfang.outputs.admin == 'ja'
       - run: npm audit --audit-level=high
+        if: needs.umfang.outputs.admin == 'ja'
       - run: npm run typecheck
+        if: needs.umfang.outputs.admin == 'ja'
       - run: npm test
+        if: needs.umfang.outputs.admin == 'ja'
       - run: npm run build
+        if: needs.umfang.outputs.admin == 'ja'
       # Die beiden Browser-Prüfungen gegen den echten Server (Aufgabe 26,
       # Punkte 2 und 10). Chrome headless mit eigenem temporären Profil,
       # Loopback, temporärer Datenordner; kein echter Mandant.
       - run: npx playwright install --with-deps chromium
+        if: needs.umfang.outputs.admin == 'ja'
+      # Ein eigener Schlüssel: hier wird nur der Server gebaut, nicht der
+      # Test-Baum der Matrix. Gespeichert wird wie oben nur auf `main`.
+      - uses: Swatinem/rust-cache@v2
+        if: needs.umfang.outputs.admin == 'ja'
+        with:
+          shared-key: admin-server
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build -p quiver-server
+        if: needs.umfang.outputs.admin == 'ja'
         working-directory: .
       - run: npm run pruefung
+        if: needs.umfang.outputs.admin == 'ja'
       - run: npm run pruefung:anmeldung
+        if: needs.umfang.outputs.admin == 'ja'

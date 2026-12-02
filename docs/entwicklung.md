@@ -20,7 +20,11 @@ cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo te
 
 `cargo test` **with** `--workspace`: without it Cargo checks only the root
 package and reports “0 passed”. The same commands run in CI
-(`.github/workflows/pruefen.yml`).
+(`.github/workflows/pruefen.yml`) — except the tests: the CI uses
+`cargo nextest run --workspace` (one process per test, minutes faster on
+Windows and macOS) and runs the doc tests separately with
+`cargo test --workspace --doc`, because `nextest` does not know them. Locally
+`cargo test` stays the shorter path.
 
 `admin/` additionally needs `npm run typecheck` (`vue-tsc`) and `npm test`.
 
