@@ -30,7 +30,7 @@ if [ -z "$ordner" ]; then
     exit 2
 fi
 if [ -e "$ordner" ] && [ -n "$(ls -A "$ordner" 2>/dev/null)" ]; then
-    echo "FEHLER: »$ordner« ist nicht leer." >&2
+    echo "FEHLER: »${ordner}« ist nicht leer." >&2
     exit 1
 fi
 umask 077
@@ -77,7 +77,7 @@ kennung=$(openssl x509 -in quiver-signatur.pem -noout -fingerprint -sha1 |
 
 cat <<EOF
 
-Fertig: Zertifikat »$name«, gültig $tage Tage.
+Fertig: Zertifikat »${name}«, gültig $tage Tage.
 SHA-1: $kennung
 
 Repo-Secrets setzen (im Repo-Ordner, mit der GitHub-CLI):
@@ -87,5 +87,5 @@ Repo-Secrets setzen (im Repo-Ordner, mit der GitHub-CLI):
   gh secret set MACOS_SIGNING_IDENTITY     --body "$kennung"
 
 Danach quiver-signatur.p12 und das Passwort im Passwort-Manager sichern und
-den Ordner »$PWD« löschen.
+den Ordner »${PWD}« löschen.
 EOF

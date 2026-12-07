@@ -155,7 +155,7 @@ jobs:
           fi
 
           if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
-            echo "::error::Tag »$tag« passt nicht zu »v$version« aus Cargo.toml."
+            echo "::error::Tag »${tag}« passt nicht zu »v${version}« aus Cargo.toml."
             exit 1
           fi
 
@@ -299,9 +299,9 @@ jobs:
             --jq ".artifacts[] | select(.expired == false) | select(.name == \"$NAME\") | .name")
           if [ -n "$da" ]; then
             genommen=ja
-            echo "»$NAME« liegt in Lauf $LAUF und wird übernommen."
+            echo "»${NAME}« liegt in Lauf $LAUF und wird übernommen."
           else
-            echo "»$NAME« fehlt in Lauf $LAUF — dieses Paket wird gebaut."
+            echo "»${NAME}« fehlt in Lauf $LAUF — dieses Paket wird gebaut."
           fi
           echo "genommen=$genommen" >> "$GITHUB_OUTPUT"
 

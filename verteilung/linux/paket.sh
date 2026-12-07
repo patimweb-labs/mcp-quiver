@@ -45,7 +45,7 @@ case "$arch" in
         appimage_sha=$APPIMAGETOOL_SHA_AARCH64
         ;;
     *)
-        echo "FEHLER: unbekannte Architektur »$arch« (erwartet x86_64 oder aarch64)" >&2
+        echo "FEHLER: unbekannte Architektur »${arch}« (erwartet x86_64 oder aarch64)" >&2
         exit 1
         ;;
 esac
