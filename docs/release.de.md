@@ -183,6 +183,39 @@ macOS-Schritt, in dessen Umgebung kein `secrets.*` steht. Schlüsselbund und
 entschlüsseltes Zertifikat werden am Ende des Skripts gelöscht, auch wenn es
 scheitert (`trap … EXIT`).
 
+## Feste Kennung mit eigenem Zertifikat (macOS)
+
+macOS merkt sich Freigaben unter *Datenschutz & Sicherheit* und im
+Schlüsselbund an der **designated requirement** des Bündels. Ad hoc signiert
+ist das eine Prüfsumme (`cdhash H"…"`), die sich mit jedem Bau ändert: nach
+jedem Update gilt quiver als fremdes Programm, alte Freigaben bleiben als
+Leiche stehen und müssen entfernt und neu erteilt werden.
+
+Ein **selbst erstelltes** Code-Signing-Zertifikat genügt, damit die Regel
+`identifier "de.weppelmann.mcp-quiver" and certificate leaf = H"…"` lautet und
+über Updates gleich bleibt. Kein Apple-Konto, keine Kosten, keine
+Notarisierung; Gatekeeper verhält sich wie bei ad hoc (über Intune installiert
+spielt das keine Rolle).
+
+```bash
+verteilung/macos/zertifikat-erstellen.sh ~/quiver-zertifikat
+# gibt die drei `gh secret set …`-Befehle aus:
+#   MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, MACOS_SIGNING_IDENTITY (SHA-1)
+```
+
+`MACOS_SIGNING_IDENTITY` ist hier der **SHA-1-Fingerabdruck**, nicht der Name:
+macOS vertraut dem Zertifikat nicht, und `codesign` findet es dann nur über
+den Fingerabdruck. Ohne die Apple-Angaben signiert der Bau ohne gehärtete
+Laufzeit und ohne Zeitstempel. Er bricht ab, wenn ein signiertes Bündel keine
+feste Kennung trägt.
+
+* `.p12` und Passwort im Passwort-Manager sichern. Geht der Schlüssel
+  verloren, braucht es ein neues Zertifikat — und alle Freigaben müssen
+  **einmal** neu erteilt werden. Dasselbe gilt beim ersten Umstieg von ad hoc
+  auf das Zertifikat.
+* Gültigkeit zehn Jahre. Vor Ablauf ein neues erstellen (wieder einmal neu
+  freigeben).
+
 ## Was „unsigniert“ bedeutet
 
 * **macOS:** das Bündel ist ad hoc signiert (`codesign -s -`). Auf dem Rechner,
