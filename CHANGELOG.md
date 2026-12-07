@@ -8,6 +8,14 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.14.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.14.0...v0.14.1) (2026-12-07)
+
+
+### Behoben
+
+* **verteilung:** Variablen vor Sonderzeichen in Klammern ([c1576b5](https://github.com/patimweb-labs/mcp-quiver/commit/c1576b56acbfb7e27024e363e15574875856350b))
+* **verteilung:** Variablen vor Sonderzeichen in Klammern ([7e26ca0](https://github.com/patimweb-labs/mcp-quiver/commit/7e26ca01816a2a759a9a0187dca50b67e18ca15f))
+
 ## [0.14.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.13.1...v0.14.0) (2026-12-07)
 
 
