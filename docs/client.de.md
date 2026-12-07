@@ -142,7 +142,8 @@ Werkzeuge aus `tools/list` und sagt jedem verbundenen Agenten Bescheid
 (`list_changed`). Ein Aufruf danach antwortet „<Titel> ist auf diesem Gerät
 abgeschaltet – im quiver-Fenster unter Tools einschalten“, nie „unbekannt“.
 Angaben, Zugänge, Geheimnisse und die Anmeldung bleiben erhalten — nur
-*Anmelden* und *Einrichten* sind gesperrt, solange der Eintrag aus ist. Die Wahl
+*Anmelden*, *Einrichten* und *Verbindung testen* sind gesperrt, solange der
+Eintrag aus ist. Die Wahl
 überlebt Neustart, Abgleich, Änderung am Server und einen Import (**aus bleibt
 aus**; die Sicherung nimmt sie mit), und die Verwaltung zeigt „am Gerät
 abgeschaltet“ als neutralen Zustand, nicht als Problem. Agenten können nichts
@@ -161,6 +162,23 @@ Start bekommt das Tool alle Zugänge als JSON in `QUIVER_ZUGAENGE`; ein Eintrag
 ohne Zugang läuft trotzdem und meldet selbst „kein Zugang“.
 
 ![Zugänge auf der Tools-Karte](../docs/bilder/fenster-dark-zugaenge-800.png)
+
+Ein Eintrag kann einen **Testbefehl** tragen (`connectionTest`; die Verwaltung
+übernimmt ihn aus der Beschreibung des Tools). Dann trägt jede Zeile der
+Zugangsliste **Verbindung testen**, und der Angaben-Dialog eines Eintrags ohne
+Liste denselben Knopf. Ein Klick führt dasselbe Programm mit derselben Umgebung
+und denselben `${feld}`-Platzhaltern wie der Start aus und prüft die Werte **so,
+wie sie im Formular stehen** — bei Geheimnissen den eben eingegebenen Wert,
+sonst den gespeicherten. Bei mehreren Zugängen sieht das Tool nur den geprüften
+(`QUIVER_ZUGAENGE` mit einem Element). Die Frist sind 30 Sekunden; das Beenden
+des Clients bricht den Prozess ab. Exit 0 heißt grün mit den ersten drei Zeilen
+von stdout, alles andere rot mit den ersten drei Zeilen von stderr (ohne stderr
+von stdout) — jeder gespeicherte Geheimwert in diesem Text ist durch `••••`
+ersetzt. Das Ergebnis steht unter der Zeile bzw. unter dem Knopf, bis sich ein
+Wert ändert oder erneut getestet wird; während des Laufs steht dort ein
+Drehsymbol statt des Knopfs. Der Test startet nichts neu, erreicht **nie** den
+Server und steht im lokalen Protokoll wie ein Einrichtungsbefehl — ohne Werte.
+Ohne `connectionTest` gibt es keinen Knopf.
 
 Manche Felder bringen einen **Hilfe-Link** neben der Eingabe mit (Verwaltung:
 *Link-Text* und *Link-Adresse*, Platzhalter `${feld}` erlaubt — zum Beispiel
@@ -372,7 +390,8 @@ nichts einzutragen, steht auch kein Stift da — bei einer Zugangsliste führt
 **… hinzufügen** zur Liste. Was fehlt, steht in einer Zeile („Braucht Angaben:
 Pfad“), nicht zusätzlich darunter. Jeder weitere Knopf einer Karte hat seine
 eigene, benannte Wirkung: **Anmelden**, **Abmelden**, **Erneut prüfen**,
-**Einrichten**, **Abbrechen**, **Exportieren**, **Importieren**.
+**Einrichten**, **Abbrechen**, **Verbindung testen**, **Erneut testen**,
+**Exportieren**, **Importieren**.
 
 ## quiver aktualisieren
 

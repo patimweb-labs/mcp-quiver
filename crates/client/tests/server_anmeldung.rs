@@ -544,6 +544,7 @@ impl Pruefung {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
         };
         gemeinsam::eintrag_bestaetigen(&self.ordner.join("profil"), &eintrag);
         self.admin("PUT", "/admin/eintraege/echo", Some(json!(eintrag)))

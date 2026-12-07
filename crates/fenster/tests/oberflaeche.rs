@@ -265,6 +265,7 @@ fn eintrag(
         anmeldung: None,
         einrichtung: None,
         zugaenge: None,
+        verbindungstest: None,
         am_geraet_aus: false,
         unzulaessig: None,
         nicht_installiert: None,
@@ -3510,8 +3511,14 @@ fn bildschirmfoto_der_zugaenge() {
     std::fs::create_dir_all(&ziel).expect("Bilderordner");
     for thema in BILDER_THEMEN {
         for groesse in GROESSEN {
+            // Den Verbindungstest bietet der Eintrag an: so zeigt das Bild
+            // den Knopf in der Liste und im Dialog (Aufgabe 42). Ein Ergebnis
+            // steht nicht dabei – es braucht in einem schmalen Fenster mehr
+            // Platz, als der Dialog übrig hat.
+            let mut eintrag = zwei_zugaenge();
+            eintrag.verbindungstest = Some(quiver_client::Verbindungstest::default());
             let mut h = fenster(
-                modell(verbunden(), vec![zwei_zugaenge()]),
+                modell(verbunden(), vec![eintrag]),
                 Some(Seite::Tools),
                 thema,
                 groesse.masse,
@@ -5522,4 +5529,445 @@ fn bildschirmfoto_des_updates() {
             foto(&mut h, &ziel, "update", thema, groesse.px);
         }
     }
+}
+
+// ------------------------------------------------- Verbindung testen (42)
+
+/// Ein Eintrag mit Zugangsliste **und** `connectionTest` – der Knopf steht je
+/// Zeile (Aufgabe 42). `test` ist der Zustand, den das Modell meldet.
+fn test_zugaenge(test: Option<quiver_client::Verbindungstest>) -> EintragSicht {
+    let mut eintrag = zwei_zugaenge();
+    eintrag.verbindungstest = Some(test.unwrap_or_default());
+    eintrag
+}
+
+/// Ein Eintrag ohne Zugangsliste mit `connectionTest`: der Knopf steht in den
+/// Einstellungen (Angaben-Dialog).
+fn test_eintrag(test: Option<quiver_client::Verbindungstest>) -> EintragSicht {
+    let mut eintrag = eintrag(
+        "outline",
+        "Outline",
+        "Wiki lesen und schreiben.",
+        EintragZustand::Laeuft { tools: 1 },
+        vec![
+            feld("url", Quelle::Client, "Adresse der Wiki"),
+            feld("api_key", Quelle::Geheim, "Token aus Outline"),
+        ],
+    );
+    eintrag.lokale_werte = quiver_domain::werte(&[("url", "https://wiki.example.test")]);
+    eintrag.geheim_gesetzt = vec!["api_key".into()];
+    eintrag.verbindungstest = test.or(Some(quiver_client::Verbindungstest::default()));
+    eintrag
+}
+
+/// Ohne `connectionTest` gibt es keinen Knopf – hier gar keiner, dort je Zeile
+/// einer.
+#[test]
+fn der_testknopf_erscheint_nur_mit_verbindungstest() {
+    // Ein Eintrag mit Zugangsliste ohne `connectionTest`: kein Knopf.
+    let mut ohne = zwei_zugaenge();
+    ohne.verbindungstest = None;
+    let ohne_test = eintrag(
+        "dateien",
+        "Dateien",
+        "Liest Dateien.",
+        EintragZustand::Laeuft { tools: 1 },
+        Vec::new(),
+    );
+    let mut h = fenster(
+        modell(verbunden(), vec![ohne, ohne_test]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    assert!(
+        h.query_by_label("Verbindung testen").is_none(),
+        "ohne connectionTest kein Knopf"
+    );
+
+    // Mit `connectionTest`: ein Knopf je Zugang.
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(None)]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    assert_eq!(
+        h.query_all_by_label("Verbindung testen").count(),
+        2,
+        "je Zugang ein Knopf"
+    );
+    // Hand-Cursor auf dem neuen Knopf (AGENTS.md §2.12).
+    let knopf = h
+        .query_all_by_label("Verbindung testen")
+        .next()
+        .expect("Knopf");
+    knopf.hover();
+    h.run();
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        CursorIcon::PointingHand,
+        "kein Hand-Cursor auf „Verbindung testen“"
+    );
+
+    // Drei Knöpfe je Zeile dürfen die Karte in einem schmalen Fenster nicht
+    // sprengen (Aufgabe 18/42).
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(None)]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        (560.0, 460.0),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    nichts_ragt_heraus(&h, 560.0, "verbindungstest");
+}
+
+/// Ein Klick auf den Knopf der Zeile prüft genau diesen Zugang – ohne
+/// Formular, also mit den gespeicherten Werten.
+#[test]
+fn ein_klick_in_der_zeile_testet_den_zugang() {
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(None)]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    // Der erste Knopf gehört zur ersten Zeile („db-01“).
+    let knoepfe: Vec<_> = h.query_all_by_label("Verbindung testen").collect();
+    knoepfe[1].click();
+    h.run();
+    let aktionen = h.state().1.aktionen.borrow();
+    let Some(Aktion::VerbindungTesten {
+        eintrag,
+        zugang,
+        lokal,
+        geheim,
+    }) = aktionen.last()
+    else {
+        panic!("kein VerbindungTesten: {aktionen:?}");
+    };
+    assert_eq!(eintrag.als_str(), "ssh");
+    assert_eq!(zugang.as_deref(), Some("web-01"));
+    assert!(
+        lokal.is_empty() && geheim.is_empty(),
+        "die Zeile nimmt den Stand"
+    );
+}
+
+/// Während des Tests steht ein Drehsymbol statt des Knopfs; danach das
+/// Ergebnis – und der Knopf heißt „Erneut testen“.
+#[test]
+fn laeuft_dreht_und_danach_steht_das_ergebnis_unter_der_zeile() {
+    let laeuft = quiver_client::Verbindungstest {
+        zugaenge: [("db-01".to_string(), quiver_client::TestZustand::Laeuft)]
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(Some(laeuft))]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    // Der Test läuft: das Drehsymbol zeichnet immer weiter, deshalb Schritte
+    // statt `run` (das auf Ruhe wartet).
+    h.run_steps(3);
+    assert!(
+        h.query_by_label("Prüfe Verbindung …").is_some(),
+        "der laufende Test sagt das"
+    );
+    assert_eq!(
+        h.query_all_by_label("Verbindung testen").count(),
+        1,
+        "nur die andere Zeile bietet noch einen Knopf"
+    );
+
+    // Fertig: grün, drei Zeilen, und der Knopf heißt „Erneut testen“.
+    let fertig = quiver_client::Verbindungstest {
+        zugaenge: [(
+            "db-01".to_string(),
+            quiver_client::TestZustand::Ok {
+                text: "Verbindung in Ordnung\nSystem: QAS\nBenutzer: otto".into(),
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(Some(fertig))]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    assert!(
+        h.query_all(By::new().label_contains("Benutzer: otto"))
+            .count()
+            > 0,
+        "das Ergebnis steht unter der Zeile"
+    );
+    assert_eq!(
+        h.query_all_by_label("Erneut testen").count(),
+        1,
+        "nach einem Ergebnis heißt der Knopf „Erneut testen“"
+    );
+
+    // Rot: der Fehlertext steht da.
+    let fehler = quiver_client::Verbindungstest {
+        zugaenge: [(
+            "db-01".to_string(),
+            quiver_client::TestZustand::Fehler {
+                text: "Anmeldung abgelehnt: Passwort falsch".into(),
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(Some(fehler))]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    assert!(
+        h.query_all(By::new().label_contains("Passwort falsch"))
+            .count()
+            > 0,
+        "der Fehler steht unter der Zeile"
+    );
+}
+
+/// Im Angaben-Dialog prüft der Knopf die **Formularwerte**, auch wenn sie noch
+/// nicht gespeichert sind – und der Dialog bleibt offen.
+#[test]
+fn im_angaben_dialog_testet_der_knopf_die_formularwerte() {
+    let mut h = fenster(
+        modell(verbunden(), vec![test_eintrag(None)]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Bearbeiten").click();
+    h.run();
+    // Der Dialog bietet den Test an.
+    assert!(
+        h.query_by_label("Verbindung testen").is_some(),
+        "der Dialog bietet den Test an"
+    );
+    // Einen Wert im Formular ändern und ein Geheimnis eintragen.
+    if let Dialog::Werte { eingaben, .. } = &mut h.state_mut().0.sicht.dialog {
+        eingaben[0].wert = "https://neu.example.test".into();
+        eingaben[1].wert = "geheim-1234".into();
+    }
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindung testen")
+        .click();
+    h.run();
+    let aktionen = h.state().1.aktionen.borrow();
+    let Some(Aktion::VerbindungTesten {
+        eintrag,
+        zugang,
+        lokal,
+        geheim,
+    }) = aktionen.last()
+    else {
+        panic!("kein VerbindungTesten: {aktionen:?}");
+    };
+    assert_eq!(eintrag.als_str(), "outline");
+    assert!(zugang.is_none(), "der Eintrag selbst, ohne Zugangsliste");
+    assert_eq!(
+        lokal.get("url").map(|wert| wert.as_str()),
+        Some("https://neu.example.test"),
+        "die Werte im Formular gelten, nicht die gespeicherten"
+    );
+    assert_eq!(
+        geheim.get("api_key").map(|wert| wert.as_str()),
+        Some("geheim-1234"),
+        "das eingegebene Geheimnis gilt"
+    );
+    assert!(
+        matches!(h.state().0.sicht.dialog, Dialog::Werte { .. }),
+        "der Dialog bleibt offen – Testen speichert nicht"
+    );
+}
+
+/// Im Zugangs-Dialog testet der Knopf genau diesen Zugang mit den Werten im
+/// Formular.
+#[test]
+fn im_zugangs_dialog_testet_der_knopf_den_zugang_und_das_geheimnis() {
+    let mut h = fenster(
+        modell(verbunden(), vec![test_zugaenge(None)]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    // Der Stift neben „db-01“ (der Stift der Karte heißt „Bearbeiten“).
+    let stifte: Vec<_> = h.query_all_by_label("Bearbeiten").collect();
+    stifte[0].click();
+    h.run();
+    assert!(
+        matches!(&h.state().0.sicht.dialog, Dialog::Zugang { name, .. } if name == "db-01"),
+        "der Dialog gehört zu db-01"
+    );
+    if let Dialog::Zugang { eingaben, .. } = &mut h.state_mut().0.sicht.dialog {
+        eingaben[1].wert = "db-neu.example".into();
+        eingaben[3].wert = "geheim-1234".into();
+    }
+    h.run();
+    h.run();
+    // Der Knopf der Zeile steht hinter dem Dialog – der letzte gehört zum
+    // Dialog (er wird zuletzt gezeichnet).
+    let knoepfe: Vec<_> = h.query_all_by_label("Verbindung testen").collect();
+    knoepfe
+        .last()
+        .expect("der Dialog bietet den Test an")
+        .click();
+    h.run();
+    let aktionen = h.state().1.aktionen.borrow();
+    let Some(Aktion::VerbindungTesten {
+        eintrag,
+        zugang,
+        lokal,
+        geheim,
+    }) = aktionen.last()
+    else {
+        panic!("kein VerbindungTesten: {aktionen:?}");
+    };
+    assert_eq!(eintrag.als_str(), "ssh");
+    assert_eq!(zugang.as_deref(), Some("db-01"));
+    assert_eq!(
+        lokal.get("host").map(|wert| wert.as_str()),
+        Some("db-neu.example")
+    );
+    assert_eq!(
+        geheim.get("anmelde_passwort").map(|wert| wert.as_str()),
+        Some("geheim-1234")
+    );
+}
+
+/// Das Ergebnis steht auch im Dialog – unter dem Knopf.
+#[test]
+fn das_ergebnis_steht_auch_im_dialog() {
+    let test = quiver_client::Verbindungstest {
+        eintrag: Some(quiver_client::TestZustand::Ok {
+            text: "Verbindung in Ordnung\nKonto: otto".into(),
+        }),
+        ..Default::default()
+    };
+    let mut h = fenster(
+        modell(verbunden(), vec![test_eintrag(Some(test))]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Bearbeiten").click();
+    h.run();
+    assert!(
+        h.query_all(By::new().label_contains("Konto: otto")).count() > 0,
+        "das Ergebnis steht im Dialog"
+    );
+    assert_eq!(
+        h.query_all_by_label("Erneut testen").count(),
+        1,
+        "nach einem Ergebnis heißt der Knopf „Erneut testen“"
+    );
+}
+
+/// Ein abgeschalteter Eintrag bietet keinen Test an – das entscheidet das
+/// Modell, nicht die Ansicht (AGENTS.md §2.3).
+#[test]
+fn ein_abgeschalteter_eintrag_bietet_keinen_test_an() {
+    let mut eintrag = test_zugaenge(None);
+    eintrag.zustand = EintragZustand::AmGeraetAus;
+    eintrag.am_geraet_aus = true;
+    eintrag.verbindungstest = None;
+    let mut h = fenster(
+        modell(verbunden(), vec![eintrag]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+        .click();
+    h.run();
+    assert!(h.query_by_label("Verbindung testen").is_none());
+}
+
+/// Das Ergebnis gilt nur für die Werte, mit denen es entstand: ein anderer
+/// Formularwert blendet es aus, ein neu geöffneter Dialog zeigt es wieder
+/// (Aufgabe 42).
+#[test]
+fn ein_geaenderter_formularwert_blendet_das_ergebnis_aus() {
+    let test = quiver_client::Verbindungstest {
+        eintrag: Some(quiver_client::TestZustand::Fehler {
+            text: "Anmeldung abgelehnt".into(),
+        }),
+        ..Default::default()
+    };
+    let mut h = fenster(
+        modell(verbunden(), vec![test_eintrag(Some(test))]),
+        Some(Seite::Tools),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Bearbeiten").click();
+    h.run();
+    assert!(
+        h.query_all(By::new().label_contains("Anmeldung abgelehnt"))
+            .count()
+            > 0,
+        "der frische Dialog zeigt das letzte Ergebnis"
+    );
+    // Ein Wert ändert sich: das Ergebnis gilt nicht mehr.
+    if let Dialog::Werte { eingaben, .. } = &mut h.state_mut().0.sicht.dialog {
+        eingaben[0].wert = "https://anders.example.test".into();
+    }
+    h.run();
+    assert_eq!(
+        h.query_all(By::new().label_contains("Anmeldung abgelehnt"))
+            .count(),
+        0,
+        "nach einer Änderung ist das Ergebnis weg"
+    );
+    assert_eq!(
+        h.query_all_by_label("Verbindung testen").count(),
+        1,
+        "und der Knopf heißt wieder „Verbindung testen“"
+    );
 }

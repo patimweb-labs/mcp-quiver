@@ -2703,6 +2703,7 @@ mod tests {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
         }
     }
 

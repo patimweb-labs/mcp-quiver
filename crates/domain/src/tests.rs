@@ -47,6 +47,7 @@ fn eintrag(id: &str) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     }
 }
 
@@ -864,4 +865,86 @@ fn feldarten_haben_kleingeschriebene_namen_und_lesen_alte() {
         serde_json::to_value(&auswahl).unwrap(),
         serde_json::json!({"choice": {"options": [{"value": "a", "label": "A"}]}})
     );
+}
+
+/// Aufgabe 42: `connectionTest` ist der Befehl „Verbindung testen“. Er geht
+/// als `connectionTest` in die Datei, wird als `verbindungstest` auch gelesen
+/// und fehlt ganz, wenn es ihn nicht gibt (ältere Server, ältere Tools).
+#[test]
+fn verbindungstest_geht_hin_und_zurueck_und_fehlt_wenn_leer() {
+    let mut mit = eintrag("outline");
+    mit.verbindungstest = vec!["testen".into()];
+    let json = serde_json::to_value(&mit).unwrap();
+    assert_eq!(json["connectionTest"], serde_json::json!(["testen"]));
+    let gelesen: Eintrag = serde_json::from_value(json).unwrap();
+    assert_eq!(gelesen, mit);
+
+    // Der deutsche Name ist ein Alias, kein zweiter Vertrag.
+    let json = serde_json::json!({
+        "id": "outline",
+        "version": "1.0.0",
+        "title": "Outline",
+        "origin": "own",
+        "runtime": {
+            "kind": "stdio",
+            "command": "quiver-outline",
+            "arguments": [],
+            "environment": {}
+        },
+        "verbindungstest": ["testen"],
+    });
+    let gelesen: Eintrag = serde_json::from_value(json).unwrap();
+    assert_eq!(gelesen.verbindungstest, vec!["testen".to_string()]);
+
+    // Ohne den Befehl steht das Feld nicht in der Datei – so bleiben ältere
+    // Antworten byte-gleich, und ältere Clients sehen nichts Neues.
+    let ohne = serde_json::to_value(eintrag("outline")).unwrap();
+    assert!(ohne.get("connectionTest").is_none());
+    let gelesen: Eintrag = serde_json::from_value(ohne).unwrap();
+    assert!(gelesen.verbindungstest.is_empty(), "fehlt = kein Knopf");
+
+    // Eine leere Liste ist dasselbe wie „fehlt“.
+    let mut leer = eintrag("outline");
+    leer.verbindungstest = Vec::new();
+    assert!(serde_json::to_value(&leer)
+        .unwrap()
+        .get("connectionTest")
+        .is_none());
+}
+
+/// Ein Eintrag **mit** `connectionTest` ist für einen älteren Client lesbar:
+/// `Eintrag` lehnt unbekannte Felder nicht ab (kein `deny_unknown_fields`),
+/// weder in der Domäne noch in den Typen, die ihn umschließen (Soll, Satz).
+/// Der Test hält das fest, damit es nicht unbemerkt verloren geht.
+#[test]
+fn ein_eintrag_mit_fremden_feldern_bleibt_lesbar() {
+    let json = serde_json::json!({
+        "id": "outline",
+        "version": "1.0.0",
+        "title": "Outline",
+        "origin": "own",
+        "runtime": {
+            "kind": "stdio",
+            "command": "quiver-outline",
+            "arguments": [],
+            "environment": {}
+        },
+        // Ein Feld, das dieser Stand nicht kennt: es wird übergangen.
+        "somethingNewer": {"x": 1},
+    });
+    let gelesen: Eintrag = serde_json::from_value(json).expect("unbekannte Felder sind erlaubt");
+    assert_eq!(gelesen.id.als_str(), "outline");
+
+    // Dasselbe für die umschließenden Typen: SollEintrag und Soll.
+    let mut soll = SollEintrag::neu(eintrag("outline"));
+    soll.eintrag.verbindungstest = vec!["testen".into()];
+    let mut wert = serde_json::to_value(&soll).unwrap();
+    wert["unknownField"] = serde_json::json!(true);
+    let wieder: SollEintrag = serde_json::from_value(wert.clone()).expect("SollEintrag liest");
+    assert_eq!(wieder, soll);
+    let soll_neu = Soll::neu(vec![soll.clone()]);
+    let mut wert = serde_json::to_value(&soll_neu).unwrap();
+    wert["unknownField"] = serde_json::json!(true);
+    let wieder: Soll = serde_json::from_value(wert).expect("Soll liest");
+    assert_eq!(wieder, soll_neu);
 }

@@ -186,6 +186,9 @@ fn rundlauf_importieren_exportieren() {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        // Der Verbindungstest gehört in die `_meta` und kommt unverändert
+        // zurück (Aufgabe 42).
+        verbindungstest: vec!["testen".into()],
         herkunft: Herkunft::Eigen,
         laufzeit: Laufzeit::Stdio {
             befehl: "npx".into(),
@@ -227,6 +230,11 @@ fn rundlauf_importieren_exportieren() {
         json["name"],
         Value::String("io.github.patimweb-labs.quiver/wetter-eigen".into())
     );
+    assert_eq!(
+        json["_meta"][META_SCHLUESSEL]["connectionTest"],
+        serde_json::json!(["testen"]),
+        "der Befehl „Verbindung testen“ steht in der server.json (Aufgabe 42)"
+    );
     assert_eq!(json["version"], Value::String("2.1.0".into()));
     assert_eq!(
         json["packages"][0]["registryType"],
@@ -258,6 +266,7 @@ fn rundlauf_mit_unbekanntem_befehl_traegt_meta() {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     };
 
     let json = exportieren(&eintrag);

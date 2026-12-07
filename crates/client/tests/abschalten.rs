@@ -438,6 +438,7 @@ fn eintrag(p: &Pruefung, id: &str, titel: &str) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     };
     gemeinsam::eintrag_bestaetigen(&p.profil, &eintrag);
     eintrag

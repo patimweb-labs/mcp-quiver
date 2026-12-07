@@ -350,6 +350,7 @@ fn eintrag(p: &Pruefung, id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintra
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     };
     gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
     eintrag

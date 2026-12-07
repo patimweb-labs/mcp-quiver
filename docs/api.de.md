@@ -187,6 +187,7 @@ Umkehrung.
 | `anmeldung` | `signIn` | Eintrag |
 | `einrichtung` | `setup` | Eintrag, Einrichtungsstand |
 | `mehrfach` | `multiple` | Eintrag |
+| `verbindungstest` | `connectionTest` | Eintrag (Testbefehl) |
 | `art` | `kind` | Laufzeit, Feldart, Ausweis, Paket, Spur, Aktion |
 | `quelle` | `source` | Feld |
 | `pflicht` | `required` | Feld |

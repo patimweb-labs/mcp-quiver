@@ -579,6 +579,20 @@ pub struct Eintrag {
         skip_serializing_if = "Option::is_none"
     )]
     pub mehrfach: Option<Mehrfach>,
+    /// Der Befehl **„Verbindung testen“** (Aufgabe 42): eine Argumentliste für
+    /// **dasselbe** Programm mit **derselben** Umgebung und denselben
+    /// `${feld}`-Ersetzungen wie die Laufzeit – wie [`Einrichtung`] und
+    /// [`Anmeldung`]. Exit 0 heißt „die Verbindung steht“ (Text auf stdout),
+    /// alles andere ist ein Fehler (Text auf stderr). Geheimwerte erscheinen
+    /// nie in der Ausgabe. Fehlt die Liste oder ist sie leer, bietet das
+    /// Fenster keinen Knopf an.
+    #[serde(
+        rename = "connectionTest",
+        alias = "verbindungstest",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub verbindungstest: Vec<String>,
 }
 
 /// Beschreibung einer Liste von Zugängen, die der User selbst pflegt.

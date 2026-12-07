@@ -48,6 +48,7 @@ mod sse;
 mod tools;
 mod tresor;
 pub mod update;
+pub mod verbindungstest;
 pub mod vorgaben;
 mod werkzeuge;
 
@@ -79,6 +80,7 @@ pub use server_anmeldung::{Browser, SystemBrowser};
 pub use tools::{Fund, Herkunft, NichtGefunden, Suche, ORDNER_SCHALTER};
 pub use tresor::{DateiTresor, SpeicherTresor, Tresor};
 pub use update::UpdateLage;
+pub use verbindungstest::{TestZustand, Testformular, Verbindungstest};
 pub use vorgaben::Vorgaben;
 pub use werkzeuge::{Ablage, Datenorte};
 
@@ -246,6 +248,12 @@ pub struct EintragSicht {
     /// Wie es um die Einrichtung steht — `None`, wenn der Eintrag keine
     /// anbietet. Auch dieser Zustand bleibt lokal.
     pub einrichtung: Option<EinrichtZustand>,
+    /// Der Verbindungstest (Aufgabe 42) — `None`, wenn der Eintrag keinen
+    /// anbietet (`connectionTest` fehlt), er auf diesem Gerät abgeschaltet ist
+    /// oder sein Programm hier nicht liegt. Sonst, was zuletzt herauskam: für
+    /// den Eintrag selbst und je Zugang.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verbindungstest: Option<Verbindungstest>,
     /// Die Zugänge des Eintrags (Aufgabe 14) — `None`, wenn er keine
     /// Zugangsliste führt. Geheimes steht auch hier nie im Modell.
     pub zugaenge: Option<ZugaengeSicht>,
@@ -634,6 +642,13 @@ struct Stand {
     /// Abbruchsignal je laufender Einrichtung (Paket 3: „Abbrechen“ im
     /// Fenster und das Beenden des Clients räumen sie ab).
     einrichtung_abbruch: BTreeMap<EintragId, Abbruch>,
+    /// Der Verbindungstest je Eintrag (Aufgabe 42): das Ergebnis des letzten
+    /// Laufs, für den Eintrag selbst und je Zugang. Nur lokal.
+    verbindungstest: BTreeMap<EintragId, Verbindungstest>,
+    /// Läuft gerade ein Test? Höchstens einer je Eintrag **und Zugang**.
+    verbindungstest_laufend: BTreeSet<(EintragId, Option<String>)>,
+    /// Abbruchsignal je laufendem Test: das Beenden des Clients räumt ihn ab.
+    verbindungstest_abbruch: BTreeMap<(EintragId, Option<String>), Abbruch>,
     /// Frist je Werkzeugaufruf in Sekunden, je Eintrag (Paket 3).
     aufruf_fristen: BTreeMap<EintragId, u64>,
     /// Warum der Tresor nicht lesbar ist (Paket 3); `None` heißt: in Ordnung.
@@ -704,6 +719,7 @@ impl Stand {
                 &self.laeufer,
                 &self.anmeldung,
                 &self.einrichtung,
+                &self.verbindungstest,
             ),
             agenten: self
                 .agenten
@@ -859,6 +875,7 @@ fn eintraege_sicht(
     laeufer: &BTreeMap<EintragId, Laeufer>,
     anmeldung: &BTreeMap<EintragId, AnmeldeZustand>,
     einrichtung: &BTreeMap<EintragId, EinrichtZustand>,
+    verbindungstest: &BTreeMap<EintragId, Verbindungstest>,
 ) -> Vec<EintragSicht> {
     let Lokales {
         werte: lokale_werte,
@@ -913,6 +930,8 @@ fn eintraege_sicht(
             let nicht_installiert = (!aus && !nicht_fuer_system)
                 .then(|| tools::fehlt(&eintrag.eintrag.laufzeit))
                 .flatten();
+            // Kein Test, wo nichts laufen kann: die drei Fälle in einem.
+            let nicht_verfuegbar = || nicht_installiert.is_some() || nicht_fuer_system;
             EintragSicht {
                 id: id.clone(),
                 titel: eintrag.eintrag.titel.clone(),
@@ -971,6 +990,21 @@ fn eintraege_sicht(
                 }),
                 zugaenge: eintrag.eintrag.mehrfach.as_ref().map(|mehrfach| {
                     zugaenge_sicht(mehrfach, zugaenge.get(id), zugang_geheim.get(id))
+                }),
+                // Den Knopf gibt es nur, wo ein Befehl steht – und kein Test,
+                // wo nichts laufen kann: abgeschaltet, Programm fehlt, für
+                // dieses System gibt es das Programm nicht (Aufgabe 42).
+                verbindungstest: (!eintrag.eintrag.verbindungstest.is_empty()
+                    && !aus
+                    && !nicht_verfuegbar())
+                .then(|| Verbindungstest {
+                    eintrag: verbindungstest
+                        .get(id)
+                        .and_then(|test| test.eintrag.clone()),
+                    zugaenge: verbindungstest
+                        .get(id)
+                        .map(|test| test.zugaenge.clone())
+                        .unwrap_or_default(),
                 }),
                 am_geraet_aus: aus,
                 unzulaessig,
@@ -1680,6 +1714,8 @@ impl Innen {
             stand.anmeldung.clear();
             stand.einrichtung.clear();
             stand.einrichtung_laufend.clear();
+            stand.verbindungstest.clear();
+            stand.verbindungstest_laufend.clear();
             // Ohne Gerät nimmt der Server nichts mehr an – ein abgeschalteter
             // Eintrag bleibt aber abgeschaltet (Aufgabe 19).
             stand.angenommen = false;
@@ -1979,6 +2015,72 @@ impl Innen {
             stand.einrichtung.insert(id.clone(), zustand);
         }
         self.modell_schicken();
+    }
+
+    /// Den Verbindungstest eines Eintrags setzen – für den Eintrag selbst
+    /// (`zugang: None`) oder einen Zugang. Nur lokal, nie an den Server
+    /// (Aufgabe 42).
+    pub(crate) fn verbindungstest_setzen(
+        &self,
+        id: &EintragId,
+        zugang: Option<&str>,
+        zustand: TestZustand,
+    ) {
+        {
+            let mut stand = self.stand();
+            if !stand.soll.eintraege.iter().any(|e| &e.eintrag.id == id) {
+                return;
+            }
+            let test = stand.verbindungstest.entry(id.clone()).or_default();
+            match zugang {
+                Some(name) => {
+                    test.zugaenge.insert(name.to_string(), zustand);
+                }
+                None => test.eintrag = Some(zustand),
+            }
+        }
+        self.modell_schicken();
+    }
+
+    /// Einen Test beginnen. `false`, wenn für diesen Eintrag **und diesen
+    /// Zugang** schon einer läuft – dann tut ein zweiter Klick nichts
+    /// (Aufgabe 42).
+    pub(crate) fn verbindungstest_beginnen(&self, id: &EintragId, zugang: Option<&str>) -> bool {
+        let schluessel = (id.clone(), zugang.map(str::to_string));
+        {
+            let mut stand = self.stand();
+            if !stand.verbindungstest_laufend.insert(schluessel) {
+                return false;
+            }
+        }
+        self.verbindungstest_setzen(id, zugang, TestZustand::Laeuft);
+        true
+    }
+
+    /// Die Marke „läuft“ wieder freigeben; den Zustand setzt der Aufrufer, weil
+    /// nur er den Ausgang kennt.
+    pub(crate) fn verbindungstest_freigeben(&self, id: &EintragId, zugang: Option<&str>) {
+        self.stand()
+            .verbindungstest_laufend
+            .remove(&(id.clone(), zugang.map(str::to_string)));
+    }
+
+    /// Das Ergebnis eines Tests vergessen – es gilt nicht mehr, sobald der User
+    /// einen Wert ändert (Aufgabe 42).
+    pub(crate) fn verbindungstest_loeschen(&self, id: &EintragId, zugang: Option<&str>) {
+        let mut stand = self.stand();
+        let Some(test) = stand.verbindungstest.get_mut(id) else {
+            return;
+        };
+        match zugang {
+            Some(name) => {
+                test.zugaenge.remove(name);
+            }
+            None => test.eintrag = None,
+        }
+        if test.eintrag.is_none() && test.zugaenge.is_empty() {
+            stand.verbindungstest.remove(id);
+        }
     }
 
     /// Eine Einrichtung beginnen. `false`, wenn für diesen Eintrag schon eine
@@ -3532,6 +3634,9 @@ impl Kern {
             einrichtung: BTreeMap::new(),
             einrichtung_laufend: BTreeSet::new(),
             einrichtung_abbruch: BTreeMap::new(),
+            verbindungstest: BTreeMap::new(),
+            verbindungstest_laufend: BTreeSet::new(),
+            verbindungstest_abbruch: BTreeMap::new(),
             aufruf_fristen: gespeichert
                 .aufruf_fristen
                 .iter()
@@ -4237,6 +4342,69 @@ impl Kern {
         Ok(())
     }
 
+    /// **„Verbindung testen“** (Aufgabe 42): denselben Weg wie der Start des
+    /// Eintrags gehen – dasselbe Programm, dieselbe Umgebung, dieselben
+    /// `${feld}`-Ersetzungen – und nur den Zugang prüfen.
+    ///
+    /// Geprüft werden die Werte **im Formular** (auch wenn sie noch nicht
+    /// gespeichert sind); bei Geheimnissen der eingegebene Wert, sonst der
+    /// gespeicherte. Bei Einträgen mit mehreren Zugängen enthält die Umgebung
+    /// nur den geprüften Zugang. Exit 0 heißt „die Verbindung steht“ (erste
+    /// drei Zeilen von stdout), alles andere ist ein Fehler (erste drei Zeilen
+    /// von stderr, ersatzweise stdout); jeder Geheimwert im Text wird durch
+    /// `••••` ersetzt.
+    ///
+    /// Nichts davon geht an den Server, und der Test startet den Eintrag
+    /// **nicht** neu. Höchstens ein Test je Eintrag und Zugang.
+    pub async fn verbindung_testen(
+        &self,
+        eintrag: &EintragId,
+        formular: Testformular,
+    ) -> anyhow::Result<()> {
+        let soll = self.innen.soll_eintrag(eintrag).ok_or_else(|| {
+            anyhow::anyhow!("Eintrag {eintrag} ist diesem Gerät nicht zugewiesen")
+        })?;
+        if soll.eintrag.verbindungstest.is_empty() {
+            anyhow::bail!("{} bietet keinen Verbindungstest an", soll.eintrag.titel);
+        }
+        if self.aus_am_geraet(eintrag) {
+            return Err(self.abgeschaltet(eintrag));
+        }
+        if !self
+            .innen
+            .verbindungstest_beginnen(eintrag, formular.zugang.as_deref())
+        {
+            return Ok(());
+        }
+        // Der Abbruch gehört zum Lauf: das Beenden des Clients beendet ihn,
+        // statt einen Kindprozess stehen zu lassen.
+        let abbruch = Abbruch::neu();
+        self.innen
+            .stand()
+            .verbindungstest_abbruch
+            .insert((eintrag.clone(), formular.zugang.clone()), abbruch.clone());
+        let zustand = verbindungstest::ausfuehren(&self.innen, &soll, &formular, abbruch).await;
+        self.innen
+            .stand()
+            .verbindungstest_abbruch
+            .remove(&(eintrag.clone(), formular.zugang.clone()));
+        self.innen
+            .verbindungstest_freigeben(eintrag, formular.zugang.as_deref());
+        tracing::info!(
+            eintrag = %eintrag,
+            zugang = formular.zugang.as_deref().unwrap_or(""),
+            "Verbindungstest: {}",
+            match &zustand {
+                TestZustand::Laeuft => "läuft",
+                TestZustand::Ok { .. } => "in Ordnung",
+                TestZustand::Fehler { .. } => "Fehler",
+            }
+        );
+        self.innen
+            .verbindungstest_setzen(eintrag, formular.zugang.as_deref(), zustand);
+        Ok(())
+    }
+
     /// Die Einrichtung eines Eintrags im Fenster auslösen (Aufgabe 11).
     ///
     /// Der Befehl öffnet selbst die Seite im Browser und endet, wenn der User
@@ -4524,6 +4692,9 @@ impl Kern {
                 }
             }
         }
+        // Ein geänderter Wert macht das letzte Testergebnis ungültig
+        // (Aufgabe 42) – es gilt nur für die Werte, mit denen es entstand.
+        self.innen.verbindungstest_loeschen(eintrag, None);
         self.innen.speichern();
         self.innen.neu_starten(eintrag).await;
         Ok(())
@@ -4820,6 +4991,8 @@ impl Kern {
                 gesetzte_geheim.insert(feld, wert);
             }
         }
+        // Der Test galt für die alten Werte dieses Zugangs (Aufgabe 42).
+        self.innen.verbindungstest_loeschen(eintrag, Some(name));
         self.innen.speichern();
         self.innen.neu_starten(eintrag).await;
         Ok(())
@@ -4853,6 +5026,7 @@ impl Kern {
                 liste.remove(name);
             }
         }
+        self.innen.verbindungstest_loeschen(eintrag, Some(name));
         self.innen.speichern();
         self.innen.neu_starten(eintrag).await;
         Ok(())
@@ -4880,6 +5054,7 @@ impl Kern {
                 }
             }
         }
+        self.innen.verbindungstest_loeschen(eintrag, Some(name));
         self.innen.speichern();
         self.innen.neu_starten(eintrag).await;
         Ok(())
@@ -5139,6 +5314,17 @@ impl Kern {
             .cloned()
             .collect();
         for abbruch in abbrueche {
+            abbruch.abbrechen();
+        }
+        // Dasselbe für einen laufenden Verbindungstest (Aufgabe 42).
+        let tests: Vec<Abbruch> = self
+            .innen
+            .stand()
+            .verbindungstest_abbruch
+            .values()
+            .cloned()
+            .collect();
+        for abbruch in tests {
             abbruch.abbrechen();
         }
         let ids: Vec<EintragId> = self.innen.stand().laeufer.keys().cloned().collect();

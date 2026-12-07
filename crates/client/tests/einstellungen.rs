@@ -150,6 +150,7 @@ fn eintrag(id: &str, titel: &str, mehrfach: Option<Mehrfach>) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach,
+        verbindungstest: Vec::new(),
         herkunft: Herkunft::Eigen,
         laufzeit: Laufzeit::Stdio {
             befehl: "quiver-gibt-es-nicht".into(),

@@ -182,6 +182,7 @@ maps to two German names, so the translation has an inverse.
 | `anmeldung` | `signIn` | entry |
 | `einrichtung` | `setup` | entry, auth status |
 | `mehrfach` | `multiple` | entry |
+| `verbindungstest` | `connectionTest` | entry (test command) |
 | `art` | `kind` | runtime, field kind, certificate, package, audit, action |
 | `quelle` | `source` | field |
 | `pflicht` | `required` | field |

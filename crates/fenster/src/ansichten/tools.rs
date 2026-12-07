@@ -14,6 +14,7 @@ use crate::modell::{Dialog, Sicht};
 use crate::texte::{t, tf};
 use crate::thema::{self, Ton};
 use quiver_client::EintragSicht;
+use quiver_domain::Werte;
 
 pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) {
     let mut exportieren = false;
@@ -246,6 +247,8 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
     let mut zugang_neu = false;
     let mut zugang_bearbeiten: Option<String> = None;
     let mut zugang_loeschen: Option<String> = None;
+    // Welchen Zugang der User testen will (Aufgabe 42).
+    let mut test_anfordern: Option<String> = None;
     let offen = sicht.offen.contains(&eintrag.id);
     let zugaenge_offen = sicht.zugaenge_offen.contains(&eintrag.id);
 
@@ -595,6 +598,13 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
                             );
                         }
                         for zugang in &zugaenge.liste {
+                            // Der Verbindungstest je Zeile (Aufgabe 42): nur,
+                            // wo der Eintrag einen Befehl dafür trägt.
+                            let angeboten = eintrag.verbindungstest.is_some();
+                            let test = eintrag
+                                .verbindungstest
+                                .as_ref()
+                                .and_then(|test| test.zugang(&zugang.name));
                             egui::Sides::new()
                                 .height(thema::SIZE_CONTROL_SM)
                                 .shrink_left()
@@ -621,6 +631,32 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
                                         }
                                     },
                                     |ui| {
+                                        // Während des Tests steht dort ein
+                                        // Drehsymbol statt des Knopfs.
+                                        if angeboten {
+                                            match test {
+                                                Some(zustand) if zustand.ist_laeuft() => {
+                                                    ui.add(
+                                                        egui::Spinner::new()
+                                                            .size(thema::FONT_SIZE_MD),
+                                                    );
+                                                }
+                                                _ => {
+                                                    if bausteine::knopf(
+                                                        ui,
+                                                        &f,
+                                                        Icon::Stecker,
+                                                        &logik::verbindungstest_knopf(
+                                                            sprache, test,
+                                                        ),
+                                                    )
+                                                    .clicked()
+                                                    {
+                                                        test_anfordern = Some(zugang.name.clone());
+                                                    }
+                                                }
+                                            }
+                                        }
                                         if bausteine::knopf(
                                             ui,
                                             &f,
@@ -643,6 +679,22 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
                                         }
                                     },
                                 );
+                            // Das Ergebnis steht unter der Zeile, bis sich ein
+                            // Wert ändert oder erneut getestet wird
+                            // (Aufgabe 42).
+                            if let Some(zustand) = test {
+                                ui.add_space(thema::SPACE_1);
+                                let zeile = logik::verbindungstest_zeile(sprache, zustand);
+                                if zeile.laeuft {
+                                    bausteine::status_dreht(ui, &f, zeile.ton, &zeile.text);
+                                    ui.ctx().request_repaint_after(
+                                        std::time::Duration::from_millis(100),
+                                    );
+                                } else {
+                                    bausteine::absatz(ui, &f, zeile.text, zeile.ton);
+                                }
+                                ui.add_space(thema::SPACE_1);
+                            }
                         }
                     });
             }
@@ -725,6 +777,16 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
     }
     if let Some(name) = zugang_bearbeiten {
         sicht.zugang_dialog(eintrag, Some(&name));
+    }
+    if let Some(name) = test_anfordern {
+        // Die Zeile prüft die **gespeicherten** Werte des Zugangs; der Dialog
+        // nimmt die Werte im Formular (Aufgabe 42).
+        aktionen.push(Aktion::VerbindungTesten {
+            eintrag: eintrag.id.clone(),
+            zugang: Some(name),
+            lokal: Werte::new(),
+            geheim: Werte::new(),
+        });
     }
     if let Some(name) = zugang_loeschen {
         // Löschen nimmt die Geheimnisse mit – deshalb erst die Rückfrage.

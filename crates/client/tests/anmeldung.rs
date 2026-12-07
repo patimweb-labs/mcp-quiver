@@ -259,6 +259,7 @@ fn eintrag(p: &Pruefung) -> Eintrag {
         }),
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     };
     gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
     eintrag

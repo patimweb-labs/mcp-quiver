@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use eframe::egui;
 use quiver_client::protokoll::{Filter, LogFilter};
-use quiver_client::{Aufruf, Kern, KernKonfig, Modell, Zeile};
+use quiver_client::{Aufruf, Kern, KernKonfig, Modell, Testformular, Zeile};
 use quiver_domain::EintragId;
 
 use crate::app::{Aktion, KernZugang};
@@ -187,6 +187,22 @@ impl KernZugang for EchterKern {
                 Aktion::AnmeldungPruefen { eintrag } => kern.anmeldung_pruefen(&eintrag).await,
                 Aktion::EintragAbmelden { eintrag } => kern.abmelden_eintrag(&eintrag).await,
                 Aktion::EintragEinrichten { eintrag } => kern.einrichten(&eintrag).await,
+                Aktion::VerbindungTesten {
+                    eintrag,
+                    zugang,
+                    lokal,
+                    geheim,
+                } => {
+                    kern.verbindung_testen(
+                        &eintrag,
+                        Testformular {
+                            zugang,
+                            lokal,
+                            geheim,
+                        },
+                    )
+                    .await
+                }
                 Aktion::ZugangSpeichern {
                     eintrag,
                     name,

@@ -88,6 +88,9 @@ Eintrag = server.json
      ├─ laufzeit:   wasm | nativ | npx | uvx | oci | remote
      ├─ rechte:     Netz-Ziele, Dateipfade, Prozesse   (Sandbox, Freigabe)
      ├─ anmeldung:  keine | entra-delegiert(scopes) | geheimnis(feld)
+     ├─ einrichtung: Argumentliste für die Seite des Tools im Browser
+     ├─ mehrfach:   Liste gleichartiger Zugänge, die der User pflegt
+     ├─ connectionTest: Argumentliste für „Verbindung testen“ (Aufgabe 42)
      └─ felder:     je Konfig-Feld: quelle = server | client | geheim
 ```
 
@@ -452,8 +455,8 @@ Release“ mit Name, Fassung, den ersten 16 Zeichen der Prüfsumme und
 `(name, sha256)` in `<profil>/vertrauen.json` (0600) und sind **nur** über das
 Fenster setzbar – Server und MCP-Endpunkt haben keinen Weg dorthin.
 
-**Fremde Befehle** (`npx`, `uvx`, `docker`, feste Pfade, auch Anmelde- und
-Einrichtungsbefehle) starten erst nach einer einmaligen Bestätigung je
+**Fremde Befehle** (`npx`, `uvx`, `docker`, feste Pfade, auch Anmelde-,
+Einrichtungs- und Testbefehle) starten erst nach einer einmaligen Bestätigung je
 Fingerabdruck aus Programm, Argumentliste und den *Namen* der
 Umgebungsvariablen. Die Karte zeigt den vollständigen Befehl; ändert der
 Server ihn, ist es ein anderer Fingerabdruck und damit eine neue Frage.
@@ -465,6 +468,28 @@ der Befehl nicht.
 Vertrauensstelle, keine Signatur: wer das GitHub-Repo **und** den Server
 übernimmt, kann beides abstimmen. Wer nur den Server übernimmt (oder eine TLS-Stelle
 mit eigener CA davor), kommt an kein neues Programm.
+
+**Festlegung: „Verbindung testen“** (Aufgabe 42). Ein Eintrag kann einen
+Testbefehl tragen: `connectionTest`, eine Argumentliste für **dasselbe**
+Programm mit **derselben** Umgebung und denselben `${feld}`-Ersetzungen wie die
+Laufzeit – wie `einrichtung` und die drei Anmelde-Befehle. Das Fenster führt ihn
+auf einen Klick aus und zeigt das Ergebnis an der Stelle, an der der Zugang
+steht; geprüft werden die Werte **im Formular**, bei Geheimnissen der
+eingegebene Wert, sonst der gespeicherte. Bei Einträgen mit mehreren Zugängen
+enthält die Umgebung nur den geprüften Zugang (`QUIVER_ZUGAENGE` mit einem
+Element). Grenzen: 30 s, höchstens ein Test je Eintrag und Zugang, abbrechbar
+mit dem Beenden des Clients. Exit 0 heißt „die Verbindung steht“ – grün mit den
+ersten drei Zeilen von stdout; alles andere ist ein Fehler – rot mit den ersten
+drei Zeilen von stderr, ersatzweise stdout. Vorher wird **jeder** Wert eines
+Geheimfelds im Text durch `••••` ersetzt (Netz; die Tools geben ohnehin nichts
+davon aus). Das Ergebnis gilt, bis sich ein Wert ändert oder erneut getestet
+wird. Der Test startet den Eintrag **nicht** neu, geht **nie** an den Server und
+steht im lokalen Protokoll wie ein Einrichtungsbefehl (ohne Werte). Fehlt
+`connectionTest`, gibt es keinen Knopf.
+
+*Preis:* ein zweiter Befehl je Werkzeug, der gepflegt und – wie jeder fremde
+Befehl – einmal im Fenster bestätigt werden muss; und ein Ergebnis, das nur so
+gut ist wie der Test des Werkzeugs: was es nicht prüft, sieht der User nicht.
 
 ### Updates (Aufgabe 34, 39)
 
@@ -622,8 +647,8 @@ Programme.
   Aus beendet den Prozess, nimmt die Werkzeuge aus `tools/list`, meldet allen
   Agenten `list_changed` und sagt dem nächsten Aufruf, dass der Eintrag
   abgeschaltet ist – nie „unbekannt“. Angaben, Zugänge, Geheimnisse und
-  Anmeldung bleiben erhalten; nur *Anmelden* und *Einrichten* sind gesperrt,
-  solange er aus ist.
+  Anmeldung bleiben erhalten; nur *Anmelden*, *Einrichten* und *Verbindung
+  testen* sind gesperrt, solange er aus ist.
 
   Die Wahl steht als Menge von Kennungen in `state.json`
   (`disabledOnDevice`, `serde(default)`) und geht als neuer Zustand

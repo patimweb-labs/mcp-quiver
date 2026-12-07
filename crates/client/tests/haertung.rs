@@ -311,6 +311,7 @@ fn demo_eintrag(
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     };
     gemeinsam::eintrag_bestaetigen(profil, &eintrag);
     eintrag

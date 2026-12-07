@@ -5,6 +5,7 @@
 //! welchen Text er trägt, aus den Texten.
 
 use eframe::egui::{self, RichText};
+use quiver_client::TestZustand;
 use quiver_domain::{FeldArt, Werte};
 
 use crate::ansichten::{agenten, fett, text};
@@ -73,6 +74,18 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
             .unwrap_or_default(),
         _ => Werte::new(),
     };
+    // Bietet der Eintrag einen Verbindungstest an, und was stand zuletzt da
+    // (Aufgabe 42)? Er steht vor dem Zeichnen fest, weil `sicht.dialog` im
+    // `match` schon verliehen ist.
+    let test = match &sicht.dialog {
+        Dialog::Werte { eintrag, .. } | Dialog::Zugang { eintrag, .. } => sicht
+            .modell
+            .eintraege
+            .iter()
+            .find(|eintrag_sicht| &eintrag_sicht.id == eintrag)
+            .and_then(|eintrag_sicht| eintrag_sicht.verbindungstest.clone()),
+        _ => None,
+    };
     // Schon vergebene Zugangsnamen: sie entscheiden, ob ein neuer Name geht.
     let vorhandene_zugaenge: Vec<String> = match &sicht.dialog {
         Dialog::Zugang { eintrag, .. } => sicht
@@ -102,7 +115,10 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
             match &mut sicht.dialog {
                 Dialog::Keiner => {}
                 Dialog::Werte {
-                    titel, eingaben, ..
+                    eintrag,
+                    titel,
+                    eingaben,
+                    getestet,
                 } => {
                     ui.label(RichText::new(tf(sprache, "tools.werte_titel", &[titel])).heading());
                     ui.add(
@@ -272,6 +288,17 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                 }
                             }
                         });
+                    // „Verbindung testen“ (Aufgabe 42): prüft die Werte, wie
+                    // sie im Formular stehen – gespeichert wird nichts. Das
+                    // Ergebnis gilt nur für die Werte, mit denen es entstand.
+                    let (lokal, geheim) = logik::werte_splitten(eingaben);
+                    let gilt = getestet.as_ref() == Some(&(lokal.clone(), geheim.clone()));
+                    let mut testen = false;
+                    if let Some(test) = &test {
+                        ui.add_space(thema::SPACE_3);
+                        let zustand = test.eintrag.as_ref().filter(|_| gilt);
+                        testen = verbindungstest(ui, &f, sprache, zustand);
+                    }
                     let grund = logik::sperrgrund(sprache, eingaben);
                     ui.add_space(thema::SPACE_3);
                     ui.horizontal(|ui| {
@@ -298,6 +325,15 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                             abbrechen = true;
                         }
                     });
+                    if testen {
+                        *getestet = Some((lokal.clone(), geheim.clone()));
+                        aktionen.push(Aktion::VerbindungTesten {
+                            eintrag: eintrag.clone(),
+                            zugang: None,
+                            lokal,
+                            geheim,
+                        });
+                    }
                 }
                 Dialog::Koppeln { art, name } => {
                     ui.label(RichText::new(t(sprache, "agenten.koppeln")).heading());
@@ -482,6 +518,7 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                     name,
                     neu,
                     eingaben,
+                    getestet,
                     ..
                 } => {
                     let frei = *neu;
@@ -652,6 +689,18 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                                 }
                             }
                         });
+                    // „Verbindung testen“ (Aufgabe 42): die Werte dieses
+                    // Zugangs, wie sie im Formular stehen. Der Name ist dabei
+                    // der Schlüssel, unter dem das Ergebnis erscheint – und es
+                    // gilt nur für die Werte, mit denen es entstand.
+                    let (lokal, geheim) = logik::werte_splitten(eingaben);
+                    let gilt = getestet.as_ref() == Some(&(lokal.clone(), geheim.clone()));
+                    let mut testen = false;
+                    if let Some(test) = &test {
+                        ui.add_space(thema::SPACE_3);
+                        let zustand = test.zugang(zugangsname.as_str()).filter(|_| gilt);
+                        testen = verbindungstest(ui, &f, sprache, zustand);
+                    }
                     // Auch ein ungültiger Name ist ein Grund – er steht neben
                     // „Speichern“, nicht nur grau unter dem Namensfeld.
                     let grund = name_fehler
@@ -683,6 +732,15 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
                             abbrechen = true;
                         }
                     });
+                    if testen {
+                        *getestet = Some((lokal.clone(), geheim.clone()));
+                        aktionen.push(Aktion::VerbindungTesten {
+                            eintrag: eintrag.clone(),
+                            zugang: Some(zugangsname),
+                            lokal,
+                            geheim,
+                        });
+                    }
                 }
                 Dialog::ZugangEntfernen { name, einzahl, .. } => {
                     ui.label(
@@ -1242,6 +1300,33 @@ impl FokusEinmal for egui::Response {
             ui.ctx().data_mut(|d| d.insert_temp(id, true));
         }
     }
+}
+
+/// Die Zeile „Verbindung testen“ in einem Dialog (Aufgabe 42): der Knopf,
+/// solange kein Test läuft – danach das Ergebnis darunter, bis sich ein Wert
+/// ändert oder erneut getestet wird. `true` heißt: der Knopf wurde geklickt.
+fn verbindungstest(
+    ui: &mut egui::Ui,
+    f: &thema::Farben,
+    sprache: crate::texte::Sprache,
+    zustand: Option<&TestZustand>,
+) -> bool {
+    // Läuft gerade einer: Drehsymbol statt Knopf.
+    if let Some(zustand) = zustand.filter(|zustand| zustand.ist_laeuft()) {
+        let zeile = logik::verbindungstest_zeile(sprache, zustand);
+        bausteine::status_dreht(ui, f, zeile.ton, &zeile.text);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
+        return false;
+    }
+    let beschriftung = logik::verbindungstest_knopf(sprache, zustand);
+    let geklickt = bausteine::knopf(ui, f, Icon::Stecker, &beschriftung).clicked();
+    if let Some(zustand) = zustand {
+        let zeile = logik::verbindungstest_zeile(sprache, zustand);
+        ui.add_space(thema::SPACE_1);
+        bausteine::absatz(ui, f, zeile.text, zeile.ton);
+    }
+    geklickt
 }
 
 /// Ein Ordner: der Pfad und daneben der Knopf, der den Ordner-Dialog öffnet.

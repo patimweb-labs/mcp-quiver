@@ -70,6 +70,7 @@ fn eintrag() -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     }
 }
 

@@ -21,6 +21,16 @@
 //! ```
 //!
 //! - `status`: angemeldet → Konto ausgeben, Exit 0; sonst Exit 1.
+//! - `testen [modus]`: **„Verbindung testen“** (Aufgabe 42). Ohne Modus
+//!   meldet sie sich an wie ein echtes Werkzeug: „Verbindung in Ordnung“,
+//!   die Zahl der Zugänge und ihre Namen, Exit 0. `testen werte` gibt den
+//!   ersten Zugang samt seinen Werten aus (dort steht dann auch ein
+//!   Geheimwert – der Client muss ihn schwärzen), `testen fehler` schreibt
+//!   vier Zeilen nach stderr und endet mit Exit 1, `testen still` schreibt
+//!   nach stdout und endet mit Exit 1 (ersatzweise stdout), `testen felder`
+//!   gibt `QUIVER_MOCK_HOST` und `QUIVER_MOCK_PASSWORT` aus (Werte aus dem
+//!   Formular), `testen laut VAR` gibt den Wert einer Umgebungsvariablen aus,
+//!   `testen wartet <ms>` wartet und endet mit 0 (Frist und Abbruch).
 //! - `anmelden [konto]`: schreibt das Konto in die Datei, Exit 0.
 //! - `abmelden`: leert die Datei, Exit 0.
 //! - `einrichten <datei>`: schreibt „eingerichtet“ in die Datei, Exit 0 – so
@@ -47,18 +57,22 @@ fn main() -> ExitCode {
     let mut argumente = std::env::args().skip(1);
     let befehl = argumente.next().unwrap_or_default();
     let konto = argumente.next().unwrap_or_default();
+    let rest: Vec<String> = argumente.collect();
 
-    let datei = match std::env::var("QUIVER_MOCK_FILE") {
-        Ok(pfad) if !pfad.trim().is_empty() => pfad,
-        _ => {
-            eprintln!("QUIVER_MOCK_FILE fehlt");
-            return ExitCode::from(2);
-        }
+    // Nur die Befehle, die den Zustand der Attrappe lesen oder schreiben,
+    // brauchen die Datei; `testen` kommt ohne sie aus.
+    let datei = std::env::var("QUIVER_MOCK_FILE").unwrap_or_default();
+    let ohne_datei = || {
+        eprintln!("QUIVER_MOCK_FILE fehlt");
+        ExitCode::from(2)
     };
 
     match befehl.as_str() {
         "mcp" => mcp(),
         "status" => {
+            if datei.trim().is_empty() {
+                return ohne_datei();
+            }
             let angemeldet = std::fs::read_to_string(&datei)
                 .unwrap_or_default()
                 .trim()
@@ -71,7 +85,12 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
         }
+        // Der Verbindungstest (Aufgabe 42).
+        "testen" => testen(&konto, &rest),
         "anmelden" => {
+            if datei.trim().is_empty() {
+                return ohne_datei();
+            }
             if schreiben(&datei, konto.trim()) {
                 println!("angemeldet");
                 ExitCode::SUCCESS
@@ -80,6 +99,9 @@ fn main() -> ExitCode {
             }
         }
         "abmelden" => {
+            if datei.trim().is_empty() {
+                return ohne_datei();
+            }
             if schreiben(&datei, "") {
                 println!("abgemeldet");
                 ExitCode::SUCCESS
@@ -184,11 +206,117 @@ fn warten_erlaubt() -> bool {
     true
 }
 
-/// Der Inhalt von `QUIVER_ZUGAENGE`; ohne die Variable eine leere Liste.
+/// Den Inhalt von `QUIVER_ZUGAENGE`; ohne die Variable eine leere Liste.
 fn zugaenge_env() -> String {
     match std::env::var("QUIVER_ZUGAENGE") {
         Ok(wert) if !wert.trim().is_empty() => wert,
         _ => "[]".to_string(),
+    }
+}
+
+/// Die Zugangsliste, wie ein echtes Werkzeug sie liest: erst `QUIVER_ACCESS`
+/// (der neue Name), sonst `QUIVER_ZUGAENGE` (der alte, den quiver setzt).
+fn zugaenge_liste() -> Vec<serde_json::Value> {
+    let text = match std::env::var("QUIVER_ACCESS") {
+        Ok(wert) if !wert.trim().is_empty() => wert,
+        _ => zugaenge_env(),
+    };
+    serde_json::from_str::<Vec<serde_json::Value>>(&text).unwrap_or_default()
+}
+
+/// `testen`: der Verbindungstest der Attrappe (Aufgabe 42).
+///
+/// Exit 0 heißt „die Verbindung steht“ – der Text auf stdout ist die Meldung.
+/// Ein Fehler geht nach stderr, wie bei den quiver-Tools.
+fn testen(modus: &str, rest: &[String]) -> ExitCode {
+    let liste = zugaenge_liste();
+    match modus {
+        "" => {
+            // Wie ein Werkzeug, das sich wirklich anmeldet: was es sieht.
+            let namen: Vec<String> = liste
+                .iter()
+                .filter_map(|zugang| zugang.get("name").and_then(|n| n.as_str()))
+                .map(str::to_string)
+                .collect();
+            println!("Verbindung in Ordnung");
+            println!("Zugänge: {}", liste.len());
+            println!("{}", namen.join(", "));
+            ExitCode::SUCCESS
+        }
+        // Gibt die Werte des ersten Zugangs aus – dort steht ein Geheimwert,
+        // den der Client schwärzen muss.
+        "werte" => {
+            println!("Verbindung in Ordnung");
+            let Some(zugang) = liste.first() else {
+                println!("kein Zugang");
+                return ExitCode::SUCCESS;
+            };
+            let name = zugang
+                .get("name")
+                .and_then(|name| name.as_str())
+                .unwrap_or_default();
+            let werte = zugang.get("werte");
+            let holen = |feld: &str| {
+                werte
+                    .and_then(|werte| werte.get(feld))
+                    .and_then(|wert| wert.as_str())
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            println!("Angemeldet als {name} (host={})", holen("host"));
+            println!("Passwort={}", holen("passwort"));
+            ExitCode::SUCCESS
+        }
+        // Die Werte, die der Eintrag als Umgebung setzt: so prüft der Test,
+        // dass die Werte aus dem Formular kommen und nicht die gespeicherten.
+        "felder" => {
+            println!("Verbindung in Ordnung");
+            println!(
+                "host={}",
+                std::env::var("QUIVER_MOCK_HOST").unwrap_or_default()
+            );
+            println!(
+                "passwort={}",
+                std::env::var("QUIVER_MOCK_PASSWORT").unwrap_or_default()
+            );
+            ExitCode::SUCCESS
+        }
+        // Ein Fehler mit vier Zeilen auf stderr: das Fenster zeigt die ersten
+        // drei.
+        "fehler" => {
+            eprintln!("Anmeldung abgelehnt: Zertifikat nicht vertrauenswürdig");
+            eprintln!("Host: host.example.test");
+            eprintln!("Zeile 3");
+            eprintln!("Zeile 4");
+            ExitCode::from(1)
+        }
+        // Ein Fehler ohne stderr: dann gilt stdout.
+        "still" => {
+            println!("Der Benutzer ist unbekannt");
+            ExitCode::from(1)
+        }
+        // Den Wert einer Umgebungsvariablen ausgeben.
+        "laut" => {
+            let name = rest.first().cloned().unwrap_or_default();
+            let wert = std::env::var(&name).unwrap_or_default();
+            println!("Angemeldet als otto");
+            println!("{name}={wert}");
+            ExitCode::SUCCESS
+        }
+        // Warten: so lassen sich Frist und Abbruch prüfen.
+        "wartet" => {
+            let ms = rest
+                .first()
+                .and_then(|ms| ms.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            println!("gewartet");
+            ExitCode::SUCCESS
+        }
+        anderes => {
+            eprintln!("unbekannter Testmodus: {anderes}");
+            ExitCode::from(2)
+        }
     }
 }
 

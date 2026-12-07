@@ -305,6 +305,9 @@ pub struct Ausgang {
     pub code: Option<i32>,
     /// stdout, unverändert – die erste Zeile ist der Anzeigename des Kontos.
     pub ausgabe: String,
+    /// stderr – bei einem Fehler steht dort der Grund (Aufgabe 42: „Verbindung
+    /// testen“ zeigt die ersten drei Zeilen). Dieselbe Grenze wie stdout.
+    pub fehler: String,
 }
 
 /// Einen Anmelde-Befehl ausführen. stdout und stderr gehen ins Protokoll des
@@ -435,12 +438,14 @@ pub async fn befehl_laufen(
         Some(aufgabe) => aufgabe.await.unwrap_or_default(),
         None => String::new(),
     };
-    if let Some(aufgabe) = err_aufgabe {
-        let _ = aufgabe.await;
-    }
+    let fehler = match err_aufgabe {
+        Some(aufgabe) => aufgabe.await.unwrap_or_default(),
+        None => String::new(),
+    };
     Ok(Ausgang {
         code: status.code(),
         ausgabe,
+        fehler,
     })
 }
 
@@ -457,22 +462,31 @@ async fn ausgabe_lesen(id: String, stdout: tokio::process::ChildStdout) -> Strin
     ausgabe
 }
 
-/// stderr Zeile für Zeile ins Protokoll schreiben – mit Puffer und gekürzt.
+/// stderr Zeile für Zeile ins Protokoll schreiben – mit Puffer und gekürzt –
+/// und dabei einsammeln (höchstens [`AUSGABE_BYTES`]), damit der Aufrufer die
+/// ersten Zeilen zeigen kann (Aufgabe 42).
 ///
 /// Gelesen wird mit [`crate::laufzeit::zeile_begrenzt`]: eine Zeile ohne Ende
 /// füllt so nie den Speicher.
-async fn fehler_lesen(id: String, stderr: tokio::process::ChildStderr) {
+async fn fehler_lesen(id: String, stderr: tokio::process::ChildStderr) -> String {
     let mut leser = BufReader::new(stderr);
     // Der Puffer einer Zeile ([`AUSGABE_ZEILE_BYTES`]) ist kleiner als der
     // allgemeine; deshalb wird hier nach dem Lesen noch einmal gekürzt.
     let mut zeile = Vec::new();
+    let mut gesammelt = String::new();
     loop {
         match crate::laufzeit::zeile_begrenzt(&mut leser, &mut zeile).await {
             Ok(Some(_)) => {}
-            Ok(None) | Err(_) => return,
+            Ok(None) | Err(_) => return gesammelt,
         }
         let text = String::from_utf8_lossy(&zeile[..zeile.len().min(AUSGABE_ZEILE_BYTES)]);
         tracing::info!(eintrag = %id, "{}", maskieren(&kuerzen(text.trim_end())));
+        if gesammelt.len() < AUSGABE_BYTES as usize {
+            gesammelt.push_str(&text);
+            if !gesammelt.ends_with('\n') {
+                gesammelt.push('\n');
+            }
+        }
     }
 }
 
@@ -524,6 +538,7 @@ mod tests {
         Ausgang {
             code,
             ausgabe: ausgabe.to_string(),
+            fehler: String::new(),
         }
     }
 
@@ -600,6 +615,7 @@ mod tests {
                 titel: "Postfach".into(),
                 beschreibung: String::new(),
                 mehrfach: None,
+                verbindungstest: Vec::new(),
                 herkunft: quiver_domain::Herkunft::Eigen,
                 laufzeit,
                 felder,

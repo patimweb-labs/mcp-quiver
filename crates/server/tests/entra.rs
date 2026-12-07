@@ -1176,6 +1176,7 @@ impl Pruefung {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
         };
         let satz = Satz {
             id: SatzId::neu("basis"),

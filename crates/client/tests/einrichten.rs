@@ -310,6 +310,7 @@ fn eintrag(p: &Pruefung, id: &str, einrichten: Vec<String>) -> Eintrag {
         anmeldung: None,
         einrichtung: Some(Einrichtung { einrichten }),
         mehrfach: None,
+        verbindungstest: Vec::new(),
     };
     gemeinsam::eintrag_bestaetigen(&p.ordner.join("profil"), &eintrag);
     eintrag

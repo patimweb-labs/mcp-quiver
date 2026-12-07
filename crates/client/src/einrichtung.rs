@@ -135,6 +135,7 @@ mod tests {
                 titel: "Outline".into(),
                 beschreibung: String::new(),
                 mehrfach: None,
+                verbindungstest: Vec::new(),
                 herkunft: Herkunft::Eigen,
                 laufzeit,
                 felder: vec![feld("ABLAGE", Quelle::Server), feld("PFAD", Quelle::Client)],
@@ -221,6 +222,7 @@ mod tests {
         Ausgang {
             code,
             ausgabe: String::new(),
+            fehler: String::new(),
         }
     }
 
