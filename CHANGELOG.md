@@ -8,6 +8,14 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.14.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.14.1...v0.14.2) (2026-12-07)
+
+
+### Behoben
+
+* **server:** quiver-tools 0.9.0 im Server-Image ([e3a10b7](https://github.com/patimweb-labs/mcp-quiver/commit/e3a10b78c0c723b71bf611fa06891d6f4bf2c130))
+* **server:** quiver-tools 0.9.0 im Server-Image ([6e050ac](https://github.com/patimweb-labs/mcp-quiver/commit/6e050ac4ec861c1a77ae1c8e87a9594d57a25c91))
+
 ## [0.14.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.14.0...v0.14.1) (2026-12-07)
 
 
