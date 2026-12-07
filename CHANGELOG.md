@@ -8,6 +8,32 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.14.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.13.1...v0.14.0) (2026-12-07)
+
+
+### Neu
+
+* anonyme Nutzungsstatistik (Aufgabe 41) ([ebcd19a](https://github.com/patimweb-labs/mcp-quiver/commit/ebcd19a1b5a4ee840f64dd6430b3f7715be4608f))
+* anonyme Nutzungsstatistik (Aufgabe 41) ([7c15001](https://github.com/patimweb-labs/mcp-quiver/commit/7c15001ebdcc273822cd1926c8193cd428d7dca3))
+* **macos:** feste Kennung mit eigenem Zertifikat ([7ecf8a1](https://github.com/patimweb-labs/mcp-quiver/commit/7ecf8a104d77ffe0cb576f3669337878f0cbe866))
+* **macos:** feste Kennung mit eigenem Zertifikat ([98e01c7](https://github.com/patimweb-labs/mcp-quiver/commit/98e01c77242801ed98fe055f314e6fce308b980b))
+* quiver-tools 0.8.0 (Verbindungstest, ABAP-Erweiterungen) ([9fd1bf0](https://github.com/patimweb-labs/mcp-quiver/commit/9fd1bf04d7f43b77be74de4737d859fdb76a0951))
+* quiver-tools 0.8.0 (Verbindungstest, ABAP-Erweiterungen) ([3e602b6](https://github.com/patimweb-labs/mcp-quiver/commit/3e602b68393966b9120393ea5cc61790ffe94ecc))
+* Verbindung testen im Fenster (Aufgabe 42) ([2def130](https://github.com/patimweb-labs/mcp-quiver/commit/2def1306757fb722a27aaa3ef5af36608ef8472b))
+* Verbindung testen im Fenster (Aufgabe 42) ([b4f26de](https://github.com/patimweb-labs/mcp-quiver/commit/b4f26de545ed2f28810a95e3c47e564f10c851db))
+
+
+### Behoben
+
+* **ci:** Admin-Job ohne Änderung scheiterte vor dem Auschecken ([f37747f](https://github.com/patimweb-labs/mcp-quiver/commit/f37747f7ef3177159ea977ec6c3441074fd1fbba))
+* **deps:** serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650) ([e522e0e](https://github.com/patimweb-labs/mcp-quiver/commit/e522e0e9300b3306f520af77baa745745c7362d0))
+* **deps:** serde_json 1.0.157 (RUSTSEC-2026-0649/0650) ([fe83aaa](https://github.com/patimweb-labs/mcp-quiver/commit/fe83aaa8947b08b8574420652f6d4bc0b48f77df))
+
+
+### Dokumentation
+
+* Aufgabe 41 Nutzungsstatistik ([48a6736](https://github.com/patimweb-labs/mcp-quiver/commit/48a6736849ee0c5c4be330dac53bd53445d5d18b))
+
 ## [0.13.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.13.0...v0.13.1) (2026-12-02)
 
 
