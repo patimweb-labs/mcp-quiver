@@ -272,6 +272,28 @@ With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and say
 
 `.env.example` is the template.
 
+## Usage statistics
+
+In the admin UI under **Usage** the operator sees which tools are used and
+which are not. Clients count per day (UTC), entry, tool and agent and send the
+sums to `POST /api/v2/device/usage`; the server **adds** them up and discards
+the individual report.
+
+* Stored are `nutzung` (day, entry, tool, agent, calls, errors, five duration
+  classes) and `nutzung_berichte` (the report id, for idempotency). **No**
+  column names a device, user, host or session, and the report does **not**
+  write to the audit trail either.
+* Retention: sums 400 days, report ids 10 days. Cleaned up at startup and then
+  daily.
+* Throttle: at most 20 reports per device and day — in memory only; it falls
+  away with the day.
+* Turning it off: the `UsageReport` organisation policy (default on, template
+  in `verteilung/vorgaben/`, see [intune.md](intune.md)) or the switch in the
+  client window. The policy wins; when off, the client counts and sends nothing.
+
+The sums live in the same database as everything else and are therefore part of
+the backup.
+
 ## Reverse proxy
 
 Terminate TLS at the proxy, pass `Host` through unchanged, and list the proxy's
@@ -284,7 +306,7 @@ network in `QUIVER_PROXIES` (CIDR, comma separated) so the server trusts
 All state lives in `/data` (the volume):
 
 * `quiver.db` with `-wal` and `-shm` — library, sets, groups, users, devices,
-  audit trail, sessions;
+  audit trail, sessions, usage totals;
 * `schluessel` — the key that encrypts refresh tokens. **Back it up, but
   separately from the database:** without it the tokens are useless, with it
   together the backup is a credential;

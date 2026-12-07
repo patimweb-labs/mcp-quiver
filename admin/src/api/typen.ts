@@ -654,6 +654,7 @@ export type Page =
   | "groups"
   | "users"
   | "devices"
+  | "usage"
   | "my-devices"
   | "audit";
 

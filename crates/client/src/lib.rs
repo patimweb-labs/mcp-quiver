@@ -39,6 +39,7 @@ mod hilfen;
 mod laufzeit;
 pub mod migration;
 mod netz;
+pub mod nutzung;
 mod profil;
 pub mod protokoll;
 pub mod rechte;
@@ -400,6 +401,11 @@ pub enum Fortschritt {
     Fertig { geaendert: u32 },
 }
 
+/// Ein Schalter im Modell, dessen Vorgabe „an“ ist (Aufgabe 41).
+fn wahr() -> bool {
+    true
+}
+
 /// Alles, was das Fenster zeigt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Modell {
@@ -436,6 +442,11 @@ pub struct Modell {
     /// aus – dann gibt es nur Metadaten.
     #[serde(default)]
     pub protokoll_fuer_agenten: bool,
+    /// Schaltet dieser Client die anonyme Nutzungsstatistik (Aufgabe 41)?
+    /// Standard: an. Ist die Vorgabe der Firma gesetzt, entscheidet sie; das
+    /// Fenster zeigt den Haken dann gesperrt.
+    #[serde(default = "wahr")]
+    pub nutzungsstatistik: bool,
     /// Warum der Tresor nicht lesbar ist (Paket 3). Solange hier etwas steht,
     /// wird nichts geschrieben und **kein** neuer Schlüssel erzeugt; das
     /// Fenster bietet „Neu beginnen“ an.
@@ -496,6 +507,9 @@ struct Laeufer {
 /// Eine offene Sitzung eines Agenten am MCP-Endpunkt.
 struct Sitzung {
     agent: Option<String>,
+    /// Der Name aus `clientInfo` des MCP-Clients (`claude-code`, `pi`, …).
+    /// Daraus wird die feste Art für die Nutzungsstatistik (Aufgabe 41).
+    client: Option<String>,
     peer: Peer<RoleServer>,
     /// Wann diese Sitzung zuletzt benutzt wurde (Paket 3: sie läuft nach
     /// 10 Minuten ohne Nutzung ab).
@@ -667,6 +681,10 @@ struct Stand {
     angenommen: bool,
     /// Dürfen Agenten Inhalte des Protokolls sehen (Aufgabe 17)?
     protokoll_fuer_agenten: bool,
+    /// Schickt dieser Client die anonyme Nutzungsstatistik (Aufgabe 41)?
+    /// Standard: an. Die Vorgabe der Firma geht vor (siehe
+    /// [`Innen::nutzung_erlaubt`]).
+    nutzungsstatistik: bool,
     verbindung: Verbindung,
     endpunkt: String,
     /// Der Stand des Updates (Aufgabe 34).
@@ -738,6 +756,7 @@ impl Stand {
             server_url: self.server_url.clone(),
             anmeldewege: self.anmeldewege.clone(),
             protokoll_fuer_agenten: self.protokoll_fuer_agenten,
+            nutzungsstatistik: self.nutzungsstatistik,
             tresor_fehler: self.tresor_fehler.clone(),
             schluessel: self.schluessel.clone(),
             profil_hinweis: self.profil_hinweis.clone(),
@@ -765,6 +784,7 @@ impl Stand {
             agenten: self.agenten.clone(),
             soll: Some(self.soll.clone()),
             protokoll_fuer_agenten: self.protokoll_fuer_agenten,
+            usage_report: self.nutzungsstatistik,
             am_geraet_aus: self
                 .am_geraet_aus
                 .iter()
@@ -1258,6 +1278,8 @@ pub(crate) struct Innen {
     pub(crate) fertig_zeigen: AtomicBool,
     /// Wo quiver liegt und wie es installiert ist (Aufgabe 39).
     pub(crate) aufstellung: update::Aufstellung,
+    /// Die anonymen Tageszähler (Aufgabe 41), im Profil als `usage.json`.
+    pub(crate) nutzung: nutzung::Nutzung,
 }
 
 impl Innen {
@@ -1592,6 +1614,16 @@ impl Innen {
         modell.vorgaben = self.konfig.vorgaben.clone();
         // `send_replace` legt den Wert auch dann ab, wenn gerade niemand zusieht.
         self.modell.send_replace(modell);
+    }
+
+    /// Ist die anonyme Nutzungsstatistik erlaubt (Aufgabe 41)?
+    ///
+    /// Die Vorgabe der Firma geht vor: steht sie auf `false`, sendet dieser
+    /// Client nichts, auch wenn der Schalter im Fenster an ist.
+    pub(crate) fn nutzung_erlaubt(&self) -> bool {
+        self.konfig
+            .vorgaben
+            .nutzung_erlaubt(self.stand().nutzungsstatistik)
     }
 
     pub(crate) fn speichern(&self) {
@@ -3653,6 +3685,7 @@ impl Kern {
             // Der gespeicherte Stand läuft nicht an; er ist nicht angenommen.
             angenommen: false,
             protokoll_fuer_agenten: gespeichert.protokoll_fuer_agenten,
+            nutzungsstatistik: gespeichert.usage_report,
             verbindung,
             endpunkt: endpunkt.clone(),
             update: UpdateLage::Unbekannt,
@@ -3691,6 +3724,7 @@ impl Kern {
             erster_abgleich: AtomicBool::new(true),
             fertig_zeigen: AtomicBool::new(false),
             aufstellung: konfig.aufstellung.clone(),
+            nutzung: nutzung::Nutzung::neu(&konfig.profil),
         });
 
         // Geheimnisse wieder aufnehmen. Der gespeicherte Soll-Zustand läuft
@@ -3727,6 +3761,8 @@ impl Kern {
         let aufraeumen = tokio::spawn(protokoll_aufraeumen(innen.clone()));
         let sitzungen = tokio::spawn(sitzungen_lauf(innen.clone()));
         let updates = tokio::spawn(update::lauf(innen.clone()));
+        // Aufgabe 41: die Tageszähler schreiben und einmal am Tag senden.
+        let nutzungslauf = tokio::spawn(nutzung::lauf(innen.clone()));
         {
             let mut aufgaben = innen
                 .aufgaben
@@ -3738,6 +3774,7 @@ impl Kern {
             aufgaben.push(aufraeumen);
             aufgaben.push(sitzungen);
             aufgaben.push(updates);
+            aufgaben.push(nutzungslauf);
         }
 
         tracing::info!("MCP-Endpunkt für Agenten: {endpunkt}");
@@ -3808,6 +3845,41 @@ impl Kern {
         }
         self.innen.speichern();
         self.innen.modell_schicken();
+    }
+
+    /// Die anonyme Nutzungsstatistik ein- oder ausschalten (Aufgabe 41).
+    ///
+    /// Der Schalter landet in `state.json`. Ist die Firma anderer Meinung,
+    /// entscheidet ihre Vorgabe – der Haken im Fenster ist dann gesperrt.
+    pub async fn nutzungsstatistik_setzen(&self, an: bool) {
+        {
+            let mut stand = self.innen.stand();
+            if stand.nutzungsstatistik == an {
+                return;
+            }
+            stand.nutzungsstatistik = an;
+        }
+        self.innen.speichern();
+        if !an {
+            // Aus heißt aus: was schon gezählt wurde, wird nicht mehr gesendet
+            // und nicht aufbewahrt.
+            self.innen.nutzung.leeren();
+        }
+        self.innen.modell_schicken();
+    }
+
+    /// Die anonymen Tageszähler, für Prüfungen und das Fenster.
+    pub fn nutzung(&self) -> &nutzung::Nutzung {
+        &self.innen.nutzung
+    }
+
+    /// Die abgeschlossenen Tage **jetzt** senden (Aufgabe 41).
+    ///
+    /// Im Betrieb macht das die Hintergrundaufgabe; hier ist es ein Weg für
+    /// Prüfungen und für ein Fenster, das nicht warten will.
+    #[doc(hidden)]
+    pub async fn nutzung_senden(&self) -> usize {
+        nutzung::sende_faellige(&self.innen).await
     }
 
     /// Fragen, welche Anmeldewege dieser Server anbietet (Aufgabe 22).

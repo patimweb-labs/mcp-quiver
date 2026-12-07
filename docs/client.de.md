@@ -500,7 +500,7 @@ Alles bleibt auf dem Gerät: `<Profil>/logs/calls-JJJJ-MM-TT.jsonl` und
 ![Protokollseite](../docs/bilder/fenster-dark-protokoll-800.png)
 
 Alle JSON-Dateien des Clients sind **camelCase** (`localValues`,
-`disabledOnDevice`, `logForAgents`, `callTimeouts`, `durationMs`). Ein
+`disabledOnDevice`, `logForAgents`, `usageReport`, `callTimeouts`, `durationMs`). Ein
 Wahrheitswert steht überall als JSON `true`/`false`, nie als `"an"`/`"aus"`;
 alte Textwerte aus 0.7 werden beim Lesen zu Bool. Ausnahme sind allein die
 Richtliniennamen in `policy.json` (`ServerUrl`, `UpdateOffer`, …), weil sie
@@ -535,6 +535,50 @@ Server auf einem v2-Weg mit 404, ist er älter als der Client: das Fenster sagt
 (mindestens 0.8)“, laufende Tools laufen weiter, das Profil bleibt unberührt,
 und der Client versucht es periodisch erneut. Einen stillen Rückfall auf v1
 gibt es nicht.
+
+## Nutzungsstatistik
+
+Der Betreiber soll sehen, **welche Tools gut genutzt werden und welche nicht**,
+um gezielt nachzufragen, was besser werden muss. Mehr nicht: keine Auswertung von
+Personen oder Geräten.
+
+Die Seite **Verbindung** im Fenster hat dazu den Schalter *Anonyme
+Nutzungsstatistik senden* (Standard: an). Er steht in `state.json` als
+`usageReport`; die Vorgabe der Firma `UsageReport` geht vor – steht sie auf
+„aus“, zählt und sendet der Client nichts, und der Haken ist gesperrt.
+
+**Was gezählt und gesendet wird** – je Tag (UTC), Eintrag, Werkzeug und Art des
+Agenten:
+
+| Feld | Inhalt |
+| --- | --- |
+| `day` | der abgeschlossene Tag (`2026-12-06`), höchstens 7 Tage alt |
+| `entry` / `tool` | Kennung des Eintrags und Name des Werkzeugs (`abap`, `abap_read`); die eingebauten Werkzeuge zählen unter `quiver` |
+| `agent` | feste Aufzählung: `claude-code`, `claude-desktop`, `codex`, `pi`, `cursor`, `vscode`, `other` |
+| `calls` / `errors` | wie oft aufgerufen, wie oft dabei ein Fehler herauskam |
+| `duration` | Anzahl je Dauerklasse: `< 100 ms`, `< 1 s`, `< 5 s`, `< 30 s`, `≥ 30 s` |
+| `reportId` | zufällige Kennung des Berichts (UUID v4), nur damit der Server nicht doppelt zählt |
+
+**Was nicht gesendet wird:** keine Geräte-, Benutzer-, Host- oder
+Sitzungskennung, keine Argumente, keine Antworten, keine Fehlertexte, keine frei
+wählbaren Namen. Die Art des Agenten ist die **einzige** Zuordnung, die aus dem
+`clientInfo` des MCP-Clients entsteht – und sie ist eine feste Aufzählung, nie
+der Name, den sich jemand ausgedacht hat.
+
+**Wann gesendet wird:** nur **abgeschlossene** Tage, einmal am Tag, mit
+zufälligem Versatz (0–6 h nach Mitternacht UTC bzw. nach dem Start) und nur,
+wenn der Client verbunden ist. Aus dem Zeitpunkt eines Berichts lässt sich
+deshalb kein Gerät zuordnen. Nimmt der Server einen Bericht nicht an, bleibt er
+liegen und geht beim nächsten Versuch mit **derselben** `reportId` hinaus.
+
+**Wo die Zahlen liegen:** `<Profil>/usage.json`, Rechte wie `state.json`
+(`0600`, atomar geschrieben). Höchstens acht Tage; was älter ist, fällt weg. Nach
+einem angenommenen Bericht ist der Tag gelöscht. Ist die Statistik aus –
+Schalter oder Vorgabe –, wird nichts gezählt, nichts gesendet und die Datei
+gelöscht.
+
+Zählen kostet nichts: es passiert im Arbeitsspeicher, an derselben Stelle wie das
+Protokoll, und ein Fehler dabei lässt einen Werkzeugaufruf nie scheitern.
 
 ## Fenster und Layout
 

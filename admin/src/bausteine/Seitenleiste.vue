@@ -7,6 +7,7 @@
 // Bibliothek. Hier liest jede Zeile die Tokens (AGENTS.md §2.11).
 import { computed } from "vue";
 import {
+  BarChart3,
   Gauge,
   Laptop,
   Layers,
@@ -40,6 +41,7 @@ const zeichen = {
   gruppen: Users,
   benutzer: UserRound,
   geraete: Monitor,
+  nutzung: BarChart3,
   "meine-geraete": Laptop,
   pruefspur: ScrollText,
 };

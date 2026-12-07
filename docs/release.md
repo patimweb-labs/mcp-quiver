@@ -177,6 +177,34 @@ is a different step without any `secrets.*` in its environment. The keychain
 and the decoded certificate are deleted at the end of the script, also when it
 fails (`trap … EXIT`).
 
+## Stable identity with a self-made certificate (macOS)
+
+macOS remembers permissions (*Privacy & Security*, keychain) by the bundle's
+**designated requirement**. Ad hoc signed, that is a hash (`cdhash H"…"`) that
+changes with every build: after each update quiver counts as a different
+program, and permissions have to be removed and granted again.
+
+A **self-made** code-signing certificate is enough to make the requirement
+`identifier "de.weppelmann.mcp-quiver" and certificate leaf = H"…"`, which stays
+the same across updates. No Apple account, no cost, no notarization;
+Gatekeeper behaves as with ad hoc signing.
+
+```bash
+verteilung/macos/zertifikat-erstellen.sh ~/quiver-certificate
+# prints the three `gh secret set …` commands:
+#   MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, MACOS_SIGNING_IDENTITY (SHA-1)
+```
+
+Here `MACOS_SIGNING_IDENTITY` is the **SHA-1 fingerprint**, not the name: macOS
+does not trust the certificate, and `codesign` only finds it by fingerprint.
+Without the Apple secrets the build signs without hardened runtime and
+timestamp. It fails if a signed bundle lacks a stable requirement.
+
+* Keep the `.p12` and its password in a password manager. Losing the key means
+  a new certificate, and every permission has to be granted **once** again —
+  as on the first switch from ad hoc to the certificate.
+* Valid for ten years; create a new one before it expires.
+
 ## What "unsigned" means
 
 * **macOS:** the bundle is ad hoc signed (`codesign -s -`). It starts on the

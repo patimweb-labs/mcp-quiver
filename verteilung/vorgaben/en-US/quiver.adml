@@ -12,6 +12,8 @@
       <string id="AutostartHelp">Starts mcp-quiver at sign-in in the background (tray). Takes precedence over the setting in the window.</string>
       <string id="UpdateHinweis">Update hint text</string>
       <string id="UpdateHinweisHelp">Text the client shows when a newer version is published. {version} is replaced by the version. Without it, “Version {version} is available via device management” applies.</string>
+      <string id="UsageReport">Send anonymous usage statistics</string>
+      <string id="UsageReportHelp">Does the client send its anonymous daily counters to the server (task 41)? Counted per day, entry and tool are the number of calls, the number of errors, the duration as a class and the kind of agent — without device, user, host, session, argument, response or free-form name. Without a value the default is on. Off (0): nothing is counted and nothing is sent, and the switch in the window is locked.</string>
       <string id="UpdateAngebot">Install updates itself</string>
       <string id="UpdateAngebotHelp">Lets the client download and install an offered update itself. Off (0): only the notice; device management installs it. Without a value the default is on (task 39).</string>
     </stringTable>

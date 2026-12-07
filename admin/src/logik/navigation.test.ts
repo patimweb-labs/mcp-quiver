@@ -14,7 +14,7 @@ import {
 } from "./navigation";
 
 describe("Seiten", () => {
-  it("kennt acht Seiten mit Ziel und Recht", () => {
+  it("kennt neun Seiten mit Ziel und Recht", () => {
     expect(SEITEN.map((seite) => seite.id)).toEqual([
       "ueberblick",
       "bibliothek",
@@ -22,6 +22,7 @@ describe("Seiten", () => {
       "gruppen",
       "benutzer",
       "geraete",
+      "nutzung",
       "meine-geraete",
       "pruefspur",
     ]);
@@ -76,6 +77,7 @@ describe("Menü je Rolle", () => {
         "gruppen",
         "benutzer",
         "geraete",
+        "nutzung",
         "pruefspur",
       ]);
     }
@@ -86,6 +88,7 @@ describe("Menü je Rolle", () => {
     expect(darf_seite("benutzer", "bibliothek")).toBe(false);
     expect(darf_seite("benutzer", "gruppen")).toBe(false);
     expect(darf_seite("benutzer", "geraete")).toBe(false);
+    expect(darf_seite("benutzer", "nutzung")).toBe(false);
     expect(darf_seite("benutzer", "pruefspur")).toBe(false);
     expect(darf_seite("benutzer", "ueberblick")).toBe(true);
     expect(darf_seite("benutzer", "meine-geraete")).toBe(true);

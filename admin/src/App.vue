@@ -52,6 +52,7 @@ import MeineUebersicht from "./ansichten/MeineUebersicht.vue";
 import Bibliothek from "./ansichten/Bibliothek.vue";
 import Geraete from "./ansichten/Geraete.vue";
 import Gruppen from "./ansichten/Gruppen.vue";
+import Nutzung from "./ansichten/Nutzung.vue";
 import Pruefspur from "./ansichten/Pruefspur.vue";
 import Saetze from "./ansichten/Saetze.vue";
 import Ueberblick from "./ansichten/Ueberblick.vue";
@@ -89,6 +90,7 @@ const ANSICHTEN = {
   gruppen: Gruppen,
   benutzer: Benutzer,
   geraete: Geraete,
+  nutzung: Nutzung,
   "meine-geraete": Geraete,
   pruefspur: Pruefspur,
 } as const;

@@ -2,5 +2,6 @@
   "ServerUrl": "https://quiver.example.test",
   "Autostart": true,
   "UpdateNotice": "Version {version} kommt über die Geräteverwaltung",
-  "UpdateOffer": false
+  "UpdateOffer": false,
+  "UsageReport": true
 }

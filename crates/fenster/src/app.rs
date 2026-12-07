@@ -168,6 +168,9 @@ pub enum Aktion {
     /// Dürfen Agenten Inhalte im Protokoll sehen? Wird in `state.json`
     /// gespeichert (Aufgabe 17).
     ProtokollFuerAgenten { an: bool },
+    /// Anonyme Nutzungsstatistik senden? Wird in `state.json` gespeichert
+    /// (Aufgabe 41); die Vorgabe der Firma geht vor.
+    Nutzungsstatistik { an: bool },
     /// Der Tresor ist nicht lesbar: mit einem leeren beginnen (Paket 3). Die
     /// alten Dateien bleiben als `.broken-<time>` liegen.
     TresorNeuBeginnen,

@@ -27,7 +27,8 @@ they are.
 
 | File | Examples |
 | --- | --- |
-| `state.json` | `serverUrl`, `localValues`, `disabledOnDevice`, `logForAgents`, `callTimeouts`, `tokenHash` |
+| `state.json` | `serverUrl`, `localValues`, `disabledOnDevice`, `logForAgents`, `usageReport`, `callTimeouts`, `tokenHash` |
+| `usage.json` | `version`, `days`, `rows`, `reportId` (the anonymous daily counters) |
 | `ui.json` | `theme`, `language` |
 | `trust.json` | `programs`, `commands` |
 | `update-pending.json` | `target`, `backup`, `attempts` |
@@ -67,9 +68,52 @@ Bearer …`), `session` = session cookie, `right` = required right.
 | POST | `/geraet/abmelden` | `/device/sign-out` | device |
 | GET | `/geraet/updates` | `/device/updates` | device |
 | GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | device |
+| POST | `/geraet/nutzung` | `/device/usage` | device |
 
 The SSE event is called `soll` in v1 and `desired` in v2. Its payload is the
 revision.
+
+`POST /geraet/nutzung` takes the **anonymous daily counters** of a completed day
+and answers `204`:
+
+```jsonc
+{
+  "reportId": "9f8c1b2e-4a5d-4c3b-8e7f-0a1b2c3d4e5f", // UUID v4, for idempotency only
+  "day": "2026-12-06",                                 // UTC, at most 7 days old
+  "rows": [
+    {
+      "entry": "abap",                                 // entry id or `quiver`
+      "tool": "abap_read",                             // [a-z0-9_]{1,128}
+      "agent": "claude-code",                          // fixed enumeration
+      "calls": 12,
+      "errors": 1,
+      "duration": [3, 6, 2, 1, 0]                      // count per duration class
+    }
+  ]
+}
+```
+
+The agent is a **fixed enumeration**: `claude-code`, `claude-desktop`, `codex`,
+`pi`, `cursor`, `vscode`, `other`. The duration classes are additive:
+`< 100 ms`, `< 1 s`, `< 5 s`, `< 30 s`, `≥ 30 s`; their sum is `calls`.
+Built-in tools (`quiver__…`) count under the entry `quiver`.
+
+Rejected with `400`: a day in the future or older than seven days, more than
+2000 rows, a body over 256 KiB, a tool name outside the pattern,
+`errors > calls`, the sum of the duration classes ≠ `calls`, an unknown agent.
+An **unknown entry** is not an error: the row is dropped and the rest is
+counted. The same `reportId` counts **once** within ten days (`204` without
+counting again). At most 20 reports per device and day, otherwise `429`.
+
+The server stores sums only and **nothing** about the device — see
+[usage statistics](betrieb.md#usage-statistics).
+
+`GET /admin/nutzung` (v2 `/admin/usage`) answers with `{start, end, entries,
+agents, unused}`: per entry and tool `calls`, `errors`, `duration` (five
+classes) and `days` (the history per day), per agent the sum `calls`, and the
+library entries **without** a call in the period. The **error rate** is not in
+the body: it is `errors / calls`, a pure calculation, and is computed in the
+admin UI — so it does not exist twice.
 
 ### Device sign-in by approval (v2 only)
 
@@ -147,6 +191,7 @@ the open path, and length limits on every field (name ≤ 80, version ≤ 64,
 | PUT | `/admin/benutzer/{oid}/gruppen/{gruppe}` | `/admin/users/{oid}/groups/{group}` | manage users |
 | GET | `/admin/pruefspur` | `/admin/audit` | see audit |
 | GET | `/admin/pruefspur/stand` | `/admin/audit/status` | see audit |
+| GET | `/admin/nutzung` | `/admin/usage` | manage, `?from=YYYY-MM-DD&to=YYYY-MM-DD` |
 
 ### Browser pages of sign-in
 
@@ -252,6 +297,13 @@ maps to two German names, so the translation has an inverse.
 | `akteur` | `actor` | audit entry |
 | `anzahl` | `count` | audit entry |
 | `unveraendert` / `zeilen` | `unchanged` / `lines` | audit status |
+| `anfang` / `ende` | `start` / `end` | usage status (the queried period) |
+| `agenten` | `agents` | usage status |
+| `ungenutzt` | `unused` | usage status |
+| `werkzeug` | `tool` | usage row |
+| `aufrufe` / `fehlerzahl` | `calls` / `errors` | usage row |
+| `dauer` | `duration` | usage row (duration classes) |
+| `tag` / `tage` | `day` / `days` | usage report, history |
 
 Names that are identical in both versions (`id`, `name`, `version`, `code`,
 `email`, `text`, `url`, `sha256`, `system`, `arch`, `entra`, `tools`,
