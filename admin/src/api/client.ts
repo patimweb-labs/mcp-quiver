@@ -41,6 +41,7 @@ import type {
   MeinGeraetAendern,
   MeinProfil,
   MeinTool,
+  NutzungStand,
   PruefspurEintrag,
   PruefspurStand,
   Rolle,
@@ -645,5 +646,17 @@ export class Client {
   /** Hängen die Zeilen der Prüfspur aneinander? */
   pruefspurStand(): Promise<PruefspurStand> {
     return anfrage<PruefspurStand>(`${API_BASIS}/admin/audit/status`);
+  }
+
+  // ------------------------------------------------- Nutzungsstatistik (41)
+
+  /**
+   * `GET /admin/usage?from=…&to=…`: welche Werkzeuge in diesem Zeitraum
+   * benutzt wurden – als Summe, ohne Gerät und ohne Person.
+   */
+  nutzung(von: string, bis: string): Promise<NutzungStand> {
+    return anfrage<NutzungStand>(
+      `${API_BASIS}/admin/usage?from=${pfad(von)}&to=${pfad(bis)}`,
+    );
   }
 }

@@ -26,7 +26,7 @@ pub struct Agent {
 }
 
 /// Der gespeicherte Stand.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Profil {
     /// Adresse des Servers, z. B. `http://127.0.0.1:8080`.
     #[serde(
@@ -86,6 +86,11 @@ pub struct Profil {
         skip_serializing_if = "Option::is_none"
     )]
     pub soll: Option<Soll>,
+    /// Schickt dieser Client die anonyme Nutzungsstatistik (Aufgabe 41)?
+    /// Standard: an – deshalb `default = "wahr"`, damit eine alte
+    /// `state.json` ohne dieses Feld weiter „an“ bedeutet.
+    #[serde(rename = "usageReport", alias = "nutzungsstatistik", default = "wahr")]
+    pub usage_report: bool,
     /// Dürfen Agenten Inhalte im Protokoll sehen (Aufgabe 17)? Standard: aus.
     #[serde(
         rename = "logForAgents",
@@ -122,9 +127,39 @@ pub struct Profil {
     pub update: Option<serde_json::Value>,
 }
 
+/// Der leere Stand – **mit** den Vorgaben, die „an“ heißen.
+///
+/// `derive(Default)` wäre hier falsch: es setzt jeden Schalter auf `false` und
+/// damit die anonyme Nutzungsstatistik (Aufgabe 41) auf „aus“, obwohl ihre
+/// Vorgabe „an“ ist. Serde allein hilft nicht, weil ein frisches Profil gar
+/// nicht gelesen wird.
+impl Default for Profil {
+    fn default() -> Self {
+        Self {
+            server_url: None,
+            geraet: None,
+            benutzer: None,
+            lokale_werte: BTreeMap::new(),
+            zugaenge: BTreeMap::new(),
+            agenten: Vec::new(),
+            soll: None,
+            usage_report: true,
+            protokoll_fuer_agenten: false,
+            am_geraet_aus: BTreeSet::new(),
+            aufruf_fristen: BTreeMap::new(),
+            update: None,
+        }
+    }
+}
+
 /// Nur schreiben, wenn der Schalter an ist.
 fn is_false(wert: &bool) -> bool {
     !*wert
+}
+
+/// Ein Schalter, dessen Vorgabe „an“ ist (Aufgabe 41).
+fn wahr() -> bool {
+    true
 }
 
 impl Profil {

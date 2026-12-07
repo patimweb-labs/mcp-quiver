@@ -104,6 +104,9 @@ pub const ROUTEN: &[Route] = &[
     geraet("POST", "/api/v1/geraet/abmelden"),
     geraet("GET", "/api/v1/geraet/updates"),
     geraet("GET", "/api/v1/geraet/updates/paket/{name}"),
+    // Aufgabe 41: das Gerät schickt seine anonymen Tageszähler. Der Server
+    // merkt sich nur die Summen; wer berichtet hat, steht nirgends.
+    geraet("POST", "/api/v1/geraet/nutzung"),
     // Angemeldet: die eigene Sitzung beenden darf jeder.
     Route {
         methode: "POST",
@@ -151,6 +154,9 @@ pub const ROUTEN: &[Route] = &[
     recht("GET", "/api/v1/admin/ueberblick", Recht::Verwalten),
     recht("GET", "/api/v1/admin/updates", Recht::Verwalten),
     recht("GET", "/api/v1/admin/programme", Recht::Verwalten),
+    // Aufgabe 41: die Summen der Nutzungsstatistik. Nur die Verwaltung sieht
+    // sie; ein Gerät kann nur seine eigenen Zähler schicken.
+    recht("GET", "/api/v1/admin/nutzung", Recht::Verwalten),
     recht("GET", "/api/v1/admin/entra-schluessel", Recht::Verwalten),
     recht("GET", "/api/v1/admin/entra-gruppen", Recht::Verwalten),
     recht("PUT", "/api/v1/admin/entra-gruppen/{id}", Recht::Verwalten),

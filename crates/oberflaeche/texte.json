@@ -407,6 +407,30 @@
     "de": "Der Eintrag liegt im System; der Haken zeigt, was dort steht. „Beenden“ steht im Tray-Menü.",
     "en": "The entry lives in the system; the checkmark shows what is there. “Quit” is in the tray menu."
   },
+  "nutzung.titel": {
+    "de": "Anonyme Nutzungsstatistik",
+    "en": "Anonymous usage statistics"
+  },
+  "nutzung.sub": {
+    "de": "Welche Werkzeuge genutzt werden und welche nicht – als Zahl, ohne Gerät und ohne Person.",
+    "en": "Which tools are used and which are not – as numbers, without device or person."
+  },
+  "nutzung.haken": {
+    "de": "Anonyme Nutzungsstatistik senden",
+    "en": "Send anonymous usage statistics"
+  },
+  "nutzung.hinweis": {
+    "de": "Gesendet werden je Tag, Eintrag und Werkzeug: die Zahl der Aufrufe, die Zahl der Fehler, die Dauer als Klasse (< 100 ms, < 1 s, < 5 s, < 30 s, ≥ 30 s) und die Art des Agenten (z. B. claude-code). Nicht gesendet werden Geräte, Benutzer, Rechner, Sitzungen, Argumente, Antworten, Fehlertexte oder freie Namen. Nur abgeschlossene Tage, einmal am Tag mit zufälligem Versatz.",
+    "en": "Sent per day, entry and tool: the number of calls, the number of errors, the duration as a class (< 100 ms, < 1 s, < 5 s, < 30 s, ≥ 30 s) and the kind of agent (e.g. claude-code). Not sent are devices, users, hosts, sessions, arguments, responses, error texts or free-form names. Only completed days, once a day with a random offset."
+  },
+  "nutzung.vorgabe": {
+    "de": "von deiner Firma vorgegeben",
+    "en": "set by your organisation"
+  },
+  "nutzung.aus": {
+    "de": "Aus: es wird nichts gezählt und nichts gesendet.",
+    "en": "Off: nothing is counted and nothing is sent."
+  },
   "anmeldung.noetig": {
     "de": "Nicht angemeldet",
     "en": "Not signed in"

@@ -42,7 +42,10 @@ Intune → **Devices** → **Configuration** → **Create** → **Custom** (Wind
   * *Update hint text*: e.g. `Version {version} is available via device
     management`,
   * *Install updates itself*: off, if the client must **not** offer the update
-    (then only the hint; Intune installs it).
+    (then only the hint; Intune installs it),
+  * *Send anonymous usage statistics*: on (default) or off. Off means: the
+    client counts nothing and sends nothing, and the switch in the window is
+    locked.
 
 The values land in `HKLM\Software\Policies\mcp-quiver`; quiver only reads them.
 > Since 0.8 the values are called `UpdateNotice` and `UpdateOffer`; the previous
@@ -53,9 +56,10 @@ The values land in `HKLM\Software\Policies\mcp-quiver`; quiver only reads them.
 
 The policy names are the **one exception** to the JSON rule: JSON in the client
 is camelCase, while `policy.json` and the registry keep the names of the ADMX
-template (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`).
+template (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`,
+`UsageReport`).
 
-No ADMX? A single registry template with the same four values does the same.
+No ADMX? A single registry template with the same values does the same.
 
 ## macOS
 
@@ -84,7 +88,9 @@ Intune → **Devices** → **Configuration** → **Create** → **New policy** �
 `https://quiver.example.test` first).
 
 The profile writes the managed preferences for `de.weppelmann.mcp-quiver` — the
-only place quiver reads them from. The user's own preferences are ignored.
+only place quiver reads them from. The user's own preferences are ignored. The
+template sets `ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer` and
+`UsageReport` (usage statistics, default on).
 
 ## Automatic upload
 
@@ -240,7 +246,9 @@ Needed on the runner: Python 3.9 or newer, `openssl` (encryption) and
 ## Linux (without Intune)
 
 Root writes `/etc/mcp-quiver/policy.json` (see
-`verteilung/vorgaben/policy.json`) — owner root, mode 0644. A file that is
+`verteilung/vorgaben/policy.json`) — owner root, mode 0644. The keys are
+`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer` and `UsageReport`;
+switches are real `true`/`false`. A file that is
 world-writable or not owned by root is ignored and logged.
 
 ## What the devices show

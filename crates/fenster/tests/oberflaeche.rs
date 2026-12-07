@@ -513,6 +513,7 @@ fn modell(verbindung: Verbindung, eintraege: Vec<EintragSicht>) -> Modell {
         server_url: None,
         anmeldewege: None,
         protokoll_fuer_agenten: false,
+        nutzungsstatistik: true,
         tresor_fehler: None,
         schluessel: None,
         profil_hinweis: None,

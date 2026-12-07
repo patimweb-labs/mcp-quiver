@@ -652,8 +652,60 @@ export type Seite =
   | "gruppen"
   | "benutzer"
   | "geraete"
+  | "nutzung"
   | "meine-geraete"
   | "pruefspur";
 
 /** Die drei Themes, sonst nichts (AGENTS.md §2.7). */
 export type Thema = "dark" | "light" | "mono";
+
+// ------------------------------------------------- Nutzungsstatistik (41)
+
+/**
+ * Der Agent hinter einem Aufruf – eine **feste Aufzählung**, nie freier Text
+ * (Aufgabe 41). Alles, was der Client nicht erkennt, ist `other`.
+ */
+export type AgentArt =
+  | "claude-code"
+  | "claude-desktop"
+  | "codex"
+  | "pi"
+  | "cursor"
+  | "vscode"
+  | "other";
+
+/** Ein Tag im Verlauf einer Zeile der Nutzung. */
+export interface NutzungTag {
+  tag: string;
+  aufrufe: number;
+  fehlerzahl: number;
+}
+
+/** Je Eintrag und Werkzeug: Summen über den Zeitraum und der Verlauf je Tag. */
+export interface NutzungEintrag {
+  eintrag: EintragId;
+  werkzeug: string;
+  aufrufe: number;
+  fehlerzahl: number;
+  /** Anzahl je Dauerklasse: `< 100 ms`, `< 1 s`, `< 5 s`, `< 30 s`, `≥ 30 s`. */
+  dauer: number[];
+  tage: NutzungTag[];
+}
+
+/** Aufrufe eines Agenten im Zeitraum. */
+export interface NutzungAgent {
+  agent: AgentArt;
+  aufrufe: number;
+}
+
+/** `GET /admin/nutzung?from=&to=`: Summen, nie ein einzelner Bericht. */
+export interface NutzungStand {
+  /** Erster Tag des Zeitraums (`JJJJ-MM-TT`). */
+  anfang: string;
+  /** Letzter Tag des Zeitraums. */
+  ende: string;
+  eintraege: NutzungEintrag[];
+  agenten: NutzungAgent[];
+  /** Einträge der Bibliothek ohne einen Aufruf im Zeitraum. */
+  ungenutzt: EintragId[];
+}

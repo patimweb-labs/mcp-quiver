@@ -109,6 +109,18 @@ const SCHLUESSEL: Record<string, string> = {
   login: "anmelden",
   logout: "abmelden",
   options: "optionen",
+  // Aufgabe 41: die Nutzungsstatistik. `from`/`to` sind Namen der Abfrage, keine
+  // Antwortfelder; der Zeitraum heißt in der Antwort `start`/`end`.
+  start: "anfang",
+  end: "ende",
+  agents: "agenten",
+  unused: "ungenutzt",
+  tool: "werkzeug",
+  calls: "aufrufe",
+  errors: "fehlerzahl",
+  duration: "dauer",
+  days: "tage",
+  day: "tag",
 };
 
 /** Felder mit Feldnamen des Admins als Schlüssel. */

@@ -12,6 +12,8 @@
       <string id="AutostartHelp">Startet mcp-quiver beim Anmelden im Hintergrund (Tray). Vorrang vor der Einstellung im Fenster.</string>
       <string id="UpdateHinweis">Text des Update-Hinweises</string>
       <string id="UpdateHinweisHelp">Text, den der Client anzeigt, wenn eine neuere Version veröffentlicht ist. {version} wird durch die Version ersetzt. Ohne Angabe gilt „Version {version} kommt über die Geräteverwaltung“.</string>
+      <string id="UsageReport">Anonyme Nutzungsstatistik senden</string>
+      <string id="UsageReportHelp">Schickt der Client die anonymen Tageszähler an den Server (Aufgabe 41)? Gezählt werden je Tag, Eintrag und Werkzeug die Zahl der Aufrufe, die Zahl der Fehler, die Dauer als Klasse und die Art des Agenten – ohne Gerät, Benutzer, Rechner, Sitzung, Argument, Antwort oder freien Namen. Ohne Angabe gilt: an. Aus (0): es wird nichts gezählt und nichts gesendet, und der Schalter im Fenster ist gesperrt.</string>
       <string id="UpdateAngebot">Update selbst einspielen</string>
       <string id="UpdateAngebotHelp">Erlaubt dem Client, ein angebotenes Update selbst zu laden und einzuspielen. Aus (0): nur der Hinweis; eingespielt wird dann durch die Geräteverwaltung. Ohne Angabe gilt: an (Aufgabe 39).</string>
     </stringTable>

@@ -364,6 +364,18 @@ pub async fn hintergrund(zustand: Arc<Zustand>) {
             let conn = crate::sperre(&zustand.db);
             let _ = speicher::sitzungen_aufraeumen(&conn, jetzt);
             let _ = speicher::oidc_aufraeumen(&conn, jetzt);
+            // Aufgabe 41: die Summen der Nutzung wachsen nur langsam; sie
+            // werden höchstens einmal am Tag aufgeräumt (400 Tage).
+            if zustand.nutzung_aufraeumen_faellig(jetzt) {
+                let heute = quiver_protocol::tag_aus_sekunden(jetzt.unix_timestamp());
+                match speicher::nutzung_aufraeumen(&conn, &heute) {
+                    Ok((0, 0)) => {}
+                    Ok((summen, berichte)) => tracing::info!(
+                        "Nutzung: {summen} alte Summen und {berichte} alte Berichtskennungen entfernt"
+                    ),
+                    Err(fehler) => tracing::warn!("Nutzung nicht aufgeräumt: {fehler}"),
+                }
+            }
             // Die Prüfspur wächst nur langsam; sie wird höchstens stündlich
             // aufgeräumt und nicht bei jedem Schreiben.
             if zustand.pruefspur_aufraeumen_faellig(jetzt) {

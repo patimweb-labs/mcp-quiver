@@ -472,7 +472,7 @@ in total. The server receives no calls.
 ![Protocol page](../docs/bilder/fenster-dark-protokoll-800.png)
 
 Every JSON file of the client is **camelCase** (`localValues`,
-`disabledOnDevice`, `logForAgents`, `callTimeouts`, `durationMs`). A truth value
+`disabledOnDevice`, `logForAgents`, `usageReport`, `callTimeouts`, `durationMs`). A truth value
 is always JSON `true`/`false`, never `"an"`/`"aus"`; old text values from 0.7
 are read as booleans. The only exception is the policy names in `policy.json`
 (`ServerUrl`, `UpdateOffer`, …), because they mirror ADMX/Intune.
@@ -505,6 +505,48 @@ path with 404, it is older than the client: the window says “The server is old
 than this client – please update the server first (version 0.8 or newer)”,
 running tools keep running, the profile is left untouched, and the client
 retries periodically. There is no silent fallback to v1.
+
+## Usage statistics
+
+The operator should see **which tools are used well and which are not**, so
+they can ask what needs improving. Nothing more: no analysis of people or
+devices.
+
+The **Connection** page in the window has the switch *Send anonymous usage
+statistics* (default: on). It lives in `state.json` as `usageReport`; the
+organisation policy `UsageReport` wins — if it is off, the client counts and
+sends nothing and the checkbox is locked.
+
+**What is counted and sent** — per day (UTC), entry, tool and kind of agent:
+
+| Field | Content |
+| --- | --- |
+| `day` | the completed day (`2026-12-06`), at most 7 days old |
+| `entry` / `tool` | entry id and tool name (`abap`, `abap_read`); built-in tools count under `quiver` |
+| `agent` | fixed enumeration: `claude-code`, `claude-desktop`, `codex`, `pi`, `cursor`, `vscode`, `other` |
+| `calls` / `errors` | how often called, how often an error came out |
+| `duration` | count per duration class: `< 100 ms`, `< 1 s`, `< 5 s`, `< 30 s`, `≥ 30 s` |
+| `reportId` | random id of the report (UUID v4), only so the server does not count twice |
+
+**What is not sent:** no device, user, host or session id, no arguments, no
+responses, no error texts, no free-form names. The kind of agent is the **only**
+mapping derived from the `clientInfo` of the MCP client — and it is a fixed
+enumeration, never a name someone made up.
+
+**When it is sent:** only **completed** days, once a day, with a random offset
+(0–6 h after midnight UTC, or after start) and only while the client is
+connected. The time of a report therefore cannot be tied to a device. If the
+server does not accept a report, it stays and goes out on the next attempt with
+the **same** `reportId`.
+
+**Where the numbers live:** `<profile>/usage.json`, permissions like
+`state.json` (`0600`, written atomically). At most eight days; anything older
+falls away. After an accepted report the day is deleted. When the statistics are
+off — switch or policy — nothing is counted, nothing is sent and the file is
+deleted.
+
+Counting costs nothing: it happens in memory, at the same place as the log, and
+an error there never makes a tool call fail.
 
 ## Window and layout
 

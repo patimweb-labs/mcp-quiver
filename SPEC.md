@@ -712,9 +712,9 @@ Protokollierung schreibt.
 
 - **Festlegung: lokal, nicht zentral.** Das Protokoll bleibt auf dem Gerät
   (`<profil>/protokoll/*.jsonl`, Rechte 0600, 7 Tage, höchstens 50 MB). Der
-  Server bekommt keine Aufrufe; er sieht nur den Zustand der Einträge (Abschnitt
-  3). Eine zentrale Auswertung wäre ein eigener Entwurf (Zustimmung, Aufbewahrung,
-  Zugriff) und ist nicht Teil des MVP.
+  Server bekommt keine **einzelnen** Aufrufe; er sieht nur den Zustand der
+  Einträge (Abschnitt 3) und die anonymen Tageszähler (unten). Eine zentrale
+  Auswertung wäre ein eigener Entwurf (Zustimmung, Aufbewahrung, Zugriff).
 - **Festlegung: maskiert.** Schlüssel mit `pass`, `token`, `secret`, `key`,
   `pat` (nur als Wort, nicht in `path`), `auth` oder `cookie` im Namen bekommen
   `<verborgen>`; jeder Wert aus dem Tresor wird ersetzt – ab sechs Zeichen auch
@@ -726,6 +726,41 @@ Protokollierung schreibt.
 7 Tagen ist das meiste weg. Ein Geheimnis, das ein Tool **selbst** in eine
 stderr-Zeile schreibt und das nicht im Tresor steht, kann nur über den
 Schlüsselnamen erkannt werden.
+
+### Anonyme Nutzungsstatistik (Aufgabe 41)
+
+Der Betreiber soll wissen, **welche Tools genutzt werden und welche nicht**. Der
+Client verdichtet seine Zähler deshalb zu anonymen Tageszählern und schickt sie
+an `POST /api/v2/device/usage` (v1: `/api/v1/geraet/nutzung`); die Verwaltung
+liest die Summen über `GET /api/v2/admin/usage?from=…&to=…` (Recht `verwalten`).
+
+- **Festlegung: nur Summen, nichts über das Gerät.** Der Bericht trägt Tag
+  (UTC), Eintrag, Werkzeug, die **Art** des Agenten (`claude-code`,
+  `claude-desktop`, `codex`, `pi`, `cursor`, `vscode`, `other` – feste
+  Aufzählung), Aufrufe, Fehler und die Anzahl je Dauerklasse (`< 100 ms`,
+  `< 1 s`, `< 5 s`, `< 30 s`, `≥ 30 s`; additiv, deshalb Klassen statt Median).
+  Keine Geräte-, Benutzer-, Host- oder Sitzungskennung, keine Argumente, keine
+  Antworten, keine Fehlertexte, keine frei wählbaren Namen. Der Server
+  authentifiziert das Gerät (gegen Spam), speichert und protokolliert aber
+  nicht, wer berichtet hat: keine Spalte, keine Zeile der Prüfspur, kein
+  `tracing`. Gespeichert werden nur die Summen (`nutzung`, 400 Tage) und die
+  Kennung des Berichts für die Idempotenz (`nutzung_berichte`, 10 Tage).
+- **Festlegung: grob statt fein.** Nur **abgeschlossene** Tage, einmal am Tag,
+  mit zufälligem Versatz (0–6 h). So lässt sich ein Bericht nicht über die
+  Uhrzeit einem Gerät zuordnen.
+- **Festlegung: abschaltbar.** Firmenvorgabe `UsageReport` (Standard an, wie
+  `ServerUrl`) und ein Schalter im Client (Standard an); die Vorgabe geht vor.
+  Der Client zeigt, ob und was gesendet wird.
+- **Festlegung: ohne Wirkung auf Aufrufe.** Zählen ist ein Zähler im
+  Arbeitsspeicher an derselben Stelle wie das Protokoll; ein Fehler dabei lässt
+  einen Werkzeugaufruf nie scheitern (wie beim Protokoll).
+
+*Preis:* Der Server hält damit eine – wenn auch anonyme – Kennzahl über
+Werkzeugnutzung, und ein Gerät, das sich verhält wie viele, kann die Summen
+verzerren. Dagegen stehen die Drossel (20 Berichte je Gerät und Tag, nur im
+Speicher), die Obergrenzen des Berichts (2000 Zeilen, 256 KiB) und die
+Tatsache, dass unbekannte Einträge wegfallen. Wer gar nichts senden will,
+setzt `UsageReport` auf `false`.
 
 ### Was Agenten sehen
 

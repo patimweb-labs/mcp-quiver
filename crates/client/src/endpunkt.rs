@@ -36,7 +36,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -258,6 +258,7 @@ impl Endpunkt {
             self.schluessel,
             Sitzung {
                 agent: agent_aus(context).map(|kennung| kennung.id),
+                client: client_info(context),
                 peer: context.peer.clone(),
                 zuletzt: Instant::now(),
             },
@@ -284,8 +285,50 @@ impl Endpunkt {
 
     /// Einen Aufruf protokollieren (Aufgabe 17). Ein Fehler beim Schreiben
     /// darf den Aufruf nie scheitern lassen – das erledigt [`crate::protokoll`].
+    ///
+    /// An **dieser** Stelle wird auch für die anonyme Nutzungsstatistik gezählt
+    /// (Aufgabe 41): jeder Aufruf, der im Protokoll landet, zählt mit.
     fn aufzeichnen(&self, aufzeichnung: Aufzeichnung<'_>) {
+        self.zaehlen(
+            aufzeichnung.eintrag,
+            aufzeichnung.tool,
+            aufzeichnung.dauer,
+            aufzeichnung.status.ist_fehler(),
+        );
         self.innen.protokoll.aufruf_schreiben(aufzeichnung);
+    }
+
+    /// Einen Aufruf für die Nutzungsstatistik zählen (Aufgabe 41).
+    ///
+    /// Nur die Zahl, die Dauer als Klasse und ob es ein Fehler war – keine
+    /// Argumente, keine Antwort, kein Text. Ist die Statistik aus (Schalter
+    /// oder Vorgabe der Firma), wird nichts gezählt.
+    fn zaehlen(&self, eintrag: &EintragId, werkzeug: &str, dauer: Duration, fehler: bool) {
+        if !self.innen.nutzung_erlaubt() {
+            return;
+        }
+        let (eintrag, werkzeug) = crate::nutzung::zerlegen(werkzeug, eintrag.als_str());
+        self.innen.nutzung.zaehlen(
+            &crate::protokoll::tag_heute(),
+            &eintrag,
+            &werkzeug,
+            self.agent_art(),
+            dauer,
+            fehler,
+        );
+    }
+
+    /// Die feste Art des Agenten dieser Sitzung (Aufgabe 41).
+    ///
+    /// Sie kommt aus dem `clientInfo` des MCP-Clients und wird an genau einer
+    /// Stelle zugeordnet ([`crate::nutzung::agent_aus_client_info`]). Ein
+    /// unbekannter Client ist `other` – nie ein Name.
+    fn agent_art(&self) -> quiver_protocol::AgentArt {
+        let client = self
+            .sitzungen()
+            .get(&self.schluessel)
+            .and_then(|sitzung| sitzung.client.clone());
+        crate::nutzung::agent_aus_client_info(client.as_deref())
     }
 
     /// Die Meldung für einen auf diesem Gerät abgeschalteten Eintrag
@@ -563,6 +606,14 @@ fn agent_aus(context: &RequestContext<RoleServer>) -> Option<AgentKennung> {
     Some(kennung.clone())
 }
 
+/// Der Name aus `clientInfo` des MCP-Clients, falls er einen nennt.
+///
+/// Er ist **kein** Name für den Bericht: daraus wird eine feste Art
+/// ([`crate::nutzung::agent_aus_client_info`]).
+fn client_info(context: &RequestContext<RoleServer>) -> Option<String> {
+    context.client_info().map(|info| info.name)
+}
+
 /// Der Text einer Werkzeugantwort (für Größe und Vorschau).
 fn antwort_text(ergebnis: &CallToolResult) -> String {
     let mut text = String::new();
@@ -654,6 +705,7 @@ impl ServerHandler for Endpunkt {
             self.schluessel,
             Sitzung {
                 agent,
+                client: client_info(&context),
                 peer: context.peer.clone(),
                 zuletzt: Instant::now(),
             },
@@ -692,8 +744,18 @@ impl ServerHandler for Endpunkt {
         // Die eigenen Werkzeuge von quiver: lesend, ohne Eintrag – und sie
         // landen **nicht** im Protokoll, sonst entsteht eine Rückkopplung.
         if name.starts_with(EIGEN_PRAEFIX) {
-            return match self.eigenes_werkzeug(&name, request.arguments.as_ref(), kennung.as_ref())
-            {
+            let ergebnis =
+                self.eigenes_werkzeug(&name, request.arguments.as_ref(), kennung.as_ref());
+            // Für die Nutzungsstatistik zählen die eingebauten Werkzeuge unter
+            // dem Eintrag `quiver` mit (Aufgabe 41) – ins Protokoll kommen sie
+            // weiterhin nicht, sonst entstünde eine Rückkopplung.
+            self.zaehlen(
+                &EintragId::neu(quiver_protocol::NUTZUNG_EINGEBAUT),
+                &name,
+                beginn.elapsed(),
+                ergebnis.is_none(),
+            );
+            return match ergebnis {
                 Some(ergebnis) => Ok(CallToolResponse::Complete(ergebnis)),
                 None => Err(McpError::invalid_params(
                     format!("Werkzeug {name} ist unbekannt"),

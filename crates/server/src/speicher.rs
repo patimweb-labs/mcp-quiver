@@ -13,7 +13,7 @@ use std::path::Path;
 
 use anyhow::Context;
 use quiver_domain::{Eintrag, EintragId, Geraet, Gruppe, GruppeId, Satz};
-use quiver_protocol::Meldung;
+use quiver_protocol::{Meldung, NutzungBericht};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -50,7 +50,9 @@ pub const UNBEGRENZT: &str = "unbegrenzt";
 ///     (`kette`); der Bestand wird bei der Migration einmal nachgerechnet.
 /// 9 = Aufgabe 40: `approval_requests` – Geräteanmeldungen, die ein Admin
 ///     bestätigt (nur ohne Entra).
-pub const SCHEMA_VERSION: i64 = 9;
+/// 10 = Aufgabe 41: `nutzung` und `nutzung_berichte` – anonyme Summen der
+///      Werkzeug-Aufrufe und die Kennungen der gezählten Berichte.
+pub const SCHEMA_VERSION: i64 = 10;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE IF NOT EXISTS eintraege (id TEXT PRIMARY KEY, json TEXT NOT NULL);
@@ -198,6 +200,31 @@ CREATE TABLE IF NOT EXISTS approval_requests (
 );
 CREATE INDEX IF NOT EXISTS approval_requests_status ON approval_requests (status, expires_at);
 CREATE INDEX IF NOT EXISTS approval_requests_code ON approval_requests (user_code);
+-- Anonyme Nutzungsstatistik (Aufgabe 41): Summen je Tag, Eintrag, Werkzeug und
+-- Agent. **Kein** Gerät, kein Benutzer, keine Sitzung – der einzelne Bericht
+-- wird nicht aufbewahrt, nur addiert.
+CREATE TABLE IF NOT EXISTS nutzung (
+    day     TEXT NOT NULL,
+    entry   TEXT NOT NULL,
+    tool    TEXT NOT NULL,
+    agent   TEXT NOT NULL,
+    calls   INTEGER NOT NULL DEFAULT 0,
+    errors  INTEGER NOT NULL DEFAULT 0,
+    d0      INTEGER NOT NULL DEFAULT 0,
+    d1      INTEGER NOT NULL DEFAULT 0,
+    d2      INTEGER NOT NULL DEFAULT 0,
+    d3      INTEGER NOT NULL DEFAULT 0,
+    d4      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, entry, tool, agent)
+);
+CREATE INDEX IF NOT EXISTS nutzung_day ON nutzung (day);
+-- Nur für die Idempotenz: welche Berichte schon gezählt wurden. Auch hier ohne
+-- Bezug zum Gerät; die Zeile lebt zehn Tage.
+CREATE TABLE IF NOT EXISTS nutzung_berichte (
+    report_id TEXT PRIMARY KEY,
+    day       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS nutzung_berichte_day ON nutzung_berichte (day);
 "#;
 
 /// Datenbank öffnen, sichern (nur bei einer Datei), migrieren, prüfen.
@@ -2628,6 +2655,158 @@ pub fn handzuordnungen_zu_gruppe_loeschen(
     )?)
 }
 
+// ------------------------------------------------- Nutzungsstatistik (41)
+
+/// So lange werden die Summen der Nutzung aufbewahrt (Tage).
+pub const NUTZUNG_TAGE: i64 = 400;
+/// So lange wird gemerkt, welche Berichte schon gezählt wurden (Tage).
+pub const NUTZUNG_BERICHTE_TAGE: i64 = 10;
+/// Eine Zeile der Summen, wie sie aus der Datenbank kommt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NutzungZeileDb {
+    pub day: String,
+    pub entry: String,
+    pub tool: String,
+    pub agent: String,
+    pub calls: u64,
+    pub errors: u64,
+    pub duration: [u64; 5],
+}
+
+/// Den Bericht eines Geräts zählen.
+///
+/// `Ok(None)` heißt: diese Kennung wurde schon gezählt (ein erneuter Versand
+/// desselben Berichts) – es wird nichts addiert. `Ok(Some(n))` ist die Zahl der
+/// gezählten Zeilen.
+///
+/// Zwei Regeln aus dem Vertrag:
+/// - **Unbekannter Eintrag:** die Zeile fällt weg, der Rest wird angenommen.
+///   Bekannt sind die Einträge der Bibliothek und [`NUTZUNG_EINGEBAUT`].
+/// - **Addieren statt speichern:** es gibt keine Zeile „Bericht von Gerät X“,
+///   nur die Summe je Tag, Eintrag, Werkzeug und Agent.
+///
+/// Was hier **nicht** hineingeht: das Gerät. Der Aufrufer hat es, gibt es aber
+/// nicht weiter – so kann es auch nicht versehentlich in einer Spalte landen.
+pub fn nutzung_addieren(
+    conn: &mut Connection,
+    bericht: &NutzungBericht,
+) -> anyhow::Result<Option<usize>> {
+    let tx = conn.transaction()?;
+    let schon: Option<String> = tx
+        .query_row(
+            "SELECT report_id FROM nutzung_berichte WHERE report_id = ?1",
+            params![bericht.bericht_id],
+            |zeile| zeile.get(0),
+        )
+        .optional()?;
+    if schon.is_some() {
+        return Ok(None);
+    }
+    tx.execute(
+        "INSERT INTO nutzung_berichte (report_id, day) VALUES (?1, ?2)",
+        params![bericht.bericht_id, bericht.day],
+    )?;
+    let mut gezaehlt = 0usize;
+    for zeile in &bericht.zeilen {
+        if !eintrag_bekannt(&tx, &zeile.eintrag)? {
+            tracing::debug!(eintrag = %zeile.eintrag, "Nutzung: unbekannter Eintrag, Zeile verworfen");
+            continue;
+        }
+        let d = zeile.duration;
+        tx.execute(
+            "INSERT INTO nutzung (day, entry, tool, agent, calls, errors, d0, d1, d2, d3, d4) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+             ON CONFLICT (day, entry, tool, agent) DO UPDATE SET \
+                 calls = calls + excluded.calls, \
+                 errors = errors + excluded.errors, \
+                 d0 = d0 + excluded.d0, d1 = d1 + excluded.d1, d2 = d2 + excluded.d2, \
+                 d3 = d3 + excluded.d3, d4 = d4 + excluded.d4",
+            params![
+                bericht.day,
+                zeile.eintrag,
+                zeile.tool,
+                zeile.agent.als_str(),
+                i64::try_from(zeile.calls).unwrap_or(i64::MAX),
+                i64::try_from(zeile.errors).unwrap_or(i64::MAX),
+                i64::try_from(d[0]).unwrap_or(i64::MAX),
+                i64::try_from(d[1]).unwrap_or(i64::MAX),
+                i64::try_from(d[2]).unwrap_or(i64::MAX),
+                i64::try_from(d[3]).unwrap_or(i64::MAX),
+                i64::try_from(d[4]).unwrap_or(i64::MAX),
+            ],
+        )?;
+        gezaehlt += 1;
+    }
+    tx.commit()?;
+    Ok(Some(gezaehlt))
+}
+
+/// Kennt die Bibliothek diesen Eintrag (oder ist es der eingebaute)?
+fn eintrag_bekannt(conn: &Connection, id: &str) -> anyhow::Result<bool> {
+    if id == quiver_protocol::NUTZUNG_EINGEBAUT {
+        return Ok(true);
+    }
+    Ok(conn
+        .query_row("SELECT 1 FROM eintraege WHERE id = ?1", params![id], |_| {
+            Ok(())
+        })
+        .optional()?
+        .is_some())
+}
+
+/// Die Summen eines Zeitraums (einschließlich beider Tage).
+pub fn nutzung_zeitraum(
+    conn: &Connection,
+    von: &str,
+    bis: &str,
+) -> anyhow::Result<Vec<NutzungZeileDb>> {
+    let mut stmt = conn.prepare(
+        "SELECT day, entry, tool, agent, calls, errors, d0, d1, d2, d3, d4 FROM nutzung \
+         WHERE day >= ?1 AND day <= ?2 ORDER BY entry, tool, agent, day",
+    )?;
+    let zeilen = stmt.query_map(params![von, bis], |zeile| {
+        Ok(NutzungZeileDb {
+            day: zeile.get(0)?,
+            entry: zeile.get(1)?,
+            tool: zeile.get(2)?,
+            agent: zeile.get(3)?,
+            calls: u64::try_from(zeile.get::<_, i64>(4)?).unwrap_or(0),
+            errors: u64::try_from(zeile.get::<_, i64>(5)?).unwrap_or(0),
+            duration: [
+                u64::try_from(zeile.get::<_, i64>(6)?).unwrap_or(0),
+                u64::try_from(zeile.get::<_, i64>(7)?).unwrap_or(0),
+                u64::try_from(zeile.get::<_, i64>(8)?).unwrap_or(0),
+                u64::try_from(zeile.get::<_, i64>(9)?).unwrap_or(0),
+                u64::try_from(zeile.get::<_, i64>(10)?).unwrap_or(0),
+            ],
+        })
+    })?;
+    Ok(zeilen.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Die Kennungen aller Einträge der Bibliothek (für „ungenutzt“).
+pub fn nutzung_bibliothek(conn: &Connection) -> anyhow::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT id FROM eintraege ORDER BY id")?;
+    let zeilen = stmt.query_map([], |zeile| zeile.get::<_, String>(0))?;
+    Ok(zeilen.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Aufräumen: Summen älter als [`NUTZUNG_TAGE`], Berichtskennungen älter als
+/// [`NUTZUNG_BERICHTE_TAGE`]. Gibt zurück, wie viele Zeilen wegfielen.
+pub fn nutzung_aufraeumen(conn: &Connection, heute: &str) -> anyhow::Result<(usize, usize)> {
+    let Some(heute) = quiver_protocol::tag_als_zahl(heute) else {
+        anyhow::bail!("der Tag {heute:?} ist kein Datum");
+    };
+    let summen_grenze = quiver_protocol::tag_aus_tagen(heute - NUTZUNG_TAGE);
+    let berichte_grenze = quiver_protocol::tag_aus_tagen(heute - NUTZUNG_BERICHTE_TAGE);
+    let summen = conn.execute("DELETE FROM nutzung WHERE day < ?1", params![summen_grenze])?;
+    let berichte = conn.execute(
+        "DELETE FROM nutzung_berichte WHERE day < ?1",
+        params![berichte_grenze],
+    )?;
+    Ok((summen, berichte))
+}
+
 // ---------------------------------------------------- Datenbankänderung sehen
 
 /// `PRAGMA data_version` – ändert sich, wenn eine andere Verbindung schreibt.
@@ -3655,6 +3834,158 @@ mod tests {
                 .join(format!("quiver.db.before-{SCHEMA_VERSION}"))
                 .exists(),
             "Sicherung liegt da"
+        );
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    // ------------------------------------------- Nutzungsstatistik (41)
+
+    /// Ein Bericht mit einer Zeile; `tag` ist der UTC-Tag.
+    fn bericht(id: &str, tag: &str, eintrag: &str, aufrufe: u64) -> NutzungBericht {
+        NutzungBericht {
+            bericht_id: id.to_string(),
+            day: tag.to_string(),
+            zeilen: vec![quiver_protocol::NutzungZeile {
+                eintrag: eintrag.to_string(),
+                tool: String::from("abap_read"),
+                agent: quiver_protocol::AgentArt::Pi,
+                calls: aufrufe,
+                errors: 0,
+                duration: [aufrufe, 0, 0, 0, 0],
+            }],
+        }
+    }
+
+    /// Zwei Berichte zählen auf: derselbe Tag, dasselbe Werkzeug, dieselbe
+    /// Zeile – die Zahlen werden addiert, nicht ersetzt.
+    #[test]
+    fn zwei_berichte_werden_addiert() {
+        let mut conn = gedaechtnis();
+        setze(&conn, EINTRAEGE, "abap", &eintrag("abap")).unwrap();
+        assert_eq!(
+            nutzung_addieren(&mut conn, &bericht("aaaa-1111", "2026-12-06", "abap", 12)).unwrap(),
+            Some(1)
+        );
+        assert_eq!(
+            nutzung_addieren(&mut conn, &bericht("bbbb-2222", "2026-12-06", "abap", 3)).unwrap(),
+            Some(1)
+        );
+        let zeilen = nutzung_zeitraum(&conn, "2026-12-06", "2026-12-06").unwrap();
+        assert_eq!(zeilen.len(), 1, "eine Zeile, nicht zwei");
+        assert_eq!(zeilen[0].calls, 15);
+        assert_eq!(zeilen[0].duration, [15, 0, 0, 0, 0]);
+        assert_eq!(zeilen[0].agent, "pi");
+    }
+
+    /// Dieselbe Kennung zählt nicht erneut – auch nicht an einem anderen Tag.
+    #[test]
+    fn dieselbe_berichtskennung_zaehlt_einmal() {
+        let mut conn = gedaechtnis();
+        setze(&conn, EINTRAEGE, "abap", &eintrag("abap")).unwrap();
+        assert!(
+            nutzung_addieren(&mut conn, &bericht("aaaa-1111", "2026-12-06", "abap", 12))
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(
+            nutzung_addieren(&mut conn, &bericht("aaaa-1111", "2026-12-06", "abap", 12)).unwrap(),
+            None,
+            "der zweite Versand zählt nicht"
+        );
+        assert_eq!(
+            nutzung_addieren(&mut conn, &bericht("aaaa-1111", "2026-12-05", "abap", 12)).unwrap(),
+            None,
+            "auch nicht unter einem anderen Tag"
+        );
+        let zeilen = nutzung_zeitraum(&conn, "2026-12-01", "2026-12-31").unwrap();
+        assert_eq!(zeilen.len(), 1);
+        assert_eq!(zeilen[0].calls, 12);
+    }
+
+    /// Ein unbekannter Eintrag fällt weg, der Rest des Berichts wird gezählt.
+    #[test]
+    fn unbekannter_eintrag_wird_verworfen() {
+        let mut conn = gedaechtnis();
+        setze(&conn, EINTRAEGE, "abap", &eintrag("abap")).unwrap();
+        let mut gemischt = bericht("cccc-3333", "2026-12-06", "abap", 4);
+        let eingebaut = quiver_protocol::NutzungZeile {
+            eintrag: quiver_protocol::NUTZUNG_EINGEBAUT.to_string(),
+            tool: String::from("protokoll"),
+            agent: quiver_protocol::AgentArt::Other,
+            calls: 2,
+            errors: 1,
+            duration: [1, 1, 0, 0, 0],
+        };
+        let fremd = quiver_protocol::NutzungZeile {
+            eintrag: String::from("gibtsnicht"),
+            ..eingebaut.clone()
+        };
+        gemischt.zeilen = vec![gemischt.zeilen[0].clone(), eingebaut, fremd];
+        assert_eq!(nutzung_addieren(&mut conn, &gemischt).unwrap(), Some(2));
+        let zeilen = nutzung_zeitraum(&conn, "2026-12-06", "2026-12-06").unwrap();
+        let namen: Vec<&str> = zeilen.iter().map(|zeile| zeile.entry.as_str()).collect();
+        assert_eq!(namen, vec!["abap", quiver_protocol::NUTZUNG_EINGEBAUT]);
+        // Die eingebauten Werkzeuge stehen unter `quiver`.
+        let eingebaut = zeilen
+            .iter()
+            .find(|zeile| zeile.entry == quiver_protocol::NUTZUNG_EINGEBAUT)
+            .expect("quiver");
+        assert_eq!(eingebaut.calls, 2);
+        assert_eq!(eingebaut.errors, 1);
+    }
+
+    /// Aufbewahrung: Summen 400 Tage, Berichtskennungen 10 Tage.
+    #[test]
+    fn alte_nutzung_wird_aufgeraeumt() {
+        let mut conn = gedaechtnis();
+        setze(&conn, EINTRAEGE, "abap", &eintrag("abap")).unwrap();
+        let heute = "2026-12-06";
+        nutzung_addieren(&mut conn, &bericht("alt-1111", "2025-10-01", "abap", 1)).unwrap();
+        nutzung_addieren(&mut conn, &bericht("neu-2222", heute, "abap", 1)).unwrap();
+        let (summen, berichte) = nutzung_aufraeumen(&conn, heute).unwrap();
+        assert_eq!(summen, 1, "die alte Summe ist weg");
+        assert_eq!(berichte, 1, "die alte Kennung ist weg");
+        let zeilen = nutzung_zeitraum(&conn, "2000-01-01", heute).unwrap();
+        assert_eq!(zeilen.len(), 1, "die neue Summe bleibt");
+        // Ein zweiter Aufruf ändert nichts (wiederholbar).
+        assert_eq!(nutzung_aufraeumen(&conn, heute).unwrap(), (0, 0));
+    }
+
+    /// Eine Datenbank aus 0.13 (Schema 9) öffnet sich ohne Verlust: die neuen
+    /// Tabellen kommen dazu, alles andere bleibt.
+    #[test]
+    fn eine_datenbank_aus_schema_neun_bleibt_erhalten() {
+        let ordner = ordner("nutzung-migration");
+        let pfad = ordner.join("quiver.db");
+        {
+            let conn = Connection::open(&pfad).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE eintraege (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+                 PRAGMA user_version = 9;",
+            )
+            .unwrap();
+            let json = serde_json::to_string(&eintrag("abap")).unwrap();
+            conn.execute(
+                "INSERT INTO eintraege (id, json) VALUES ('abap', ?1)",
+                params![json],
+            )
+            .unwrap();
+        }
+        let mut conn = oeffnen(&pfad).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |zeile| zeile.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(
+            nutzung_bibliothek(&conn).unwrap(),
+            vec![String::from("abap")]
+        );
+        nutzung_addieren(&mut conn, &bericht("dddd-4444", "2026-12-06", "abap", 1)).unwrap();
+        assert_eq!(
+            nutzung_zeitraum(&conn, "2026-12-06", "2026-12-06")
+                .unwrap()
+                .len(),
+            1
         );
         let _ = std::fs::remove_dir_all(&ordner);
     }
