@@ -334,13 +334,17 @@ jobs:
       run:
         working-directory: admin
     steps:
+      # Beide Schritte laufen vor dem Auschecken: den Ordner `admin` aus
+      # `defaults` gibt es dann noch nicht, also im Arbeitsordner selbst.
       - name: Umfang bekannt?
         if: needs.umfang.result != 'success'
+        working-directory: .
         run: |
           echo "::error::Job »Umfang« ist nicht gelaufen — es ist unklar, was zu prüfen ist."
           exit 1
       - name: Nichts zu tun
         if: needs.umfang.outputs.admin == 'nein'
+        working-directory: .
         run: echo "Keine Änderung an der Verwaltung, am Server oder an den Tokens — hier gibt es nichts zu prüfen."
       - uses: actions/checkout@v4
         if: needs.umfang.outputs.admin == 'ja'
