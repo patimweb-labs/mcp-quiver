@@ -3,8 +3,13 @@
 # und die am Release hängt.
 #
 #   verteilung/macos/paket.sh                 # baut, ad hoc signiert
-#   MACOS_CERTIFICATE=… MACOS_SIGNING_IDENTITY=… APPLE_ID=… \
-#     verteilung/macos/paket.sh               # signiert und notarisiert
+#   MACOS_CERTIFICATE=… MACOS_SIGNING_IDENTITY=… \
+#     verteilung/macos/paket.sh               # signiert (feste Kennung)
+#   … zusätzlich APPLE_ID=… APPLE_TEAM_ID=… APPLE_APP_PASSWORD=…
+#                                             # signiert und notarisiert
+#
+# Ein selbst erstelltes Zertifikat genügt für eine **feste Kennung**: macOS
+# behält dann Freigaben über Updates (verteilung/macos/zertifikat-erstellen.sh).
 #
 # Ergebnisse:
 #   dist/quiver.app                                    (zum Ausprobieren)
@@ -128,14 +133,40 @@ if [ -n "${MACOS_CERTIFICATE:-}" ] && [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
     alte_schluesselbuende=$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')
     # shellcheck disable=SC2086 # die Liste ist absichtlich wortweise
     security list-keychains -d user -s "$schluesselbund" $alte_schluesselbuende
-    codesign --force --options runtime --timestamp \
-        --sign "$MACOS_SIGNING_IDENTITY" "$app"
+    if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] &&
+        [ -n "${APPLE_TEAM_ID:-}" ]; then
+        # Für die Notarisierung: gehärtete Laufzeit und Zeitstempel.
+        codesign --force --options runtime --timestamp \
+            --sign "$MACOS_SIGNING_IDENTITY" "$app"
+    else
+        # Eigenes (selbst erstelltes) Zertifikat: keine Notarisierung, also
+        # auch kein Zeitstempel-Dienst von Apple. Es geht nur um eine feste
+        # Kennung (siehe unten).
+        codesign --force --sign "$MACOS_SIGNING_IDENTITY" "$app"
+    fi
     zustand=signiert
 else
     echo "==> keine Geheimnisse gesetzt: ad hoc signiert (Gatekeeper fragt)"
     codesign --force --sign - "$app"
 fi
 codesign --verify --strict "$app"
+
+# macOS merkt sich Freigaben (Datenschutz & Sicherheit, Schlüsselbund) an der
+# „designated requirement“. Ad hoc ist das die Prüfsumme des Bündels – sie
+# ändert sich mit jedem Bau, und jede neue Fassung gilt als fremdes Programm.
+# Mit Zertifikat heißt sie „Bundle-ID und dieses Zertifikat“ und bleibt über
+# Updates gleich. Ein signierter Bau ohne diese Form ist ein Fehler.
+anforderung=$(codesign -d -r- "$app" 2>&1 | sed -n 's/^designated => //p')
+echo "==> designated requirement: $anforderung"
+if [ "$zustand" = signiert ]; then
+    case "$anforderung" in
+        *'identifier "de.weppelmann.mcp-quiver"'*'certificate leaf'*) ;;
+        *)
+            echo "FEHLER: signiert, aber die Kennung ist nicht fest: $anforderung" >&2
+            exit 1
+            ;;
+    esac
+fi
 
 # ---------------------------------------------------------------- Datenträger
 buehne="$zwischen/dmg"
