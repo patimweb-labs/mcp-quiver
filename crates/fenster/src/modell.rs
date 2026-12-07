@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use quiver_client::protokoll::Zeitraum;
 use quiver_client::{Aufruf, EintragSicht, Modell, Vorschau, Zeile, Zusammenfassung};
-use quiver_domain::{EintragId, FeldArt, FeldLink};
+use quiver_domain::{EintragId, FeldArt, FeldLink, Werte};
 
 use crate::app::Aktion;
 use crate::bausteine::Icon;
@@ -264,6 +264,9 @@ pub enum Dialog {
         eintrag: EintragId,
         titel: String,
         eingaben: Vec<Feldeingabe>,
+        /// Die Werte, mit denen zuletzt getestet wurde (Aufgabe 42). Ändert
+        /// der User das Formular, gilt das Ergebnis nicht mehr.
+        getestet: Option<(Werte, Werte)>,
     },
     /// Art wählen und koppeln; `name` gilt nur für „Andere".
     Koppeln { art: AgentArt, name: String },
@@ -290,6 +293,8 @@ pub enum Dialog {
         name: String,
         neu: bool,
         eingaben: Vec<Feldeingabe>,
+        /// Die Werte, mit denen zuletzt getestet wurde (Aufgabe 42).
+        getestet: Option<(Werte, Werte)>,
     },
     /// Einen Zugang samt seiner Geheimnisse entfernen (Rückfrage).
     ZugangEntfernen {
@@ -653,10 +658,15 @@ impl Sicht {
 
     /// Den Angaben-Dialog für diesen Eintrag öffnen.
     pub fn werte_dialog(&mut self, eintrag: &EintragSicht) {
+        let eingaben = logik::eingaben(eintrag);
+        // Was jetzt im Formular steht, ist der Stand, für den ein schon
+        // vorhandenes Testergebnis gilt (Aufgabe 42).
+        let getestet = Some(logik::werte_splitten(&eingaben));
         self.dialog = Dialog::Werte {
             eintrag: eintrag.id.clone(),
             titel: eintrag.titel.clone(),
-            eingaben: logik::eingaben(eintrag),
+            eingaben,
+            getestet,
         };
     }
 
@@ -686,13 +696,16 @@ impl Sicht {
         let Some(zugaenge) = &eintrag.zugaenge else {
             return;
         };
+        let eingaben = logik::zugang_eingaben(zugaenge, name);
+        let getestet = Some(logik::werte_splitten(&eingaben));
         self.dialog = Dialog::Zugang {
             eintrag: eintrag.id.clone(),
             titel: eintrag.titel.clone(),
             einzahl: zugaenge.einzahl.clone(),
             name: name.unwrap_or_default().to_string(),
             neu: name.is_none(),
-            eingaben: logik::zugang_eingaben(zugaenge, name),
+            eingaben,
+            getestet,
         };
     }
 

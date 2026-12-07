@@ -206,6 +206,7 @@ fn eintrag(p: &Pruefung, id: &str, umgebung: Werte, felder: Vec<Feld>) -> Eintra
         titel: format!("Titel {id}"),
         beschreibung: format!("Beschreibung {id}"),
         mehrfach: None,
+        verbindungstest: Vec::new(),
         herkunft: Herkunft::Eigen,
         laufzeit: Laufzeit::Stdio {
             befehl: echo_bin(),

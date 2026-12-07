@@ -109,6 +109,15 @@ pub enum Aktion {
     /// Die Einrichtung eines Eintrags im Browser starten (Aufgabe 11): das
     /// Tool öffnet seine Seite selbst, ein Agent löst sie nie aus.
     EintragEinrichten { eintrag: EintragId },
+    /// **„Verbindung testen“** (Aufgabe 42): den Zugang mit den Werten im
+    /// Formular prüfen – dasselbe Programm, dieselbe Umgebung wie beim Start.
+    /// `zugang: None` heißt: der Eintrag selbst (ohne Zugangsliste).
+    VerbindungTesten {
+        eintrag: EintragId,
+        zugang: Option<String>,
+        lokal: Werte,
+        geheim: Werte,
+    },
     /// Einen Hilfe-Link neben einem Feld im Standardbrowser öffnen
     /// (Aufgabe 13). Sonst passiert nichts: keine Anmeldung, kein Lauscher.
     LinkOeffnen(String),

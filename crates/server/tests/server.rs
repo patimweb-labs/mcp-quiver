@@ -387,6 +387,7 @@ fn eintrag_mit(id: &str, befehl: &str) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
         herkunft: Herkunft::Eigen,
         laufzeit: Laufzeit::Stdio {
             befehl: befehl.into(),
@@ -407,6 +408,7 @@ fn eintrag(id: &str) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
         herkunft: Herkunft::Eigen,
         laufzeit: Laufzeit::Stdio {
             befehl: "npx".into(),

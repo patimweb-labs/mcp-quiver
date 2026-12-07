@@ -225,6 +225,7 @@ impl Welt {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
         };
         let antwort = self
             .admin(

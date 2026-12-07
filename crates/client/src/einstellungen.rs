@@ -722,6 +722,7 @@ mod tests {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
             herkunft: Herkunft::Eigen,
             laufzeit: Laufzeit::Stdio {
                 befehl: "gibt-es-nicht".into(),

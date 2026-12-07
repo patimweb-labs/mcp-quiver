@@ -551,6 +551,18 @@
     "de": "Geheimnis löschen",
     "en": "Remove secret"
   },
+  "verbindungstest.knopf": {
+    "de": "Verbindung testen",
+    "en": "Test connection"
+  },
+  "verbindungstest.erneut": {
+    "de": "Erneut testen",
+    "en": "Test again"
+  },
+  "verbindungstest.laeuft": {
+    "de": "Prüfe Verbindung …",
+    "en": "Checking connection …"
+  },
   "einstellungen.sichern": {
     "de": "Sichern",
     "en": "Save"

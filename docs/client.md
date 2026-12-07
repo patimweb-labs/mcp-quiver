@@ -133,7 +133,8 @@ Switching it off ends the running process within a second, drops its tools from
 `tools/list` and tells every connected agent (`list_changed`). A call after that
 answers “<title> is switched off on this device — switch it on in the quiver
 window under Tools”, never “unknown”. Values, connections, secrets and the
-sign-in are kept — only *Sign in* and *Set up* are locked while it is off. The
+sign-in are kept — only *Sign in*, *Set up* and *Test connection* are locked
+while it is off. The
 choice survives restarts, syncs, changes to the entry on the server and an
 import (**off stays off**; the backup carries it), and the admin interface shows
 “am Gerät abgeschaltet” as a neutral state, not a problem. Agents cannot switch
@@ -152,6 +153,22 @@ On start the tool receives all connections as JSON in `QUIVER_ZUGAENGE`; an
 entry without any connection still runs and reports “no connection” itself.
 
 ![Connections on the tools card](../docs/bilder/fenster-dark-zugaenge-800.png)
+
+An entry may carry a **test command** (`connectionTest`, the admin interface
+writes it from what the tool reports). Then every row of the connection list
+carries **Verbindung testen**, and so does the settings dialog of an entry
+without a list. A click runs the same program with the same environment and the
+same `${field}` placeholders as the start, and checks the values **as they
+stand in the form** — for secrets the value just typed, otherwise the stored
+one. With several connections the tool sees only the one being tested
+(`QUIVER_ZUGAENGE` with a single element). The limit is 30 seconds; quitting the
+client ends the process. Exit 0 is green with the first three lines of stdout;
+anything else is red with the first three lines of stderr (or stdout if there is
+no stderr), and every stored secret value in that text is replaced by `••••`.
+The result stays below the row or the button until a value changes or the test
+runs again — a running test shows a spinner instead of the button. The test
+restarts nothing, never reaches the server, and appears in the local log like a
+setup command, without values. Without `connectionTest` there is no button.
 
 Some fields carry a **help link** next to the input (admin: *Link text* and
 *Link address*, `${feld}` placeholders allowed — for example

@@ -24,8 +24,8 @@ pub fn befehl_bestaetigen(profil: &Path, laufzeit: &Laufzeit) {
 }
 
 /// Alle fremden Befehle eines Eintrags bestätigen: den Start, die Umgebung der
-/// Zugänge (sie kommt erst beim Start dazu) und die Befehle von Anmeldung und
-/// Einrichtung.
+/// Zugänge (sie kommt erst beim Start dazu) und die Befehle von Anmeldung,
+/// Einrichtung und Verbindungstest.
 #[allow(dead_code)]
 pub fn eintrag_bestaetigen(profil: &Path, eintrag: &Eintrag) {
     let Laufzeit::Stdio {
@@ -59,6 +59,10 @@ pub fn eintrag_bestaetigen(profil: &Path, eintrag: &Eintrag) {
     }
     if let Some(einrichtung) = &eintrag.einrichtung {
         befehle.push(einrichtung.einrichten.clone());
+    }
+    if !eintrag.verbindungstest.is_empty() {
+        // Der Test geht denselben Weg wie die Laufzeit (Aufgabe 42).
+        befehle.push(eintrag.verbindungstest.clone());
     }
     for argumente in befehle {
         befehl_bestaetigen(

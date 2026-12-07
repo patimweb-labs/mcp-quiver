@@ -182,6 +182,7 @@ impl Welt {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
         };
         gemeinsam::eintrag_bestaetigen(&self.profil, &eintrag);
         let antwort = self

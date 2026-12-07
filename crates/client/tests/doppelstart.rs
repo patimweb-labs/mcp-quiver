@@ -103,6 +103,7 @@ impl Geruest {
             anmeldung: None,
             einrichtung: None,
             mehrfach: None,
+            verbindungstest: Vec::new(),
         };
         let soll = Soll::neu(vec![SollEintrag {
             eintrag,

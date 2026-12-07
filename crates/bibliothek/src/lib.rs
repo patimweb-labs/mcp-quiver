@@ -27,6 +27,7 @@
 //!     anmeldung: None,
 //!     einrichtung: None,
 //!     mehrfach: None,
+//!     verbindungstest: vec!["testen".into()],
 //! };
 //! assert_eq!(importieren(&exportieren(&eintrag)).unwrap(), eintrag);
 //! ```
@@ -123,6 +124,7 @@ pub fn importieren(server_json: &Value) -> Result<Eintrag, ImportFehler> {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
     })
 }
 

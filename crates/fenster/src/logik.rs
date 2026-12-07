@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use quiver_client::protokoll::{Status, Zeitraum};
 use quiver_client::{
-    protokoll, AnmeldeZustand, Aufruf, EinrichtZustand, EintragSicht, Modell, Verbindung,
-    VorschauArt, VorschauEintrag, ZugaengeSicht, ZugangSicht, Zusammenfassung,
+    protokoll, AnmeldeZustand, Aufruf, EinrichtZustand, EintragSicht, Modell, TestZustand,
+    Verbindung, VorschauArt, VorschauEintrag, ZugaengeSicht, ZugangSicht, Zusammenfassung,
 };
 use quiver_domain::{
     link_aufloesen, zugangsname_gueltig, EintragId, Feld, FeldArt, FeldLink, Quelle, Werte,
@@ -412,6 +412,51 @@ pub fn anmeldung_zeile(sprache: Sprache, zustand: &AnmeldeZustand) -> AnmeldeZei
 /// statt eines Punktes.
 pub fn dreht_sich(zustand: &AnmeldeZustand) -> bool {
     matches!(zustand, AnmeldeZustand::Pruefe)
+}
+
+/// Was zu einem Verbindungstest zu sehen ist (Aufgabe 42).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Testzeile {
+    pub ton: Ton,
+    pub text: String,
+    /// Läuft der Test gerade? Dann steht ein Drehsymbol statt des Knopfs.
+    pub laeuft: bool,
+}
+
+/// Die Zeile eines Verbindungstests: läuft er, sagt ein Satz das mit
+/// Drehsymbol; danach steht das Ergebnis da (bis zu drei Zeilen, geschwärzt).
+///
+/// Die Sätze kommen aus `texte.json`, das Ergebnis vom Werkzeug – es wird
+/// nicht übersetzt.
+pub fn verbindungstest_zeile(sprache: Sprache, zustand: &TestZustand) -> Testzeile {
+    match zustand {
+        TestZustand::Laeuft => Testzeile {
+            ton: Ton::Leise,
+            text: t(sprache, "verbindungstest.laeuft"),
+            laeuft: true,
+        },
+        TestZustand::Ok { text } => Testzeile {
+            ton: Ton::Gut,
+            text: text.clone(),
+            laeuft: false,
+        },
+        TestZustand::Fehler { text } => Testzeile {
+            ton: Ton::Fehler,
+            text: text.clone(),
+            laeuft: false,
+        },
+    }
+}
+
+/// Die Beschriftung des Knopfs: vor dem ersten Ergebnis „Verbindung testen“,
+/// danach „Erneut testen“ – ein Knopf, eine benannte Wirkung.
+pub fn verbindungstest_knopf(sprache: Sprache, zustand: Option<&TestZustand>) -> String {
+    match zustand {
+        Some(TestZustand::Ok { .. } | TestZustand::Fehler { .. }) => {
+            t(sprache, "verbindungstest.erneut")
+        }
+        _ => t(sprache, "verbindungstest.knopf"),
+    }
 }
 
 /// Welcher Knopf auf der Karte steht, um Angaben zu bearbeiten (Aufgabe 35,
@@ -1754,6 +1799,7 @@ mod tests {
             anmeldung: None,
             einrichtung: None,
             zugaenge: None,
+            verbindungstest: None,
             am_geraet_aus: false,
             unzulaessig: None,
             nicht_installiert: None,

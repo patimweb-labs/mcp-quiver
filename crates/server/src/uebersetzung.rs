@@ -48,6 +48,10 @@ pub const ANTWORT_BYTES_MAX: usize = 16 * 1024 * 1024;
 /// (Gerät) und `lastActive` (Benutzer).
 pub const SCHLUESSEL: &[(&str, &str)] = &[
     ("configured", "eingerichtet"),
+    // Der Befehl „Verbindung testen“ eines Eintrags (Aufgabe 42). Ein älterer
+    // v1-Client kennt weder den englischen noch den deutschen Namen; er
+    // übergeht das Feld (kein `deny_unknown_fields`).
+    ("connectionTest", "verbindungstest"),
     ("codeRequired", "code_noetig"),
     ("setup", "einrichtung"),
     ("active", "aktiv"),

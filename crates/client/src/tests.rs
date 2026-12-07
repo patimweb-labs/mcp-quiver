@@ -37,6 +37,7 @@ fn eintrag(id: &str) -> Eintrag {
         anmeldung: None,
         einrichtung: None,
         mehrfach: None,
+        verbindungstest: Vec::new(),
         herkunft: Herkunft::Eigen,
         laufzeit: Laufzeit::Stdio {
             befehl: "echo".into(),
@@ -131,6 +132,7 @@ fn sicht_reicht_art_und_titel_durch() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let feld = sicht[0]
         .felder
@@ -170,6 +172,7 @@ fn sicht_zeigt_nur_client_und_geheim_felder() {
         &soll,
         &lokales(&lokal, &geheim, &BTreeMap::new(), &BTreeMap::new()),
         &laeufer,
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
     );
@@ -255,6 +258,7 @@ fn zugaenge_stehen_in_der_sicht_ohne_geheimes() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let zugaenge = sicht[0].zugaenge.as_ref().expect("Zugangsliste");
     assert_eq!(zugaenge.titel, "Verbindungen");
@@ -294,6 +298,7 @@ fn zugaenge_stehen_in_der_sicht_ohne_geheimes() {
             &BTreeMap::new(),
             &BTreeMap::new()
         ),
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
@@ -371,6 +376,7 @@ fn sicht_ohne_laeufer_wartet() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     assert_eq!(sicht.len(), 1);
     assert_eq!(sicht[0].zustand, EintragZustand::Startet);
@@ -416,6 +422,7 @@ fn fehlende_werte_stehen_in_der_sicht() {
             &BTreeMap::new(),
         ),
         &laeufer,
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
     );
@@ -512,6 +519,7 @@ fn anmeldung_steht_nur_bei_eintraegen_die_eine_brauchen() {
         &BTreeMap::new(),
         &anmeldung,
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let postfach = sicht.iter().find(|e| e.id == id).expect("postfach");
     assert_eq!(
@@ -538,6 +546,7 @@ fn anmeldung_steht_nur_bei_eintraegen_die_eine_brauchen() {
             &BTreeMap::new(),
             &BTreeMap::new(),
         ),
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
@@ -578,6 +587,7 @@ fn einrichtung_steht_nur_bei_eintraegen_die_eine_anbieten() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let outline = sicht.iter().find(|e| e.id == id).expect("outline");
     assert_eq!(outline.einrichtung, Some(EinrichtZustand::Bereit));
@@ -608,6 +618,7 @@ fn einrichtung_steht_nur_bei_eintraegen_die_eine_anbieten() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &zustaende,
+        &BTreeMap::new(),
     );
     let outline = sicht.iter().find(|e| e.id == id).expect("outline");
     assert_eq!(
@@ -712,6 +723,7 @@ fn ein_abgeschalteter_eintrag_zeigt_abgeschaltet() {
         &laeufer,
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     assert_eq!(sicht.len(), 1);
     assert!(sicht[0].am_geraet_aus, "die Wahl steht im Modell");
@@ -755,6 +767,9 @@ fn die_sicherung_nimmt_die_abschaltung_mit() {
         einrichtung: BTreeMap::new(),
         einrichtung_laufend: BTreeSet::new(),
         einrichtung_abbruch: BTreeMap::new(),
+        verbindungstest: BTreeMap::new(),
+        verbindungstest_laufend: BTreeSet::new(),
+        verbindungstest_abbruch: BTreeMap::new(),
         aufruf_fristen: BTreeMap::new(),
         tresor_fehler: None,
         profil_hinweis: None,
@@ -855,6 +870,7 @@ fn eine_unbrauchbare_kennung_steht_mit_grund_in_der_sicht() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let kaputt = sicht
         .iter()
@@ -903,6 +919,9 @@ fn stand_mit(soll: &Soll, aus: &BTreeSet<EintragId>) -> Stand {
         einrichtung: BTreeMap::new(),
         einrichtung_laufend: BTreeSet::new(),
         einrichtung_abbruch: BTreeMap::new(),
+        verbindungstest: BTreeMap::new(),
+        verbindungstest_laufend: BTreeSet::new(),
+        verbindungstest_abbruch: BTreeMap::new(),
         aufruf_fristen: BTreeMap::new(),
         tresor_fehler: None,
         profil_hinweis: None,
@@ -1101,6 +1120,7 @@ fn ein_fehlendes_programm_steht_in_der_sicht() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let finde = |id: &str| {
         sicht
@@ -1162,6 +1182,7 @@ fn ein_verteiltes_programm_haengt_am_system() {
                 ladeanteil: laufend_kein_anteil(),
                 freigabe: keine_freigabe(),
             },
+            &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -1227,6 +1248,7 @@ fn der_ladezustand_steht_vor_dem_laeufer() {
         &laeufer,
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     assert_eq!(sicht[0].zustand, EintragZustand::Aktualisiert);
     // Ohne Ladezustand gilt wieder der Läufer.
@@ -1243,6 +1265,7 @@ fn der_ladezustand_steht_vor_dem_laeufer() {
             freigabe: keine_freigabe(),
         },
         &laeufer,
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
     );
@@ -1282,6 +1305,7 @@ fn sicht_traegt_die_vorgaben_des_servers() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     let vorgaben = &sicht[0].vorgaben;
     assert_eq!(vorgaben.fest["ADRESSE"], "https://post.example.test/mcp");
@@ -1305,6 +1329,7 @@ fn sicht_ohne_vorgaben_ist_lesbar() {
             &BTreeMap::new(),
             &BTreeMap::new(),
         ),
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
