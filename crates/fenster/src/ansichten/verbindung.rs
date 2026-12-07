@@ -54,6 +54,8 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
         abstand(ui);
         hintergrund(ui, sicht);
         abstand(ui);
+        nutzungsstatistik(ui, sicht, aktionen);
+        abstand(ui);
         schluessel(ui, sicht);
         abstand(ui);
         let f = *sicht.thema.farben();
@@ -89,6 +91,48 @@ fn hintergrund(ui: &mut egui::Ui, sicht: &mut Sicht) {
             );
         },
     );
+}
+
+/// Anonyme Nutzungsstatistik (Aufgabe 41).
+///
+/// Ein Schalter mit einer Zeile, die sagt, **was** gesendet wird und was nicht.
+/// Ist die Firma anderer Meinung (`UsageReport`), steht der Haken so, wie sie
+/// es will, und lässt sich nicht ändern – die Vorgabe geht vor.
+fn nutzungsstatistik(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) {
+    let f = *sicht.thema.farben();
+    let sprache = sicht.sprache;
+    let vorgabe = sicht.modell.vorgaben.usage_report;
+    let gesperrt = vorgabe.is_some();
+    // Was gilt: die Vorgabe, sonst der Schalter.
+    let mut an = vorgabe.unwrap_or(sicht.modell.nutzungsstatistik);
+    let unter = if gesperrt {
+        t(sprache, "nutzung.vorgabe").to_string()
+    } else if an {
+        t(sprache, "nutzung.sub").to_string()
+    } else {
+        t(sprache, "nutzung.aus").to_string()
+    };
+    let mut geschaltet = None;
+    bausteine::karte(ui, &f, &t(sprache, "nutzung.titel"), Some(&unter), |ui| {
+        ui.add_space(thema::SPACE_3);
+        if gesperrt {
+            // Gesperrt: der Haken zeigt den Stand, lässt sich aber nicht
+            // drücken (die Vorgabe der Firma gilt).
+            ui.add_enabled(
+                false,
+                egui::Checkbox::new(&mut an, t(sprache, "nutzung.haken")),
+            );
+        } else if bausteine::haken(ui, &mut an, &t(sprache, "nutzung.haken")).changed() {
+            geschaltet = Some(an);
+        }
+        ui.add_space(thema::SPACE_2);
+        ui.add(
+            egui::Label::new(text(&f, t(sprache, "nutzung.hinweis"), Ton::Blass).small()).wrap(),
+        );
+    });
+    if let Some(an) = geschaltet {
+        aktionen.push(Aktion::Nutzungsstatistik { an });
+    }
 }
 
 /// Wo der Schlüssel des Clients liegt (Vertrag „Schlüssel vom Client“).

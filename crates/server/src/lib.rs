@@ -44,6 +44,7 @@ mod host;
 mod kopfzeilen;
 mod krypto;
 mod mir;
+mod nutzung;
 mod oidc;
 pub mod pfade;
 mod programme;
@@ -88,7 +89,7 @@ pub use host::GESUND;
 pub use krypto::Schluessel;
 pub use programme::nur_fremde;
 pub use speicher::SCHEMA_VERSION;
-pub use zustand::{STROEME_GESAMT, STROEME_JE_GERAET};
+pub use zustand::{NUTZUNG_BERICHTE_JE_TAG, STROEME_GESAMT, STROEME_JE_GERAET};
 
 /// Rumpfgrenze für alle Wege außer Einträgen.
 pub const RUMPF_STANDARD: usize = 64 * 1024;
@@ -190,6 +191,15 @@ async fn bauen(konfig: Konfig) -> anyhow::Result<(Router, Arc<Zustand>)> {
         Err(fehler) => tracing::warn!("Prüfspur nicht prüfbar: {fehler}"),
     }
     let schluessel = Schluessel::laden(&konfig.daten)?;
+    // Aufgabe 41: alte Summen der Nutzung weg (beim Start und danach täglich).
+    let heute = quiver_protocol::tag_aus_sekunden(hilfen::jetzt().unix_timestamp());
+    match speicher::nutzung_aufraeumen(&conn, &heute) {
+        Ok((0, 0)) => {}
+        Ok((summen, berichte)) => tracing::info!(
+            "Nutzung: {summen} alte Summen und {berichte} alte Berichtskennungen entfernt"
+        ),
+        Err(fehler) => tracing::warn!("Nutzung nicht aufgeräumt: {fehler}"),
+    }
     let oidc = match konfig.entra.clone() {
         Some(entra) => Some(Arc::new(oidc::Oidc::neu(entra)?)),
         None => None,
@@ -378,6 +388,13 @@ fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> 
         .route(
             fassung.weg("/updates/paket/{name}", "/updates/package/{name}"),
             get(updates::paket),
+        )
+        // Aufgabe 41: die anonymen Tageszähler des Geräts. Der Rumpf darf
+        // größer sein als üblich (viele Werkzeuge), bleibt aber begrenzt.
+        .route(
+            fassung.weg("/nutzung", "/usage"),
+            post(nutzung::melden)
+                .layer(DefaultBodyLimit::max(quiver_protocol::NUTZUNG_RUMPF_BYTES)),
         );
     // Aufgabe 40: der umgekehrte Weg zum Einmal-Code gibt es **nur** in v2 –
     // und nur ohne Entra (die Handler antworten sonst mit 404).
@@ -520,7 +537,10 @@ fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> 
         .route(
             fassung.weg("/pruefspur/stand", "/audit/status"),
             get(benutzer::pruefspur_stand),
-        );
+        )
+        // Aufgabe 41: was die Geräte an Werkzeugen benutzt haben – Summen,
+        // nie ein einzelner Bericht.
+        .route(fassung.weg("/nutzung", "/usage"), get(nutzung::stand));
     // Aufgabe 40: Geräteanmeldungen bestätigen oder ablehnen – nur v2, nur
     // ohne Entra.
     let verwaltung = if fassung == Fassung::V2 {

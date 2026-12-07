@@ -32,6 +32,8 @@
 //! | GET | `/admin/programme` | Admin | → `Vec<`[`quiver_domain::Programm`]`>` |
 //! | GET | `/geraet/updates` | Gerät | → [`UpdateAngebot`] (Aufgabe 34) |
 //! | GET | `/admin/updates` | Admin | → [`UpdateStand`] |
+//! | POST | `/geraet/nutzung` | Gerät | [`NutzungBericht`] → 204 (Aufgabe 41) |
+//! | GET | `/admin/nutzung` | Admin | → [`NutzungStand`], `?from=…&to=…` |
 //!
 //! Ohne `/api/v1` liegen die offenen Wege der Anmeldung: `/auth/stand` →
 //! [`AuthStand`] und `/auth/einrichten` → [`Ich`] (Aufgabe 25).
@@ -924,6 +926,355 @@ pub struct UpdateStand {
 /// So viele veraltete Geräte nennt die Verwaltung höchstens.
 pub const VERALTETE_MAX: usize = 50;
 
+// ----------------------------------- Anonyme Nutzungsstatistik (Aufgabe 41)
+//
+// Der Client zählt je Tag, Eintrag, Werkzeug und Agent und schickt dem Server
+// **Summen**; der Server addiert sie und wirft den einzelnen Bericht weg. Was
+// hier steht, ist alles, was übertragen wird – es gibt keine Geräte-, Benutzer-,
+// Host- oder Sitzungskennung, keine Argumente, keine Antworten und keine
+// Fehlertexte.
+//
+// Die Dauer ist in **Klassen** eingeteilt: ein Median oder ein Perzentil lässt
+// sich nicht addieren, eine Klassenzahl schon.
+
+/// Die Dauerklassen in Millisekunden: `< 100 ms`, `< 1 s`, `< 5 s`, `< 30 s`,
+/// `≥ 30 s`. Der Index einer Messung ist ihr Platz in [`NutzungZeile::duration`].
+pub const NUTZUNG_DAUER_GRENZEN: [u64; 4] = [100, 1_000, 5_000, 30_000];
+/// So viele Dauerklassen gibt es (eine mehr als Grenzen).
+pub const NUTZUNG_DAUER_KLASSEN: usize = NUTZUNG_DAUER_GRENZEN.len() + 1;
+/// So viele Zeilen nimmt ein Bericht höchstens.
+pub const NUTZUNG_ZEILEN_MAX: usize = 2_000;
+/// So groß darf der Rumpf eines Berichts höchstens sein.
+pub const NUTZUNG_RUMPF_BYTES: usize = 256 * 1024;
+/// So alt darf der Tag eines Berichts höchstens sein (abgeschlossene Tage).
+pub const NUTZUNG_TAGE_MAX: i64 = 7;
+/// So lang darf ein Werkzeugname sein.
+pub const NUTZUNG_TOOL_MAX: usize = 128;
+/// So lang darf eine Eintragskennung sein (wie [`quiver_domain::EintragId`]).
+pub const NUTZUNG_EINTRAG_MAX: usize = 80;
+/// Unter diesem Eintrag zählen die eingebauten Werkzeuge (`quiver__…`) mit.
+/// Er steht nicht in der Bibliothek; der Server nimmt ihn trotzdem an.
+pub const NUTZUNG_EINGEBAUT: &str = "quiver";
+
+/// In welche Dauerklasse eine Messung fällt (0 … [`NUTZUNG_DAUER_KLASSEN`]−1).
+pub fn dauer_klasse(millisekunden: u64) -> usize {
+    NUTZUNG_DAUER_GRENZEN
+        .iter()
+        .filter(|grenze| millisekunden >= **grenze)
+        .count()
+}
+
+/// Der Agent hinter einem Aufruf – eine **feste Aufzählung**, nie freier Text.
+///
+/// Die Zuordnung aus `clientInfo` des MCP-Clients steht im Client an einer
+/// Stelle; alles, was dort nicht erkannt wird, ist [`AgentArt::Other`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum AgentArt {
+    #[serde(rename = "claude-code")]
+    ClaudeCode,
+    #[serde(rename = "claude-desktop")]
+    ClaudeDesktop,
+    #[serde(rename = "codex")]
+    Codex,
+    #[serde(rename = "pi")]
+    Pi,
+    #[serde(rename = "cursor")]
+    Cursor,
+    #[serde(rename = "vscode")]
+    VsCode,
+    #[serde(rename = "other")]
+    Other,
+}
+
+impl AgentArt {
+    /// Alle Arten in der Reihenfolge der Aufzählung.
+    pub const ALLE: [AgentArt; 7] = [
+        AgentArt::ClaudeCode,
+        AgentArt::ClaudeDesktop,
+        AgentArt::Codex,
+        AgentArt::Pi,
+        AgentArt::Cursor,
+        AgentArt::VsCode,
+        AgentArt::Other,
+    ];
+
+    /// Der Name im Vertrag (und in der Datenbank).
+    pub fn als_str(self) -> &'static str {
+        match self {
+            AgentArt::ClaudeCode => "claude-code",
+            AgentArt::ClaudeDesktop => "claude-desktop",
+            AgentArt::Codex => "codex",
+            AgentArt::Pi => "pi",
+            AgentArt::Cursor => "cursor",
+            AgentArt::VsCode => "vscode",
+            AgentArt::Other => "other",
+        }
+    }
+
+    /// Der Name zurück in die Aufzählung; was hier nicht steht, ist `other`.
+    /// So bleibt ein alter oder fremder Wert lesbar, statt zu scheitern.
+    pub fn aus_str(text: &str) -> AgentArt {
+        AgentArt::ALLE
+            .into_iter()
+            .find(|art| art.als_str() == text)
+            .unwrap_or(AgentArt::Other)
+    }
+}
+
+/// Eine Zeile eines Berichts: ein Werkzeug eines Eintrags an einem Tag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NutzungZeile {
+    /// Kennung des Eintrags (`abap`) oder `quiver` für die eingebauten Tools.
+    #[serde(rename = "entry", alias = "eintrag")]
+    pub eintrag: String,
+    /// Der Werkzeugname ohne das Präfix des Eintrags (`[a-z0-9_]{1,128}`).
+    pub tool: String,
+    pub agent: AgentArt,
+    /// Wie oft aufgerufen.
+    pub calls: u64,
+    /// Wie oft dabei ein Fehler herauskam.
+    pub errors: u64,
+    /// Anzahl je Dauerklasse (siehe [`NUTZUNG_DAUER_GRENZEN`]); die Summe ist
+    /// `calls`.
+    pub duration: [u64; NUTZUNG_DAUER_KLASSEN],
+}
+
+/// `POST /geraet/nutzung`: die anonymen Tageszähler eines abgeschlossenen Tages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NutzungBericht {
+    /// Zufällige Kennung des Berichts – **nur** für die Idempotenz, ohne Bezug
+    /// zum Gerät. Ein erneuter Versand trägt dieselbe Kennung.
+    #[serde(rename = "reportId", alias = "bericht_id")]
+    pub bericht_id: String,
+    /// Der Tag in UTC (`2026-12-06`), abgeschlossen und höchstens
+    /// [`NUTZUNG_TAGE_MAX`] Tage alt.
+    pub day: String,
+    #[serde(rename = "rows", alias = "zeilen", default)]
+    pub zeilen: Vec<NutzungZeile>,
+}
+
+impl NutzungBericht {
+    /// Prüfen, ob der Bericht dem Vertrag entspricht. `heute` ist der UTC-Tag
+    /// des Servers; `Err` trägt den Text für die Antwort (400).
+    ///
+    /// Geprüft wird jede Grenze **einzeln** und mit einem eigenen Text: der
+    /// Client soll aus der Antwort sehen, was nicht passt.
+    pub fn pruefen(&self, heute: &str) -> Result<(), String> {
+        if !bericht_id_gueltig(&self.bericht_id) {
+            return Err(String::from(
+                "reportId muss eine zufällige Kennung aus Ziffern, a–f und Minuszeichen sein \
+                 (8 bis 64 Zeichen, z. B. eine UUID v4)",
+            ));
+        }
+        let Some(tag) = tag_als_zahl(&self.day) else {
+            return Err(format!(
+                "day ist kein Datum der Form JJJJ-MM-TT: {:?}",
+                self.day
+            ));
+        };
+        let Some(heute) = tag_als_zahl(heute) else {
+            // Kein Fehler des Clients: der Server kennt seinen eigenen Tag nicht.
+            return Err(String::from("der Server kann den Tag nicht bestimmen"));
+        };
+        if tag > heute {
+            return Err(String::from("day liegt in der Zukunft"));
+        }
+        if heute - tag > NUTZUNG_TAGE_MAX {
+            return Err(format!(
+                "day ist älter als {NUTZUNG_TAGE_MAX} Tage; ältere Tage werden nicht mehr \
+                 angenommen"
+            ));
+        }
+        if self.zeilen.len() > NUTZUNG_ZEILEN_MAX {
+            return Err(format!(
+                "zu viele Zeilen ({} , höchstens {NUTZUNG_ZEILEN_MAX})",
+                self.zeilen.len()
+            ));
+        }
+        for zeile in &self.zeilen {
+            zeile.pruefen()?;
+        }
+        Ok(())
+    }
+}
+
+impl NutzungZeile {
+    /// Prüfen, ob die Zeile dem Vertrag entspricht (Text für die Antwort).
+    pub fn pruefen(&self) -> Result<(), String> {
+        if self.eintrag.trim().is_empty() || self.eintrag.chars().count() > NUTZUNG_EINTRAG_MAX {
+            return Err(format!(
+                "entry muss 1 bis {NUTZUNG_EINTRAG_MAX} Zeichen haben"
+            ));
+        }
+        if self.eintrag.chars().any(char::is_control) {
+            return Err(String::from("entry enthält Steuerzeichen"));
+        }
+        if !tool_name_gueltig(&self.tool) {
+            return Err(format!(
+                "tool {:?} passt nicht zum Muster [a-z0-9_]{{1,{NUTZUNG_TOOL_MAX}}}",
+                self.tool
+            ));
+        }
+        if self.errors > self.calls {
+            return Err(format!(
+                "errors ({}) ist größer als calls ({}) bei {}/{}",
+                self.errors, self.calls, self.eintrag, self.tool
+            ));
+        }
+        let summe: u64 = self.duration.iter().sum();
+        if summe != self.calls {
+            return Err(format!(
+                "die Summe der Dauerklassen ({summe}) ist nicht calls ({}) bei {}/{}",
+                self.calls, self.eintrag, self.tool
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Ist das ein Werkzeugname nach dem Vertrag (`[a-z0-9_]{1,128}`)?
+pub fn tool_name_gueltig(name: &str) -> bool {
+    let mut zeichen = name.chars();
+    let erstes = zeichen.next();
+    let laenge = name.chars().count();
+    (1..=NUTZUNG_TOOL_MAX).contains(&laenge)
+        && erstes.is_some_and(|erstes| {
+            erstes.is_ascii_lowercase() || erstes.is_ascii_digit() || erstes == '_'
+        })
+        && name.chars().all(|zeichen| {
+            zeichen.is_ascii_lowercase() || zeichen.is_ascii_digit() || zeichen == '_'
+        })
+}
+
+/// Sieht die Kennung eines Berichts nach einer zufälligen Kennung aus?
+///
+/// Geprüft wird nur die Form (klein, hexadezimal, Minuszeichen), nicht die
+/// Fassung der UUID: was der Client erzeugt, ist seine Sache – der Server
+/// braucht die Kennung nur, um denselben Bericht nicht zweimal zu zählen.
+fn bericht_id_gueltig(text: &str) -> bool {
+    (8..=64).contains(&text.chars().count())
+        && text.chars().all(|zeichen| {
+            zeichen.is_ascii_digit() || ('a'..='f').contains(&zeichen) || zeichen == '-'
+        })
+}
+
+/// `GET /admin/nutzung?from=…&to=…`: was die Verwaltung sieht – Summen über
+/// einen Zeitraum, nie ein einzelner Bericht.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NutzungStand {
+    /// Erster Tag des Zeitraums (`JJJJ-MM-TT`), wie gefragt.
+    #[serde(alias = "anfang")]
+    pub start: String,
+    /// Letzter Tag des Zeitraums, wie gefragt.
+    #[serde(alias = "ende")]
+    pub end: String,
+    /// Je Eintrag und Werkzeug eine Zeile (Aufrufe absteigend).
+    #[serde(alias = "eintraege")]
+    pub entries: Vec<NutzungEintragStand>,
+    /// Aufrufe je Agent.
+    #[serde(alias = "agenten")]
+    pub agents: Vec<NutzungAgentStand>,
+    /// Einträge der Bibliothek ohne einen Aufruf im Zeitraum.
+    #[serde(alias = "ungenutzt")]
+    pub unused: Vec<String>,
+}
+
+/// Ein Eintrag-Werkzeug-Paar über den ganzen Zeitraum.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NutzungEintragStand {
+    #[serde(alias = "eintrag")]
+    pub entry: String,
+    pub tool: String,
+    pub calls: u64,
+    pub errors: u64,
+    pub duration: [u64; NUTZUNG_DAUER_KLASSEN],
+    /// Der Verlauf je Tag (nur Tage mit Aufrufen).
+    #[serde(alias = "tage")]
+    pub days: Vec<NutzungTag>,
+}
+
+/// Ein Tag im Verlauf einer Zeile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NutzungTag {
+    pub day: String,
+    pub calls: u64,
+    pub errors: u64,
+}
+
+/// Aufrufe eines Agenten im Zeitraum.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NutzungAgentStand {
+    pub agent: AgentArt,
+    pub calls: u64,
+}
+
+// ------------------------------------------------------------ Tag und Datum
+//
+// Ein Datum in UTC, ohne zusätzliche Kiste: der Vertrag braucht „welcher Tag
+// ist das“ und „wie alt ist dieser Tag“. Beides rechnet nach Howard Hinnant.
+
+/// Der Tag zu einem Zeitpunkt (Sekunden seit 1970) als `JJJJ-MM-TT`.
+pub fn tag_aus_sekunden(sekunden: i64) -> String {
+    tag_aus_tagen(sekunden.div_euclid(86_400))
+}
+
+/// Der heutige Tag in UTC.
+pub fn tag_heute() -> String {
+    let sekunden = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|dauer| i64::try_from(dauer.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    tag_aus_sekunden(sekunden)
+}
+
+/// Tage seit dem 1. Januar 1970 zu einem Datum `JJJJ-MM-TT`; `None`, wenn der
+/// Text kein gültiges Datum ist (auch `2026-02-31`).
+pub fn tag_als_zahl(tag: &str) -> Option<i64> {
+    let mut teile = tag.split('-');
+    let jahr: i64 = teile.next()?.parse().ok()?;
+    let monat: u32 = teile.next()?.parse().ok()?;
+    let tag_im_monat: u32 = teile.next()?.parse().ok()?;
+    if teile.next().is_some() || !(1..=12).contains(&monat) || !(1..=31).contains(&tag_im_monat) {
+        return None;
+    }
+    let tage = tage_aus_zivil(jahr, monat, tag_im_monat);
+    // Der Rückweg ist die Prüfung: den 31. Februar gibt es nicht.
+    (tag_aus_tagen(tage) == tag).then_some(tage)
+}
+
+/// Das Datum zu Tagen seit 1970 als `JJJJ-MM-TT`.
+pub fn tag_aus_tagen(tage: i64) -> String {
+    let tage = tage + 719_468;
+    let ara = tage.div_euclid(146_097);
+    let jahr_des_ara = tage - ara * 146_097;
+    let jahr = (jahr_des_ara - jahr_des_ara / 1_460 + jahr_des_ara / 36_524
+        - jahr_des_ara / 146_096)
+        / 365;
+    let jahr_des_ara = jahr_des_ara - (365 * jahr + jahr / 4 - jahr / 100);
+    let monat_im_jahr = (5 * jahr_des_ara + 2) / 153;
+    let tag = jahr_des_ara - (153 * monat_im_jahr + 2) / 5 + 1;
+    let monat = if monat_im_jahr < 10 {
+        monat_im_jahr + 3
+    } else {
+        monat_im_jahr - 9
+    };
+    let jahr = jahr + ara * 400 + i64::from(monat <= 2);
+    format!("{jahr:04}-{monat:02}-{tag:02}")
+}
+
+/// Tage seit 1970 zu einem Datum (Gegenrichtung von [`tag_aus_tagen`]).
+fn tage_aus_zivil(jahr: i64, monat: u32, tag: u32) -> i64 {
+    let jahr = jahr - i64::from(monat <= 2);
+    let ara = jahr.div_euclid(400);
+    let jahr_des_ara = jahr - ara * 400;
+    let monat_im_jahr = (i64::from(monat) + 9) % 12;
+    let tag_im_jahr = (153 * monat_im_jahr + 2) / 5 + i64::from(tag) - 1;
+    let tag_des_ara = jahr_des_ara * 365 + jahr_des_ara / 4 - jahr_des_ara / 100 + tag_im_jahr;
+    ara * 146_097 + tag_des_ara - 719_468
+}
+
 /// Fehlerantwort.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fehler {
@@ -1085,5 +1436,243 @@ mod tests {
         )
         .expect("alte Meldung wird gelesen");
         assert_eq!(meldung.eintraege[0].1, EintragZustand::Unbekannt);
+    }
+
+    // ------------------------------------------- Nutzungsstatistik (41)
+
+    /// Ein Bericht, wie ihn der Client schickt.
+    fn bericht() -> NutzungBericht {
+        NutzungBericht {
+            bericht_id: String::from("9f8c1b2e-4a5d-4c3b-8e7f-0a1b2c3d4e5f"),
+            day: String::from("2026-12-06"),
+            zeilen: vec![
+                NutzungZeile {
+                    eintrag: String::from("abap"),
+                    tool: String::from("abap_read"),
+                    agent: AgentArt::ClaudeCode,
+                    calls: 12,
+                    errors: 1,
+                    duration: [3, 6, 2, 1, 0],
+                },
+                NutzungZeile {
+                    eintrag: String::from("quiver"),
+                    tool: String::from("protokoll"),
+                    agent: AgentArt::Pi,
+                    calls: 2,
+                    errors: 0,
+                    duration: [2, 0, 0, 0, 0],
+                },
+            ],
+        }
+    }
+
+    /// Serde hin und zurück: englische Schlüssel, echte Wahrheitswerte, die
+    /// Dauer als Liste von Zahlen.
+    #[test]
+    fn nutzungsbericht_geht_rund() {
+        let text = serde_json::to_string(&bericht()).expect("JSON");
+        assert!(text.contains(r#""reportId":"9f8c1b2e"#), "{text}");
+        assert!(text.contains(r#""day":"2026-12-06""#), "{text}");
+        assert!(text.contains(r#""rows":["#), "{text}");
+        assert!(text.contains(r#""agent":"claude-code""#), "{text}");
+        assert!(text.contains(r#""duration":[3,6,2,1,0]"#), "{text}");
+        let zurueck: NutzungBericht = serde_json::from_str(&text).expect("gelesen");
+        assert_eq!(zurueck, bericht());
+
+        // Die deutsche Schreibweise wird ebenso gelesen.
+        let alt: NutzungBericht = serde_json::from_str(
+            r#"{"bericht_id":"9f8c1b2e-4a5d","day":"2026-12-06","zeilen":[{
+                "eintrag":"abap","tool":"abap_read","agent":"codex",
+                "calls":1,"errors":0,"duration":[1,0,0,0,0]}]}"#,
+        )
+        .expect("alte Namen");
+        assert_eq!(alt.zeilen[0].eintrag, "abap");
+        assert_eq!(alt.zeilen[0].agent, AgentArt::Codex);
+    }
+
+    /// Die Aufzählung der Agenten ist fest und in beiden Richtungen gleich.
+    #[test]
+    fn die_agenten_sind_eine_feste_aufzaehlung() {
+        for art in AgentArt::ALLE {
+            assert_eq!(AgentArt::aus_str(art.als_str()), art);
+            let json = serde_json::to_string(&art).expect("JSON");
+            assert_eq!(json, format!("\"{}\"", art.als_str()));
+        }
+        // Freier Text kommt nicht durch: der Rumpf ist dann kein Vertrag.
+        assert!(serde_json::from_str::<AgentArt>(r#""mein-agent""#).is_err());
+        // Ein alter Wert in der Datenbank wird zu `other`, nicht zum Fehler.
+        assert_eq!(AgentArt::aus_str("erfunden"), AgentArt::Other);
+    }
+
+    /// Die Dauerklassen sind additiv und decken jede Dauer ab.
+    #[test]
+    fn dauerklassen_sind_additiv() {
+        assert_eq!(dauer_klasse(0), 0);
+        assert_eq!(dauer_klasse(99), 0);
+        assert_eq!(dauer_klasse(100), 1);
+        assert_eq!(dauer_klasse(999), 1);
+        assert_eq!(dauer_klasse(1_000), 2);
+        assert_eq!(dauer_klasse(4_999), 2);
+        assert_eq!(dauer_klasse(5_000), 3);
+        assert_eq!(dauer_klasse(29_999), 3);
+        assert_eq!(dauer_klasse(30_000), 4);
+        assert_eq!(dauer_klasse(u64::MAX), NUTZUNG_DAUER_KLASSEN - 1);
+    }
+
+    /// Ein guter Bericht wird angenommen – und ein Tag in der Zukunft nicht.
+    #[test]
+    fn ein_bericht_fuer_heute_und_gestern_ist_gueltig() {
+        assert_eq!(bericht().pruefen("2026-12-06"), Ok(()));
+        assert_eq!(bericht().pruefen("2026-12-07"), Ok(()));
+        let fehler = bericht().pruefen("2026-12-05").expect_err("Zukunft");
+        assert!(fehler.contains("Zukunft"), "{fehler}");
+    }
+
+    /// Jede Ablehnung einzeln: Tag zu alt, zu viele Zeilen, Werkzeugname,
+    /// Fehler über Aufrufen, Dauer passt nicht zu den Aufrufen.
+    #[test]
+    fn jede_ablehnung_hat_ihren_grund() {
+        // Tag älter als sieben Tage.
+        let fehler = bericht()
+            .pruefen(&tag_aus_tagen(tag_als_zahl("2026-12-06").unwrap() + 8))
+            .expect_err("zu alt");
+        assert!(fehler.contains("älter als"), "{fehler}");
+        // Genau sieben Tage ist noch erlaubt.
+        assert!(bericht()
+            .pruefen(&tag_aus_tagen(tag_als_zahl("2026-12-06").unwrap() + 7))
+            .is_ok());
+
+        // Kein Datum.
+        let mut kaputt = bericht();
+        kaputt.day = String::from("06.12.2026");
+        assert!(kaputt
+            .pruefen("2026-12-06")
+            .expect_err("kein Datum")
+            .contains("day"));
+        let mut kaputt = bericht();
+        kaputt.day = String::from("2026-02-31");
+        assert!(
+            kaputt.pruefen("2026-03-01").is_err(),
+            "den 31.2. gibt es nicht"
+        );
+
+        // Zu viele Zeilen.
+        let mut zu_viele = bericht();
+        zu_viele.zeilen = vec![zu_viele.zeilen[0].clone(); NUTZUNG_ZEILEN_MAX + 1];
+        let fehler = zu_viele.pruefen("2026-12-06").expect_err("zu viele");
+        assert!(fehler.contains("zu viele Zeilen"), "{fehler}");
+
+        // Werkzeugname außerhalb des Musters.
+        for falsch in ["Abap_Read", "abap-read", "mit leer", ""] {
+            let mut kaputt = bericht();
+            kaputt.zeilen[0].tool = String::from(falsch);
+            let fehler = kaputt.pruefen("2026-12-06").expect_err("Muster");
+            assert!(fehler.contains("tool"), "{falsch} → {fehler}");
+        }
+        let mut zu_lang = bericht();
+        zu_lang.zeilen[0].tool = "a".repeat(NUTZUNG_TOOL_MAX + 1);
+        assert!(zu_lang.pruefen("2026-12-06").is_err());
+
+        // Mehr Fehler als Aufrufe.
+        let mut kaputt = bericht();
+        kaputt.zeilen[0].errors = kaputt.zeilen[0].calls + 1;
+        let fehler = kaputt.pruefen("2026-12-06").expect_err("errors");
+        assert!(fehler.contains("errors"), "{fehler}");
+
+        // Die Dauerklassen ergeben nicht die Aufrufe.
+        let mut kaputt = bericht();
+        kaputt.zeilen[0].duration = [1, 1, 1, 1, 1];
+        let fehler = kaputt.pruefen("2026-12-06").expect_err("Dauer");
+        assert!(fehler.contains("Dauerklassen"), "{fehler}");
+
+        // Eine leere Eintragskennung.
+        let mut kaputt = bericht();
+        kaputt.zeilen[0].eintrag = String::new();
+        assert!(kaputt.pruefen("2026-12-06").is_err());
+
+        // Eine Kennung, die keine ist.
+        for falsch in [
+            "",
+            "kurz",
+            "GROSSBUCHSTABEN",
+            "9f8c1b2e-4a5d-4c3b-8e7f-0a1b2c3d4e5f-x",
+        ] {
+            let mut kaputt = bericht();
+            kaputt.bericht_id = String::from(falsch);
+            let fehler = kaputt.pruefen("2026-12-06").expect_err("Kennung");
+            assert!(fehler.contains("reportId"), "{falsch} → {fehler}");
+        }
+    }
+
+    /// Der Tag wird aus Sekunden gerechnet – mit Schaltjahr und Monatswechsel.
+    #[test]
+    fn tag_und_datum_rechnen_richtig() {
+        assert_eq!(tag_aus_sekunden(0), "1970-01-01");
+        assert_eq!(tag_aus_sekunden(86_400 - 1), "1970-01-01");
+        assert_eq!(tag_aus_sekunden(86_400), "1970-01-02");
+        // 2026-12-06 00:00 UTC
+        let tag = tag_als_zahl("2026-12-06").expect("Datum");
+        assert_eq!(tag_aus_tagen(tag), "2026-12-06");
+        assert_eq!(tag_aus_sekunden(tag * 86_400), "2026-12-06");
+        // Schaltjahr.
+        assert_eq!(
+            tag_als_zahl("2024-02-29").map(tag_aus_tagen).as_deref(),
+            Some("2024-02-29")
+        );
+        assert!(tag_als_zahl("2023-02-29").is_none());
+        assert!(tag_als_zahl("2026-13-01").is_none());
+        assert!(tag_als_zahl("2026-12").is_none());
+        assert!(tag_als_zahl("2026-12-06-01").is_none());
+        // Ein Tag später ist einer mehr.
+        assert_eq!(tag_als_zahl("2026-12-07").unwrap() - tag, 1);
+        assert_eq!(tag_als_zahl("2027-01-01").unwrap() - tag, 26);
+    }
+
+    /// Der Stand für die Verwaltung geht rund und ist englisch.
+    #[test]
+    fn nutzungsstand_geht_rund() {
+        let stand = NutzungStand {
+            start: String::from("2026-11-07"),
+            end: String::from("2026-12-06"),
+            entries: vec![NutzungEintragStand {
+                entry: String::from("abap"),
+                tool: String::from("abap_read"),
+                calls: 12,
+                errors: 1,
+                duration: [3, 6, 2, 1, 0],
+                days: vec![NutzungTag {
+                    day: String::from("2026-12-06"),
+                    calls: 12,
+                    errors: 1,
+                }],
+            }],
+            agents: vec![NutzungAgentStand {
+                agent: AgentArt::ClaudeCode,
+                calls: 12,
+            }],
+            unused: vec![String::from("devops")],
+        };
+        let text = serde_json::to_string(&stand).expect("JSON");
+        for schluessel in [
+            r#""start":"#,
+            r#""end":"#,
+            r#""entries":"#,
+            r#""agents":"#,
+            r#""unused":"#,
+            r#""days":"#,
+            r#""entry":"#,
+            r#""calls":"#,
+        ] {
+            assert!(text.contains(schluessel), "{schluessel} fehlt in {text}");
+        }
+        let zurueck: NutzungStand = serde_json::from_str(&text).expect("gelesen");
+        assert_eq!(zurueck, stand);
+        // Die deutsche Schreibweise wird gelesen (v1 und alte Werkzeuge).
+        let alt: NutzungStand = serde_json::from_str(
+            r#"{"anfang":"2026-11-07","ende":"2026-12-06","eintraege":[],"agenten":[],
+                "ungenutzt":["devops"]}"#,
+        )
+        .expect("deutsche Namen");
+        assert_eq!(alt.unused, vec![String::from("devops")]);
     }
 }

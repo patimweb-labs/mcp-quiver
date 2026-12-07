@@ -40,7 +40,10 @@ Intune → **Geräte** → **Konfiguration** → **Erstellen** → **Benutzerdef
     nicht änderbar,
   * *Beim Anmelden starten*: an oder aus,
   * *Text des Update-Hinweises*: z. B. `Version {version} kommt über die
-    Geräteverwaltung`.
+    Geräteverwaltung`,
+  * *Anonyme Nutzungsstatistik senden*: an (Vorgabe) oder aus. Aus heißt: der
+    Client zählt nichts und sendet nichts, und der Schalter im Fenster ist
+    gesperrt.
 
 Die Werte landen in `HKLM\Software\Policies\mcp-quiver`; quiver liest sie nur.
 > Die Schlüssel heißen seit 0.8 `UpdateNotice` und `UpdateOffer`; die bisherigen
@@ -52,10 +55,10 @@ Die Werte landen in `HKLM\Software\Policies\mcp-quiver`; quiver liest sie nur.
 
 Die Richtliniennamen sind die **eine Ausnahme** von der JSON-Regel: im Client
 ist JSON camelCase, in `policy.json` und in der Registry heißen die Werte wie in
-der ADMX-Vorlage (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`).
+der ADMX-Vorlage (`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer`,
+`UsageReport`).
 
-Kein ADMX? Eine einzelne Registry-Vorlage mit denselben drei Werten tut es
-auch.
+Kein ADMX? Eine einzelne Registry-Vorlage mit denselben Werten tut es auch.
 
 ## macOS
 
@@ -86,7 +89,9 @@ Intune → **Geräte** → **Konfiguration** → **Erstellen** → **Neue Richtl
 
 Das Profil schreibt die verwalteten Einstellungen für
 `de.weppelmann.mcp-quiver` — die einzige Stelle, aus der quiver sie liest. Die
-eigenen Einstellungen des Benutzers bleiben unberücksichtigt.
+eigenen Einstellungen des Benutzers bleiben unberücksichtigt. Die Vorlage setzt
+`ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer` und `UsageReport`
+(Nutzungsstatistik, Standard an).
 
 ## Automatisch hochladen
 
@@ -248,6 +253,8 @@ und `msitools` für `msiinfo` (MSI lesen): `apt-get install -y msitools`.
 Root schreibt `/etc/mcp-quiver/policy.json` (siehe
 `verteilung/vorgaben/policy.json`) — Eigentümer root, Modus 0644. Eine Datei,
 die welt-schreibbar ist oder nicht root gehört, wird ignoriert und protokolliert.
+Die Schlüssel sind `ServerUrl`, `Autostart`, `UpdateNotice`, `UpdateOffer` und
+`UsageReport`; Schalter sind echte `true`/`false`.
 
 ## Was die Geräte zeigen
 

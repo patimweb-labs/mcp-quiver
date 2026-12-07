@@ -28,7 +28,8 @@ bleiben, wie sie sind.
 
 | Datei | Beispiele |
 | --- | --- |
-| `state.json` | `serverUrl`, `localValues`, `disabledOnDevice`, `logForAgents`, `callTimeouts`, `tokenHash` |
+| `state.json` | `serverUrl`, `localValues`, `disabledOnDevice`, `logForAgents`, `usageReport`, `callTimeouts`, `tokenHash` |
+| `usage.json` | `version`, `days`, `rows`, `reportId` (die anonymen Tageszähler) |
 | `ui.json` | `theme`, `language` |
 | `trust.json` | `programs`, `commands` |
 | `update-pending.json` | `target`, `backup`, `attempts` |
@@ -70,9 +71,52 @@ Recht.
 | POST | `/geraet/abmelden` | `/device/sign-out` | Gerät |
 | GET | `/geraet/updates` | `/device/updates` | Gerät |
 | GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | Gerät |
+| POST | `/geraet/nutzung` | `/device/usage` | Gerät |
 
 Das SSE-Ereignis heißt in v1 `soll` und in v2 `desired`. Seine Nutzlast ist die
 Revision.
+
+`POST /geraet/nutzung` nimmt die **anonymen Tageszähler** eines abgeschlossenen
+Tages und antwortet `204`:
+
+```jsonc
+{
+  "reportId": "9f8c1b2e-4a5d-4c3b-8e7f-0a1b2c3d4e5f", // UUID v4, nur für die Idempotenz
+  "day": "2026-12-06",                                 // UTC, höchstens 7 Tage alt
+  "rows": [
+    {
+      "entry": "abap",                                 // EintragId oder `quiver`
+      "tool": "abap_read",                             // [a-z0-9_]{1,128}
+      "agent": "claude-code",                          // feste Aufzählung
+      "calls": 12,
+      "errors": 1,
+      "duration": [3, 6, 2, 1, 0]                      // Anzahl je Dauerklasse
+    }
+  ]
+}
+```
+
+Der Agent ist eine **feste Aufzählung**: `claude-code`, `claude-desktop`,
+`codex`, `pi`, `cursor`, `vscode`, `other`. Die Dauerklassen sind additiv:
+`< 100 ms`, `< 1 s`, `< 5 s`, `< 30 s`, `≥ 30 s`; ihre Summe ist `calls`.
+Eingebaute Werkzeuge (`quiver__…`) zählen unter dem Eintrag `quiver`.
+
+Abgelehnt wird mit `400`: Tag in der Zukunft oder älter als sieben Tage, mehr als
+2000 Zeilen, Rumpf über 256 KiB, Werkzeugname außerhalb des Musters,
+`errors > calls`, Summe der Dauerklassen ≠ `calls`, unbekannter Agent. Ein
+**unbekannter Eintrag** ist kein Fehler: die Zeile fällt weg, der Rest wird
+gezählt. Dieselbe `reportId` zählt innerhalb von zehn Tagen **einmal** (`204`
+ohne erneutes Zählen). Höchstens 20 Berichte je Gerät und Tag, sonst `429`.
+
+Der Server speichert nur Summen und **nichts** über das Gerät – siehe
+[Nutzungsstatistik](betrieb.de.md#nutzungsstatistik).
+
+`GET /admin/nutzung` (v2 `/admin/usage`) antwortet mit `{start, end, entries,
+agents, unused}`: je Eintrag und Werkzeug `calls`, `errors`, `duration` (fünf
+Klassen) und `days` (der Verlauf je Tag), je Agent die Summe `calls` und die
+Einträge der Bibliothek **ohne** Aufruf im Zeitraum. Die **Fehlerquote** steht
+nicht im Rumpf: sie ist `errors / calls`, eine reine Rechnung, und wird in der
+Verwaltung gebildet – so gibt es sie nicht zweimal.
 
 ### Geräteanmeldung per Bestätigung (nur v2)
 
@@ -151,6 +195,7 @@ IP auf dem offenen Weg und Größengrenzen je Feld (Name ≤ 80, Fassung ≤ 64,
 | PUT | `/admin/benutzer/{oid}/gruppen/{gruppe}` | `/admin/users/{oid}/groups/{group}` | Benutzer verwalten |
 | GET | `/admin/pruefspur` | `/admin/audit` | Prüfspur sehen |
 | GET | `/admin/pruefspur/stand` | `/admin/audit/status` | Prüfspur sehen |
+| GET | `/admin/nutzung` | `/admin/usage` | verwalten, `?from=JJJJ-MM-TT&to=JJJJ-MM-TT` |
 
 ### Browserseiten der Anmeldung
 
@@ -255,6 +300,13 @@ Umkehrung.
 | `akteur` | `actor` | Prüfspur-Eintrag |
 | `anzahl` | `count` | Prüfspur-Eintrag |
 | `unveraendert` / `zeilen` | `unchanged` / `lines` | Prüfspur-Stand |
+| `anfang` / `ende` | `start` / `end` | Nutzungsstand (Zeitraum der Abfrage) |
+| `agenten` | `agents` | Nutzungsstand |
+| `ungenutzt` | `unused` | Nutzungsstand |
+| `werkzeug` | `tool` | Nutzungszeile |
+| `aufrufe` / `fehlerzahl` | `calls` / `errors` | Nutzungszeile |
+| `dauer` | `duration` | Nutzungszeile (Dauerklassen) |
+| `tag` / `tage` | `day` / `days` | Nutzungsbericht, Verlauf |
 
 Namen, die in beiden Fassungen gleich heißen (`id`, `name`, `version`, `code`,
 `email`, `text`, `url`, `sha256`, `system`, `arch`, `entra`, `tools`,

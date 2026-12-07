@@ -245,6 +245,11 @@ impl KernZugang for EchterKern {
                     kern.protokoll_fuer_agenten_setzen(an).await;
                     Ok(())
                 }
+                // Anonyme Nutzungsstatistik (Aufgabe 41).
+                Aktion::Nutzungsstatistik { an } => {
+                    kern.nutzungsstatistik_setzen(an).await;
+                    Ok(())
+                }
                 // Sofort beim Server nachfragen (Nachtrag zu Aufgabe 37).
                 Aktion::ToolsAktualisieren => kern.tools_aktualisieren(),
                 // „Erneut versuchen“ auf einer Karte (Nachtrag zu Aufgabe 37).

@@ -53,6 +53,12 @@ export const SEITEN: Seiteneintrag[] = [
   },
   { id: "geraete", titel: "Geräte", unter: "Stand, Gruppen, Zugang", recht: "verwalten" },
   {
+    id: "nutzung",
+    titel: "Nutzung",
+    unter: "Welche Werkzeuge genutzt werden",
+    recht: "verwalten",
+  },
+  {
     id: "meine-geraete",
     titel: "Meine Geräte",
     unter: "Eigene Geräte umbenennen und abmelden",

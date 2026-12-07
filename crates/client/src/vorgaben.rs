@@ -82,6 +82,15 @@ pub struct Vorgaben {
         skip_serializing_if = "Option::is_none"
     )]
     pub update_angebot: Option<bool>,
+    /// Schickt der Client die anonyme Nutzungsstatistik (Aufgabe 41)?
+    /// `Some(false)` heißt: nein, und der Schalter im Fenster ist gesperrt.
+    /// Standard: an.
+    #[serde(
+        rename = "UsageReport",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub usage_report: Option<bool>,
 }
 
 impl Vorgaben {
@@ -91,6 +100,15 @@ impl Vorgaben {
             && self.autostart.is_none()
             && self.update_hinweis.is_none()
             && self.update_angebot.is_none()
+            && self.usage_report.is_none()
+    }
+
+    /// Darf dieser Client die anonyme Nutzungsstatistik senden?
+    ///
+    /// Die Vorgabe geht vor den Schalter im Fenster: steht sie auf `false`,
+    /// wird nichts gesendet. Ohne Vorgabe entscheidet der Schalter.
+    pub fn nutzung_erlaubt(&self, schalter: bool) -> bool {
+        self.usage_report.unwrap_or(schalter)
     }
 
     /// Wird dieses Gerät über die Geräteverwaltung versorgt?
@@ -226,6 +244,7 @@ pub fn aus_json(text: &str) -> Vorgaben {
             .and_then(|wert| wert.as_str())
             .map(str::to_string),
         update_angebot: hole("UpdateOffer", "UpdateAngebot").and_then(|wert| wert.as_bool()),
+        usage_report: hole("UsageReport", "UsageReport").and_then(|wert| wert.as_bool()),
     }
 }
 
@@ -238,6 +257,7 @@ pub fn aus_plist(text: &str) -> Vorgaben {
         autostart: wert("Autostart", "Autostart").and_then(|wert| bool_lesen(&wert)),
         update_hinweis: wert("UpdateNotice", "UpdateHinweis"),
         update_angebot: wert("UpdateOffer", "UpdateAngebot").and_then(|wert| bool_lesen(&wert)),
+        usage_report: wert("UsageReport", "UsageReport").and_then(|wert| bool_lesen(&wert)),
     }
 }
 
@@ -267,6 +287,8 @@ pub fn aus_werten(werte: &BTreeMap<String, String>) -> Vorgaben {
         autostart: neuer_wert(werte, "Autostart", "Autostart").and_then(|wert| bool_lesen(&wert)),
         update_hinweis: neuer_wert(werte, "UpdateNotice", "UpdateHinweis"),
         update_angebot: neuer_wert(werte, "UpdateOffer", "UpdateAngebot")
+            .and_then(|wert| bool_lesen(&wert)),
+        usage_report: neuer_wert(werte, "UsageReport", "UsageReport")
             .and_then(|wert| bool_lesen(&wert)),
     }
 }
@@ -462,7 +484,7 @@ mod windows {
                 werte.insert(name.to_string(), wert);
             }
         }
-        for name in ["Autostart", "UpdateOffer", "UpdateAngebot"] {
+        for name in ["Autostart", "UpdateOffer", "UpdateAngebot", "UsageReport"] {
             if let Ok(wert) = key.get_value::<u32, _>(name) {
                 werte.insert(name.to_string(), wert.to_string());
             }

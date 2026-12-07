@@ -282,6 +282,29 @@ Mit leerer Angabe (`QUIVER_TOOLS_VERSION=`) baut es ohne Programme und sagt es.
 
 `.env.example` ist die Vorlage.
 
+## Nutzungsstatistik
+
+Der Betreiber sieht in der Verwaltung unter **Nutzung**, welche Werkzeuge
+benutzt werden und welche nicht. Die Clients zählen je Tag (UTC), Eintrag,
+Werkzeug und Agent und schicken die Summen an `POST /api/v2/device/usage`; der
+Server **addiert** sie und wirft den einzelnen Bericht weg.
+
+* Gespeichert werden `nutzung` (Tag, Eintrag, Werkzeug, Agent, Aufrufe, Fehler,
+  fünf Dauerklassen) und `nutzung_berichte` (die Kennung des Berichts für die
+  Idempotenz). **Keine** Spalte nennt Gerät, Benutzer, Rechner oder Sitzung; der
+  Bericht schreibt auch **nicht** in die Prüfspur.
+* Aufbewahrung: Summen 400 Tage, Berichtskennungen 10 Tage. Aufgeräumt wird beim
+  Start und danach täglich.
+* Drossel: höchstens 20 Berichte je Gerät und Tag – nur im Arbeitsspeicher, sie
+  fällt mit dem Tageswechsel weg.
+* Abschalten: die Firmenvorgabe `UsageReport` (Standard an, Vorlage in
+  `verteilung/vorgaben/`, siehe [intune.de.md](intune.de.md)) oder der Schalter
+  im Client-Fenster. Die Vorgabe geht vor; bei „aus“ zählt und sendet der Client
+  nichts.
+
+Die Summen stehen in derselben Datenbank wie alles andere und sind damit Teil
+der Sicherung.
+
 ## Reverse-Proxy
 
 TLS am Proxy beenden, `Host` unverändert durchreichen und das Netz des Proxys in
@@ -294,7 +317,7 @@ auf `127.0.0.1`; der Proxy ist der einzige Weg hinein.
 Der ganze Zustand liegt in `/data` (dem Volume):
 
 * `quiver.db` mit `-wal` und `-shm` — Bibliothek, Sätze, Gruppen, Benutzer,
-  Geräte, Prüfspur, Sitzungen;
+  Geräte, Prüfspur, Sitzungen, Summen der Nutzungsstatistik;
 * `schluessel` — der Schlüssel, der Refresh-Token verschlüsselt. **Sichern, aber
   getrennt von der Datenbank:** ohne ihn sind die Token wertlos, mit ihm
   zusammen ist die Sicherung ein Zugangsdatum;

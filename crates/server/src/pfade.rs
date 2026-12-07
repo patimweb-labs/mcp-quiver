@@ -35,6 +35,8 @@ pub const PFADE: &[(&str, &str)] = &[
         "/api/v1/geraet/updates/paket/{name}",
         v2::DEVICE_UPDATE_PACKAGE,
     ),
+    // Aufgabe 41: die anonymen Tageszähler des Geräts.
+    ("/api/v1/geraet/nutzung", v2::DEVICE_USAGE),
     // Eigene Sitzung.
     ("/api/v1/auth/ich", v2::AUTH_ME),
     ("/api/v1/auth/abmelden", v2::AUTH_SIGN_OUT),
@@ -85,6 +87,8 @@ pub const PFADE: &[(&str, &str)] = &[
     ),
     ("/api/v1/admin/pruefspur", v2::ADMIN_AUDIT),
     ("/api/v1/admin/pruefspur/stand", v2::ADMIN_AUDIT_STATUS),
+    // Aufgabe 41: die Summen der Nutzungsstatistik.
+    ("/api/v1/admin/nutzung", v2::ADMIN_USAGE),
 ];
 
 /// Die Browser-Seiten der Anmeldung. Sie liegen nicht unter `/api`; der

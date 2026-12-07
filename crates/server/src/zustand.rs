@@ -34,6 +34,11 @@ pub const STROEME_JE_GERAET: usize = 2;
 /// das fest.
 pub const STROEME_GESAMT: usize = 64;
 
+/// So viele Nutzungsberichte nimmt der Server je Gerät und Tag höchstens an
+/// (Aufgabe 41). Nur im Speicher: die Grenze schützt gegen Spam, sie ist keine
+/// Aufzeichnung – der Zähler fällt mit dem Tageswechsel weg.
+pub const NUTZUNG_BERICHTE_JE_TAG: u32 = 20;
+
 /// Der gemeinsame Zustand aller Aufrufe.
 pub(crate) struct Zustand {
     /// Eine Verbindung, von einer blockierenden Aufgabe gehalten.
@@ -75,6 +80,12 @@ pub(crate) struct Zustand {
     /// Ein Ladevorgang je Paket (`<version>/<name>`): zehn gleichzeitige
     /// Abrufe desselben Pakets ergeben **einen** Download, nicht zehn.
     paket_wachen: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
+    /// Zählt die Nutzungsberichte je Gerät für **einen** Tag (Aufgabe 41).
+    /// Der Tag steht daneben; wechselt er, ist die Karte leer. Nichts davon
+    /// geht auf die Platte oder ins Log – es ist nur eine Drossel.
+    nutzung_zaehler: Mutex<(String, HashMap<String, u32>)>,
+    /// Wann die Summen der Nutzung zuletzt aufgeräumt wurden (täglich).
+    nutzung_zuletzt: Mutex<Option<OffsetDateTime>>,
 }
 
 impl Zustand {
@@ -113,7 +124,37 @@ impl Zustand {
             updates: Mutex::new(crate::updates::Lage::neu()),
             update_wache: AsyncMutex::new(()),
             paket_wachen: Mutex::new(HashMap::new()),
+            nutzung_zaehler: Mutex::new((String::new(), HashMap::new())),
+            nutzung_zuletzt: Mutex::new(None),
         }
+    }
+
+    /// Darf dieses Gerät heute noch einen Nutzungsbericht schicken?
+    ///
+    /// Höchstens [`NUTZUNG_BERICHTE_JE_TAG`]; die Kennung des Geräts liegt nur
+    /// im Arbeitsspeicher und nur für den laufenden Tag.
+    pub(crate) fn nutzung_zaehlen(&self, id: &GeraetId, tag: &str) -> bool {
+        let mut karte = crate::sperre(&self.nutzung_zaehler);
+        if karte.0 != tag {
+            karte.0 = tag.to_string();
+            karte.1.clear();
+        }
+        let zaehler = karte.1.entry(id.als_str().to_string()).or_insert(0);
+        if *zaehler >= NUTZUNG_BERICHTE_JE_TAG {
+            return false;
+        }
+        *zaehler += 1;
+        true
+    }
+
+    /// Ist das Aufräumen der Nutzungssummen fällig? Höchstens einmal je Tag.
+    pub(crate) fn nutzung_aufraeumen_faellig(&self, jetzt: OffsetDateTime) -> bool {
+        let mut zuletzt = crate::sperre(&self.nutzung_zuletzt);
+        if zuletzt.is_some_and(|zeit| jetzt - zeit < time::Duration::days(1)) {
+            return false;
+        }
+        *zuletzt = Some(jetzt);
+        true
     }
 
     /// Alle Ströme über eine Änderung in Kenntnis setzen.

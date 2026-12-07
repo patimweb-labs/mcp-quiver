@@ -46,6 +46,8 @@ pub const DEVICE_SIGN_OUT: &str = "/api/v2/device/sign-out";
 pub const DEVICE_UPDATES: &str = "/api/v2/device/updates";
 /// Ein Update-Paket laden.
 pub const DEVICE_UPDATE_PACKAGE: &str = "/api/v2/device/updates/package/{name}";
+/// Die anonymen Tageszähler des Geräts (Aufgabe 41).
+pub const DEVICE_USAGE: &str = "/api/v2/device/usage";
 
 /// Eigenes Profil (Mitarbeiter-Sicht).
 pub const ME_PROFILE: &str = "/api/v2/me/profile";
@@ -94,6 +96,8 @@ pub const ADMIN_OVERVIEW: &str = "/api/v2/admin/overview";
 pub const ADMIN_UPDATES: &str = "/api/v2/admin/updates";
 /// Programme, die der Server verteilt.
 pub const ADMIN_PROGRAMS: &str = "/api/v2/admin/programs";
+/// Summen der Nutzungsstatistik (Aufgabe 41).
+pub const ADMIN_USAGE: &str = "/api/v2/admin/usage";
 /// Stand des Entra-Ausweises.
 pub const ADMIN_ENTRA_CERTIFICATE: &str = "/api/v2/admin/entra-certificate";
 /// In Anmeldungen gesehene Entra-Gruppen.

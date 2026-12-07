@@ -140,6 +140,18 @@ pub const SCHLUESSEL: &[(&str, &str)] = &[
     ("login", "anmelden"),
     ("logout", "abmelden"),
     ("options", "optionen"),
+    // Aufgabe 41: die Nutzungsstatistik. `from`/`to` bleiben englisch – `von`
+    // gehört schon zu `by`, und die Namen der Abfrage sind keine Antwort.
+    ("start", "anfang"),
+    ("end", "ende"),
+    ("agents", "agenten"),
+    ("unused", "ungenutzt"),
+    ("tool", "werkzeug"),
+    ("calls", "aufrufe"),
+    ("errors", "fehlerzahl"),
+    ("duration", "dauer"),
+    ("days", "tage"),
+    ("day", "tag"),
 ];
 
 /// Schlüssel, deren Objekt die Feldnamen des Admins als Schlüssel trägt.

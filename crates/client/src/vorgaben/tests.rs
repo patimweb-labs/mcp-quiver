@@ -178,3 +178,80 @@ fn registry_werte_werden_gelesen() {
     assert_eq!(vorgaben.autostart, Some(true));
     assert_eq!(vorgaben.update_hinweis, None);
 }
+
+/// Die anonyme Nutzungsstatistik (Aufgabe 41) ist eine Vorgabe wie die
+/// anderen – und sie geht dem Schalter im Fenster vor.
+#[test]
+fn die_nutzungsstatistik_wird_vorgelesen() {
+    // Ohne Vorgabe entscheidet der Schalter im Fenster (Standard: an).
+    assert_eq!(Vorgaben::default().usage_report, None);
+    assert!(Vorgaben::default().nutzung_erlaubt(true));
+    assert!(!Vorgaben::default().nutzung_erlaubt(false));
+
+    // Vorgabe „aus“ schlägt den Schalter – in beide Richtungen lesbar.
+    let json = aus_json(r#"{"UsageReport":false}"#).bereinigen();
+    assert_eq!(json.usage_report, Some(false));
+    assert!(!json.nutzung_erlaubt(true), "die Vorgabe geht vor");
+    assert!(Vorgaben {
+        usage_report: Some(true),
+        ..Vorgaben::default()
+    }
+    .nutzung_erlaubt(false));
+
+    // plist (macOS) und Registry (Windows) nennen sie genauso.
+    let plist = aus_plist("<key>UsageReport</key><false/>");
+    assert_eq!(plist.usage_report, Some(false));
+    let mut werte = BTreeMap::new();
+    werte.insert(String::from("UsageReport"), String::from("0"));
+    assert_eq!(aus_werten(&werte).usage_report, Some(false));
+
+    // In JSON ist es ein echter Schalter; Text gilt nur in der Registry.
+    assert_eq!(aus_json(r#"{"UsageReport":"aus"}"#).usage_report, None);
+}
+
+/// Die ausgelieferten Vorlagen in `verteilung/vorgaben/` werden wirklich
+/// gelesen – eine Datei, die niemand lesen kann, ist keine Vorlage.
+#[test]
+fn die_vorlagen_im_repo_werden_gelesen() {
+    let wurzel = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let json = std::fs::read_to_string(wurzel.join("verteilung/vorgaben/policy.json"))
+        .expect("policy.json");
+    let vorgaben = aus_json(&json).bereinigen();
+    assert_eq!(
+        vorgaben.server_url.as_deref(),
+        Some("https://quiver.example.test")
+    );
+    assert_eq!(vorgaben.autostart, Some(true));
+    assert_eq!(vorgaben.update_angebot, Some(false));
+    // Aufgabe 41: die Nutzungsstatistik steht in der Vorlage.
+    assert_eq!(vorgaben.usage_report, Some(true));
+
+    let plist = std::fs::read_to_string(
+        wurzel.join("verteilung/vorgaben/de.weppelmann.mcp-quiver.mobileconfig"),
+    )
+    .expect("mobileconfig");
+    let vorgaben = aus_plist(&plist).bereinigen();
+    assert_eq!(
+        vorgaben.server_url.as_deref(),
+        Some("https://quiver.example.test")
+    );
+    assert_eq!(vorgaben.autostart, Some(true));
+    assert_eq!(vorgaben.update_angebot, Some(false));
+    assert_eq!(vorgaben.usage_report, Some(true));
+
+    // Die ADMX-Vorlage nennt jede Richtlinie, die der Client liest.
+    let admx = std::fs::read_to_string(wurzel.join("verteilung/vorgaben/quiver.admx"))
+        .expect("quiver.admx");
+    for name in [
+        "ServerUrl",
+        "Autostart",
+        "UpdateHinweis",
+        "UpdateAngebot",
+        "UsageReport",
+    ] {
+        assert!(
+            admx.contains(&format!("valueName=\"{name}\"")),
+            "{name} fehlt"
+        );
+    }
+}
