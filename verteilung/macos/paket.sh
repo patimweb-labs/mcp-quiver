@@ -42,7 +42,7 @@ case "$arch" in
     arm64 | aarch64) arch=arm64 ;;
     x86_64) arch=x86_64 ;;
     *)
-        echo "FEHLER: unbekannte Architektur »$arch« (erwartet arm64 oder x86_64)" >&2
+        echo "FEHLER: unbekannte Architektur »${arch}« (erwartet arm64 oder x86_64)" >&2
         exit 1
         ;;
 esac
@@ -118,7 +118,7 @@ iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 # ---------------------------------------------------------------- Signieren
 zustand=unsigniert
 if [ -n "${MACOS_CERTIFICATE:-}" ] && [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
-    echo "==> signiere mit »$MACOS_SIGNING_IDENTITY«"
+    echo "==> signiere mit »${MACOS_SIGNING_IDENTITY}«"
     schluesselbund="$zwischen/quiver-signatur.keychain-db"
     zertifikat="$zwischen/zertifikat.p12"
     passwort="${MACOS_CERTIFICATE_PASSWORD:-}"
