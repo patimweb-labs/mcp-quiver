@@ -8,6 +8,22 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.15.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.14.2...v0.15.0) (2026-12-08)
+
+
+### Neu
+
+* **abbild:** ENTRIES.json aus dem Release mitliefern ([b495c12](https://github.com/patimweb-labs/mcp-quiver/commit/b495c12f587a3b7434a162fca06faa3dca92ce21))
+* **admin:** Pruefspur-Art Abgleich benennen ([80b787e](https://github.com/patimweb-labs/mcp-quiver/commit/80b787efedb62adf267e254766b5312892f5d5dd))
+* **server:** Bibliothekseinträge der eigenen Tools beim Start abgleichen ([af4a7b0](https://github.com/patimweb-labs/mcp-quiver/commit/af4a7b019cbc2b8c2b9d32b860f8718168e093b6))
+* **server:** eigene Eintraege beim Start mit dem Abbild abgleichen ([b809922](https://github.com/patimweb-labs/mcp-quiver/commit/b809922627f3bd53b3ac38cbd46396508c661911))
+
+
+### Dokumentation
+
+* Abgleich der Bibliothekseintraege mit dem Abbild ([30bcc7f](https://github.com/patimweb-labs/mcp-quiver/commit/30bcc7fcea6ed4ab13687c86082848cc7b622ded))
+* **betrieb:** woher die ENTRIES.json gelesen wird ([2914069](https://github.com/patimweb-labs/mcp-quiver/commit/2914069758d6116161f01c63ac6ed4dd313afd57))
+
 ## [0.14.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.14.1...v0.14.2) (2026-12-07)
 
 
