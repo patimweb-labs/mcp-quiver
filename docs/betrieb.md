@@ -259,7 +259,9 @@ quiver-tools ships an **`ENTRIES.json`** next to the programs
 | `origin = external` | nothing – a borrowed entry belongs to the admin |
 | no entry with that id | nothing – **an image never creates tools**, that is a decision for the library |
 
-**`active` stays.** What the admin switched off stays switched off; everything
+**`active` stays.** What the admin switched off stays switched off. A default
+value the admin gave a field (say, the address of the own company) stays as long
+as the release brings no default of its own for that field. Everything
 else (title, description, fields, `connectionTest`, the new `execute` switch)
 comes from the release. Sets and their values are not touched: they hang on
 field names, and a switch is still read as `true`/`false`

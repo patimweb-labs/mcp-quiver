@@ -270,7 +270,9 @@ die Programme (Aufgabe 43), und `verteilung/programme.sh` legt sie – gegen
 | `herkunft = fremd` | nichts – ein übernommener Eintrag gehört dem Admin |
 | kein Eintrag mit dieser Kennung | nichts – **ein Abbild legt keine Werkzeuge an**, das entscheidet die Bibliothek |
 
-**`aktiv` bleibt.** Was der Admin abgeschaltet hat, bleibt abgeschaltet; alles
+**`aktiv` bleibt.** Was der Admin abgeschaltet hat, bleibt abgeschaltet. Ein
+Standardwert, den der Admin einem Feld gegeben hat (etwa die Adresse der eigenen
+Firma), bleibt, solange das Release für dieses Feld keinen eigenen mitbringt. Alles
 andere (Titel, Beschreibung, Felder, `connectionTest`, der neue Schalter
 `execute`) kommt aus dem Release. Sätze und ihre Werte werden nicht angefasst:
 sie hängen an Feldnamen, und ein Schalter wird weiter als `true`/`false`

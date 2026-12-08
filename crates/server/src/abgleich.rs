@@ -23,10 +23,12 @@
 //! 2. er ist [`Herkunft::Eigen`] (fremde Einträge gehören dem Admin),
 //! 3. seine Fassung ist **kleiner** als die gelieferte ([`ist_neuer`]).
 //!
-//! Dann wird er ersetzt – bis auf zwei Dinge: `aktiv` bleibt, wie der Admin es
+//! Dann wird er ersetzt – bis auf drei Dinge: `aktiv` bleibt, wie der Admin es
 //! entschieden hat (Abschalten ist eine Entscheidung, keine veraltete Angabe),
-//! und die Herkunft bleibt [`Herkunft::Eigen`] (was das Abbild mitbringt, ist
-//! unser eigenes Werkzeug). **Nichts** wird angelegt: ein neues Werkzeug kommt
+//! ein **Standardwert**, den der Admin einem Feld gegeben hat, bleibt, wenn das
+//! gelieferte Feld keinen eigenen mitbringt (etwa die Adresse der eigenen
+//! Firma – die steht in keinem öffentlichen Release), und die Herkunft bleibt
+//! [`Herkunft::Eigen`] (was das Abbild mitbringt, ist unser eigenes Werkzeug). **Nichts** wird angelegt: ein neues Werkzeug kommt
 //! über die Verwaltung, nicht über ein Abbild. Sätze und Werte bleiben
 //! unangetastet; sie hängen an Feldnamen, und `schalter_normalisieren` gilt
 //! weiter.
@@ -39,7 +41,7 @@
 
 use std::path::{Path, PathBuf};
 
-use quiver_domain::{Eintrag, Herkunft};
+use quiver_domain::{Eintrag, Feld, Herkunft};
 use rusqlite::Connection;
 use time::OffsetDateTime;
 
@@ -186,6 +188,12 @@ pub fn abgleichen(
         let mut neu = geliefert.clone();
         // Was der Admin abgeschaltet hat, bleibt abgeschaltet.
         neu.aktiv = alt.aktiv;
+        // Was der Admin als Standard eingetragen hat, bleibt – sofern das
+        // Abbild für dieses Feld selbst keinen Standard liefert.
+        standards_uebernehmen(&alt.felder, &mut neu.felder);
+        if let (Some(alt_mehrfach), Some(neu_mehrfach)) = (&alt.mehrfach, &mut neu.mehrfach) {
+            standards_uebernehmen(&alt_mehrfach.felder, &mut neu_mehrfach.felder);
+        }
         // Was das Abbild mitbringt, ist unser eigenes Werkzeug.
         neu.herkunft = Herkunft::Eigen;
         speicher::setze(&transaktion, speicher::EINTRAEGE, kennung, &neu)?;
@@ -203,6 +211,20 @@ pub fn abgleichen(
     }
     transaktion.commit()?;
     Ok(ersetzt)
+}
+
+/// Standardwerte der alten Felder in gleichnamige neue Felder ohne eigenen
+/// Standard übernehmen. Felder, die es nicht mehr gibt, fallen weg.
+fn standards_uebernehmen(alt: &[Feld], neu: &mut [Feld]) {
+    for feld in neu.iter_mut().filter(|feld| feld.standard.is_none()) {
+        if let Some(standard) = alt
+            .iter()
+            .find(|alt| alt.name == feld.name)
+            .and_then(|alt| alt.standard.clone())
+        {
+            feld.standard = Some(standard);
+        }
+    }
 }
 
 /// Der Abgleich beim Start – **einmal**, nicht im Betrieb.
@@ -556,6 +578,77 @@ mod tests {
         assert!(spur[0].2.contains("abap"), "{spur:?}");
         assert!(spur[0].2.contains("0.1.0 → 0.9.0"), "{spur:?}");
         assert!(spur[0].2.contains("quiver-tools 0.9.0"), "{spur:?}");
+    }
+
+    /// Ein Standardwert, den der Admin gesetzt hat (etwa die Adresse der
+    /// eigenen Firma), überlebt den Abgleich – oben wie in `mehrfach`. Bringt
+    /// das Abbild selbst einen Standard mit, gilt der des Abbilds.
+    #[test]
+    fn standardwerte_des_admins_bleiben() {
+        let feld = |name: &str, standard: Option<&str>| quiver_domain::Feld {
+            name: name.to_string(),
+            standard: standard.map(|text| Wert::Text(text.to_string())),
+            ..Default::default()
+        };
+        let mut conn = datenbank();
+        let mut alt = eintrag("zep", "0.7.0", Herkunft::Eigen, true);
+        alt.felder = vec![
+            feld("url", Some("https://firma.example.test/mcp")),
+            feld("sprache", Some("de")),
+            feld("weg", Some("alt")),
+        ];
+        alt.mehrfach = Some(quiver_domain::Mehrfach {
+            titel: "Systeme".to_string(),
+            einzahl: "System".to_string(),
+            felder: vec![feld("mandant", Some("100"))],
+        });
+        speicher::setze(&conn, speicher::EINTRAEGE, "zep", &alt).expect("alter Eintrag");
+
+        let mut neu = eintrag("zep", "0.11.0", Herkunft::Eigen, true);
+        neu.felder = vec![
+            feld("url", None),
+            feld("sprache", Some("en")),
+            feld("neu", None),
+        ];
+        neu.mehrfach = Some(quiver_domain::Mehrfach {
+            titel: "Systeme".to_string(),
+            einzahl: "System".to_string(),
+            felder: vec![feld("mandant", None), feld("execute", None)],
+        });
+        abgleichen(&mut conn, "0.11.0", &[neu], jetzt()).expect("Abgleich");
+
+        let gespeichert: Eintrag = speicher::hole(&conn, speicher::EINTRAEGE, "zep")
+            .expect("lesbar")
+            .expect("da");
+        let standard = |felder: &[quiver_domain::Feld], name: &str| {
+            felder
+                .iter()
+                .find(|feld| feld.name == name)
+                .map(|feld| feld.standard.clone())
+        };
+        assert_eq!(
+            standard(&gespeichert.felder, "url"),
+            Some(Some(Wert::Text(
+                "https://firma.example.test/mcp".to_string()
+            )))
+        );
+        assert_eq!(
+            standard(&gespeichert.felder, "sprache"),
+            Some(Some(Wert::Text("en".to_string()))),
+            "der Standard des Abbilds gilt"
+        );
+        assert_eq!(standard(&gespeichert.felder, "neu"), Some(None));
+        assert_eq!(
+            standard(&gespeichert.felder, "weg"),
+            None,
+            "entfallene Felder bleiben weg"
+        );
+        let mehrfach = gespeichert.mehrfach.expect("mehrfach");
+        assert_eq!(
+            standard(&mehrfach.felder, "mandant"),
+            Some(Some(Wert::Text("100".to_string())))
+        );
+        assert_eq!(standard(&mehrfach.felder, "execute"), Some(None));
     }
 
     /// Gleiche oder höhere Fassung: der Admin hat womöglich selbst
