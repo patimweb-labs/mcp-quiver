@@ -111,7 +111,9 @@ ENTRIES.json = { version: <quiver-tools>, entries: [ <Ausgabe von quiver-<tool> 
 
 - Ersetzt wird nur, wenn der Eintrag in der Datenbank **eigen** ist und seine
   Fassung **kleiner** ist als die gelieferte (Semver). Erhalten bleibt `aktiv`:
-  Abschalten ist eine Entscheidung des Admins, keine veraltete Angabe.
+  Abschalten ist eine Entscheidung des Admins, keine veraltete Angabe. Ebenso
+  bleibt der **Standardwert** eines Feldes (auch in `mehrfach`), wenn das
+  gelieferte Feld keinen eigenen hat – etwa die Adresse der eigenen Firma.
 - Nicht angelegt, nicht angefasst: unbekannte Kennungen (ein Abbild erzeugt
   keine Werkzeuge), fremde Einträge, gleiche oder höhere Fassungen.
 - Sätze und Werte bleiben; sie hängen an Feldnamen.
