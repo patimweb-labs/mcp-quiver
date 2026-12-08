@@ -8,6 +8,7 @@ ein Container-Abbild mit einem Port (8740) und einem Volume (`/data`).
 **Inhalt** · [Container](#container) · [Ersteinrichtung](#ersteinrichtung) ·
 [Adresse und Host](#adresse-und-host) · [Entra ID](#entra-id) ·
 [Programme für die Geräte](#programme-für-die-geräte) ·
+[Die eigenen Einträge der Bibliothek](#die-eigenen-einträge-der-bibliothek) ·
 [Konfiguration](#konfiguration) · [Reverse-Proxy](#reverse-proxy) ·
 [Sicherung](#sicherung) · [Aktualisieren](#aktualisieren) · [Log](#log) ·
 [Fehlersuche](#fehlersuche)
@@ -246,6 +247,46 @@ docker build --build-arg QUIVER_TOOLS_VERSION=0.9.0 -t mcp-quiver-server .
 ```
 
 Mit leerer Angabe (`QUIVER_TOOLS_VERSION=`) baut es ohne Programme und sagt es.
+
+## Die eigenen Einträge der Bibliothek
+
+Die Einträge der eigenen Werkzeuge (ABAP, DevOps, …) sind Zeilen in der
+Bibliothek des Servers. Sie kommen nicht über die Verwaltung herein, sondern
+mit dem Abbild: ein Release von quiver-tools legt eine **`ENTRIES.json`** neben
+die Programme (Aufgabe 43), und `verteilung/programme.sh` legt sie – gegen
+`SHA256SUMS` geprüft, wie die Archive – nach
+`/opt/quiver/tools/ENTRIES.json`:
+
+```json
+{"version":"0.9.0","entries":[ <server.json>, … ]}
+```
+
+**Beim Start** – und nur dann – geht der Server die Datei einmal durch:
+
+| Fall | Was geschieht |
+| --- | --- |
+| Eintrag ist da, `herkunft = eigen`, seine `version` ist **kleiner** als die gelieferte | ersetzt durch den gelieferten Eintrag (über `importieren` gelesen und mit denselben Grenzen wie in der Verwaltung geprüft) |
+| gleiche oder höhere Fassung | nichts – vielleicht hat der Admin absichtlich nachgebessert |
+| `herkunft = fremd` | nichts – ein übernommener Eintrag gehört dem Admin |
+| kein Eintrag mit dieser Kennung | nichts – **ein Abbild legt keine Werkzeuge an**, das entscheidet die Bibliothek |
+
+**`aktiv` bleibt.** Was der Admin abgeschaltet hat, bleibt abgeschaltet; alles
+andere (Titel, Beschreibung, Felder, `connectionTest`, der neue Schalter
+`execute`) kommt aus dem Release. Sätze und ihre Werte werden nicht angefasst:
+sie hängen an Feldnamen, und ein Schalter wird weiter als `true`/`false`
+gelesen (`schalter_normalisieren`). Je Ersetzung entsteht eine Zeile in der
+Prüfspur (Art `abgleich`, Akteur `server`, etwa „Eintrag abap aus quiver-tools
+0.9.0 abgeglichen (0.1.0 → 0.9.0)“) und eine Info-Zeile im Log; danach werden
+die Geräte **einmal** angestoßen, damit sie neu abgleichen.
+
+Nichts davon hält den Start auf: eine fehlende Datei (älteres Release), eine
+unlesbare und ein einzelner ungültiger Eintrag ergeben je eine Warnung im Log,
+und der betroffene Eintrag bleibt, wie er ist. Weil der Abgleich nur beim Start
+läuft, wird der Server **nicht** auf eine geänderte `ENTRIES.json` beobachtet –
+eine geänderte Datei wirkt beim nächsten Start (`docker restart quiver`).
+
+Mit leerem `QUIVER_TOOLS_VERSION` hat das Abbild keine `ENTRIES.json`; der Bau
+sagt dann, dass nichts abgeglichen wird.
 
 ## Konfiguration
 
