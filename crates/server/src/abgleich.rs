@@ -60,9 +60,8 @@ pub const ART: &str = "abgleich";
 
 /// Was eine `ENTRIES.json` sagt.
 ///
-/// Die Einträge bleiben rohe JSON-Werte: jeder ist ein `server.json`, den
-/// [`quiver_bibliothek::importieren`] liest – dieselbe Form, die
-/// `quiver-<tool> eintrag` ausgibt.
+/// Die Einträge bleiben rohe JSON-Werte: jeder ist die Ausgabe von
+/// `quiver-<tool> eintrag`, also ein `Eintrag` (siehe [`eintrag_lesen`]).
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 struct Datei {
     #[serde(default)]
@@ -116,7 +115,7 @@ pub fn lesen(pfad: &Path) -> anyhow::Result<(String, Vec<Eintrag>)> {
     })?;
     let mut eintraege = Vec::new();
     for (nummer, roh) in datei.entries.iter().enumerate() {
-        let eintrag = match quiver_bibliothek::importieren(roh) {
+        let eintrag = match eintrag_lesen(roh) {
             Ok(eintrag) => eintrag,
             Err(fehler) => {
                 tracing::warn!(
@@ -138,6 +137,21 @@ pub fn lesen(pfad: &Path) -> anyhow::Result<(String, Vec<Eintrag>)> {
         eintraege.push(eintrag);
     }
     Ok((datei.version, eintraege))
+}
+
+/// Ein Element der `ENTRIES.json` lesen.
+///
+/// `quiver-<tool> eintrag` gibt den Eintrag selbst aus (`id`, `titel`,
+/// `felder`, `mehrfach`, `connectionTest` …) – das liest `Eintrag` über seine
+/// Aliase direkt. Ein `server.json` (mit `name` und `_meta`) geht ersatzweise
+/// über [`quiver_bibliothek::importieren`].
+fn eintrag_lesen(roh: &serde_json::Value) -> anyhow::Result<Eintrag> {
+    match serde_json::from_value::<Eintrag>(roh.clone()) {
+        Ok(eintrag) => Ok(eintrag),
+        Err(als_eintrag) => quiver_bibliothek::importieren(roh).map_err(|als_server_json| {
+            anyhow::anyhow!("weder Eintrag ({als_eintrag}) noch server.json ({als_server_json})")
+        }),
+    }
 }
 
 /// Die Einträge der Datenbank auf den Stand des Abbilds bringen.
@@ -439,6 +453,54 @@ mod tests {
         .expect("Zeilen")
         .map(|zeile| zeile.expect("Zeile"))
         .collect()
+    }
+
+    /// Die Form, die `quiver-<tool> eintrag` wirklich ausgibt (deutsche
+    /// Schlüssel, kein `name`) – so steht sie in der `ENTRIES.json` des
+    /// Releases. Ein Server, der nur `server.json` liest, verwarf sie alle.
+    #[test]
+    fn die_ausgabe_von_quiver_tool_eintrag_ist_lesbar() {
+        let ordner = Ordner::neu("ausgabe-der-tools");
+        let pfad = ordner.0.join(DATEI);
+        let datei = serde_json::json!({
+            "version": "0.10.1",
+            "entries": [{
+                "id": "abap",
+                "version": "0.10.1",
+                "titel": "ABAP",
+                "beschreibung": "ABAP über SAP ADT.",
+                "herkunft": "eigen",
+                "laufzeit": { "art": "stdio", "befehl": "quiver-abap" },
+                "felder": [],
+                "mehrfach": {
+                    "titel": "Systeme",
+                    "einzahl": "System",
+                    "felder": [
+                        { "name": "url", "titel": "URL", "art": "url", "quelle": "client", "pflicht": true },
+                        { "name": "execute", "titel": "Ausführen erlauben", "art": "schalter", "quelle": "client", "pflicht": false, "standard": "aus" }
+                    ]
+                },
+                "connectionTest": ["testen"]
+            }]
+        });
+        std::fs::write(&pfad, serde_json::to_vec(&datei).expect("JSON")).expect("Datei");
+
+        let (fassung, eintraege) = lesen(&pfad).expect("lesbar");
+        assert_eq!(fassung, "0.10.1");
+        assert_eq!(
+            eintraege.len(),
+            1,
+            "der Eintrag darf nicht verworfen werden"
+        );
+        let abap = &eintraege[0];
+        assert_eq!(abap.id.als_str(), "abap");
+        assert_eq!(abap.version, "0.10.1");
+        assert_eq!(abap.verbindungstest, vec!["testen".to_string()]);
+        let felder = &abap.mehrfach.as_ref().expect("mehrfach").felder;
+        assert!(
+            felder.iter().any(|feld| feld.name == "execute"),
+            "{felder:?}"
+        );
     }
 
     /// Der Kern der Aufgabe: der alte Eintrag (0.1.0) wird durch den des

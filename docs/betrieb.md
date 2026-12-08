@@ -247,7 +247,7 @@ quiver-tools ships an **`ENTRIES.json`** next to the programs
 `/opt/quiver/tools/ENTRIES.json` after checking it against `SHA256SUMS`:
 
 ```json
-{"version":"0.9.0","entries":[ <server.json>, … ]}
+{"version":"0.9.0","entries":[ <output of quiver-<tool> eintrag>, … ]}
 ```
 
 **At start-up** – and only then – the server goes through the file once:

@@ -258,7 +258,7 @@ die Programme (Aufgabe 43), und `verteilung/programme.sh` legt sie – gegen
 `/opt/quiver/tools/ENTRIES.json`:
 
 ```json
-{"version":"0.9.0","entries":[ <server.json>, … ]}
+{"version":"0.9.0","entries":[ <Ausgabe von quiver-<tool> eintrag>, … ]}
 ```
 
 **Beim Start** – und nur dann – geht der Server die Datei einmal durch:
