@@ -100,6 +100,33 @@ Eintrag = server.json
 - **Versionen und Kanäle:** jeder Eintrag hat Versionen und optional Kanäle
   (`stabil`, `test`). Ein Satz verweist auf eine Version oder einen Kanal.
 
+**Die eigenen Einträge kommen mit dem Abbild (Aufgabe 43).** Ein Release von
+quiver-tools legt eine `ENTRIES.json` neben die Programme; der Server legt sie
+beim Bauen des Abbilds neben den Programmen ab (gegen `SHA256SUMS` geprüft) und
+gleicht sie **beim Start** einmal ab:
+
+```
+ENTRIES.json = { version: <quiver-tools>, entries: [ <server.json>, … ] }
+```
+
+- Ersetzt wird nur, wenn der Eintrag in der Datenbank **eigen** ist und seine
+  Fassung **kleiner** ist als die gelieferte (Semver). Erhalten bleibt `aktiv`:
+  Abschalten ist eine Entscheidung des Admins, keine veraltete Angabe.
+- Nicht angelegt, nicht angefasst: unbekannte Kennungen (ein Abbild erzeugt
+  keine Werkzeuge), fremde Einträge, gleiche oder höhere Fassungen.
+- Sätze und Werte bleiben; sie hängen an Feldnamen.
+- Jede Ersetzung steht in der Prüfspur (Art `abgleich`, Akteur `server`);
+  Fehler – kaputte Datei, ein ungültiger Eintrag – sind eine Warnung im Log und
+  halten den Start nicht auf.
+
+*Begründung:* neue Felder eines Werkzeugs (etwa `connectionTest` oder der
+Schalter `execute`) müssen ohne Handarbeit ankommen; der Import lehnt einen
+vorhandenen Eintrag ab.
+*Preis:* was der Admin an einem eigenen Eintrag selbst geändert hat (außer
+`aktiv`), überschreibt das nächste Abbild. Wer eigene Fassungen pflegen will,
+legt sie als **fremd** an – dann fasst der Abgleich sie nie an. Und die Datei
+wirkt nur beim Start: ein laufender Server merkt eine Änderung nicht.
+
 ## 5. Zuweisung
 
 ```

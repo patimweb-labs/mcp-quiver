@@ -8,6 +8,7 @@ container image with one port (8740) and one volume (`/data`).
 **Inhalt** · [Container](#container) · [First setup](#first-setup) ·
 [Address and Host](#address-and-host) · [Entra ID](#entra-id) ·
 [Programs for the devices](#programs-for-the-devices) ·
+[The library's own entries](#the-librarys-own-entries) ·
 [Configuration](#configuration) · [Reverse proxy](#reverse-proxy) ·
 [Backup](#backup) · [Upgrading](#upgrading) · [Logs](#logs) ·
 [Troubleshooting](#troubleshooting)
@@ -232,10 +233,52 @@ nothing (their configuration stays). The version is set in the `Dockerfile`; to
 build with another one:
 
 ```bash
-docker build --build-arg QUIVER_TOOLS_VERSION=0.9.0 -t mcp-quiver-server .
+docker build --build-arg QUIVER_TOOLS_VERSION=0.10.1 -t mcp-quiver-server .
 ```
 
 With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and says so.
+
+## The library's own entries
+
+The entries of our own tools (ABAP, DevOps, …) are rows in the server's
+library. They don't come from the web UI but with the image: a release of
+quiver-tools ships an **`ENTRIES.json`** next to the programs
+(task 43), and `verteilung/programme.sh` puts it at
+`/opt/quiver/tools/ENTRIES.json` after checking it against `SHA256SUMS`:
+
+```json
+{"version":"0.9.0","entries":[ <server.json>, … ]}
+```
+
+**At start-up** – and only then – the server goes through the file once:
+
+| Case | What happens |
+| --- | --- |
+| entry exists, `origin = own`, its `version` is **lower** than the delivered one | replaced by the delivered entry (read with `importieren`, checked against the same limits as in the UI) |
+| same or higher version | nothing – the admin may have changed it on purpose |
+| `origin = external` | nothing – a borrowed entry belongs to the admin |
+| no entry with that id | nothing – **an image never creates tools**, that is a decision for the library |
+
+**`active` stays.** What the admin switched off stays switched off; everything
+else (title, description, fields, `connectionTest`, the new `execute` switch)
+comes from the release. Sets and their values are not touched: they hang on
+field names, and a switch is still read as `true`/`false`
+(`schalter_normalisieren`). Each replacement writes one line to the audit trail
+(`art = abgleich`, actor `server`, e.g. “Eintrag abap aus quiver-tools 0.9.0
+abgeglichen (0.1.0 → 0.9.0)”) and an info line to the log; afterwards the
+devices are notified **once** so they reconcile.
+
+Nothing here can stop the start: a missing file (older release), an unreadable
+one, and a single invalid entry each produce a warning in the log, and the
+affected entry stays as it is. Because the reconciliation only runs at start,
+the server is *not* watched for a changed `ENTRIES.json` – a changed file takes
+effect on the next start (`docker restart quiver`).
+
+With an empty `QUIVER_TOOLS_VERSION` the image has no `ENTRIES.json`; the
+build then says that nothing will be reconciled. The file is only read from the
+folders from which programs come (`QUIVER_PROGRAMS` and the image): a folder
+the service itself can write to is dropped at start-up already, and the data
+folder does not count.
 
 ## Configuration
 

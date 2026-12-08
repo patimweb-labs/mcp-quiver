@@ -41,6 +41,7 @@ describe("Art der Prüfspur", () => {
       "nachpruefen",
       "einrichtung",
       "kommandozeile",
+      "abgleich",
     ]) {
       expect(arten).toContain(wert);
     }

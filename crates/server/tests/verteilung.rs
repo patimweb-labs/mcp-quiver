@@ -303,6 +303,19 @@ mod programme {
             self.packen(system, arch)
         }
 
+        /// Eine `ENTRIES.json` ins Release legen und ihre Prüfsumme in
+        /// `SHA256SUMS` nachziehen (Aufgabe 43).
+        fn mit_eintraegen(&self, inhalt: &str) {
+            std::fs::write(self.release().join("ENTRIES.json"), inhalt).expect("Einträge");
+            let pfad = self.release().join("SHA256SUMS");
+            let mut summen = std::fs::read_to_string(&pfad).unwrap_or_default();
+            summen.push_str(&format!(
+                "{}  ENTRIES.json\n",
+                hex::encode(Sha256::digest(inhalt.as_bytes()))
+            ));
+            std::fs::write(&pfad, summen).expect("Summen");
+        }
+
         /// Den Bauordner (neu) als Archiv schreiben.
         fn packen(&self, system: &str, arch: &str) -> PathBuf {
             let name = if system == "windows" {
@@ -514,6 +527,77 @@ mod programme {
         assert!(text.contains("KEINE Werkzeug-Programme"), "{text}");
         assert!(!welt.etwas_entpackt());
     }
+
+    /// Die Bibliothekseinträge der Werkzeuge (Aufgabe 43) liegen danach neben
+    /// den Programmen – nicht in einem Systemordner, sie gelten für alle.
+    #[test]
+    fn die_eintraege_kommen_neben_die_programme() {
+        let welt = Welt::neu("eintraege");
+        welt.alle_archive(None);
+        let eintraege = r#"{"version":"9.9.9","entries":[]}"#;
+        welt.mit_eintraegen(eintraege);
+
+        let (ok, text) = welt.laufen(FASSUNG);
+        assert!(ok, "{text}");
+        let abgelegt = welt.ziel().join("ENTRIES.json");
+        assert!(abgelegt.is_file(), "{} fehlt\n{text}", abgelegt.display());
+        assert_eq!(
+            std::fs::read_to_string(&abgelegt).expect("Einträge"),
+            eintraege
+        );
+        // Keine Kopie in einem Systemordner: dort sucht der Server Programme.
+        assert!(!welt.ziel().join("linux/x64/ENTRIES.json").exists());
+        assert!(text.contains("Abgleich der Einträge"), "{text}");
+    }
+
+    /// Ein älteres Release bringt sie nicht mit: das Abbild baut trotzdem, und
+    /// der Lauf sagt, dass dann nichts abgeglichen wird.
+    #[test]
+    fn ohne_eintraege_baut_das_abbild_weiter_und_sagt_es() {
+        let welt = Welt::neu("ohne-eintraege");
+        welt.alle_archive(None);
+
+        let (ok, text) = welt.laufen(FASSUNG);
+        assert!(ok, "{text}");
+        assert!(
+            text.contains("HINWEIS") && text.contains("keine ENTRIES.json"),
+            "{text}"
+        );
+        assert!(!welt.ziel().join("ENTRIES.json").exists());
+        // Die Programme sind trotzdem da.
+        assert!(welt.ziel().join("linux/x64/quiver-devops").is_file());
+    }
+
+    /// Die Einträge werden geprüft wie die Archive: stimmt die Prüfsumme
+    /// nicht, bricht der Bau ab, bevor etwas entpackt wird.
+    #[test]
+    fn eine_falsche_pruefsumme_der_eintraege_bricht_ab() {
+        let welt = Welt::neu("falsche-eintraege");
+        welt.alle_archive(None);
+        welt.mit_eintraegen(r#"{"version":"9.9.9","entries":[]}"#);
+        let pfad = welt.release().join("SHA256SUMS");
+        let summen = std::fs::read_to_string(&pfad).expect("Summen");
+        let verdreht: String = summen
+            .lines()
+            .map(|zeile| {
+                if zeile.ends_with("ENTRIES.json") {
+                    format!("{}  ENTRIES.json", "0".repeat(64))
+                } else {
+                    zeile.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&pfad, verdreht).expect("Summen");
+
+        let (ok, text) = welt.laufen(FASSUNG);
+        assert!(!ok, "der Bau muss abbrechen\n{text}");
+        assert!(text.contains("ENTRIES.json"), "{text}");
+        assert!(
+            !welt.etwas_entpackt(),
+            "es wurde entpackt, obwohl eine Prüfsumme nicht stimmte"
+        );
+    }
 }
 
 /// Die Fassung des Werkzeug-Releases steht **im Repo** (Dockerfile), nicht in
@@ -523,7 +607,7 @@ mod programme {
 fn die_fassung_steht_im_dockerfile_und_nicht_in_einer_variablen() {
     let dockerfile = lies("Dockerfile");
     assert!(
-        dockerfile.contains("ARG QUIVER_TOOLS_VERSION=0.9.0"),
+        dockerfile.contains("ARG QUIVER_TOOLS_VERSION=0.10.1"),
         "die Vorgabe fehlt im Dockerfile"
     );
     assert!(
