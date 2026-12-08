@@ -14,6 +14,12 @@
 # und eine `SHA256SUMS` daneben. Die Ordner im Abbild heißen weiter
 # `<system>/x64|arm64` – so fragt der Client.
 #
+# Dazu kommt die `ENTRIES.json` (Aufgabe 43): die Bibliothekseinträge der
+# eigenen Werkzeuge, die der Server beim Start abgleicht. Sie liegt danach
+# neben den Programmen im Zielordner (`<ZIEL>/ENTRIES.json`). Bringt ein
+# älteres Release sie nicht mit, baut das Abbild weiter – nur ohne Abgleich,
+# und der Lauf sagt es.
+#
 # **Erst prüfen, dann entpacken.** Jedes erwartete Archiv muss in `SHA256SUMS`
 # stehen und stimmen, bevor irgendetwas entpackt wird; danach wird der Inhalt
 # gegen die `LISTE.json` des Archivs geprüft (Name, Größe, SHA-256, System und
@@ -31,6 +37,9 @@ archive=${QUIVER_TOOLS_ARCHIVE:-"windows-x86_64 macos-aarch64 macos-x86_64 linux
 basis=${QUIVER_TOOLS_BASE:-https://github.com/patimweb-labs/quiver-tools/releases/download}
 # Ein örtlicher Ordner statt des Netzes (für das Durchspielen im Temp-Ordner).
 ortlich=${QUIVER_TOOLS_SOURCE:-}
+# Die Bibliothekseinträge der eigenen Werkzeuge (Aufgabe 43); ab dem Release
+# mitgeliefert, ältere kennen sie nicht.
+eintraege_datei=ENTRIES.json
 
 fehler() {
     echo "FEHLER: $*" >&2
@@ -62,6 +71,16 @@ holen() {
     fi
 }
 
+# Ein Asset holen, das auch fehlen darf (Rückgabe 1 = nicht da).
+holen_weich() {
+    # holen_weich <dateiname> <ziel>
+    if [ -n "$ortlich" ]; then
+        [ -f "$ortlich/$1" ] && cp "$ortlich/$1" "$2"
+    else
+        curl -fsSL --retry 3 -o "$2" "$basis/v$version/$1" 2>/dev/null
+    fi
+}
+
 # Die SHA-256 einer Datei – `sha256sum` (Linux) oder `shasum` (macOS).
 summe() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -71,6 +90,17 @@ summe() {
     else
         fehler "weder sha256sum noch shasum gefunden"
     fi
+}
+
+# Die erwartete SHA-256 einer Datei aus `SHA256SUMS`.
+#
+# `sha256sum` schreibt zwei Leerzeichen zwischen Summe und Name, `shasum` eines;
+# ein `*` vor dem Namen heißt Binärmodus.
+summe_aus_liste() {
+    awk -v datei="$1" '
+        { name = $2; sub(/^\*/, "", name) }
+        name == datei { print $1; exit }
+    ' "$arbeit/SHA256SUMS"
 }
 
 # `x86_64`/`aarch64` (Archiv) → `x64`/`arm64` (Ordner im Abbild).
@@ -89,17 +119,25 @@ holen SHA256SUMS "$arbeit/SHA256SUMS"
 for eintrag in $archive; do
     datei="quiver-tools-$version-$eintrag.tar.gz"
     holen "$datei" "$arbeit/$datei"
-    # Steht das Archiv in der Liste? (`sha256sum` schreibt zwei Leerzeichen,
-    # `shasum` eines; ein `*` vor dem Namen heißt Binärmodus.)
-    erwartet=$(awk -v datei="$datei" '
-        { name = $2; sub(/^\*/, "", name) }
-        name == datei { print $1; exit }
-    ' "$arbeit/SHA256SUMS")
+    erwartet=$(summe_aus_liste "$datei")
     [ -n "$erwartet" ] || fehler "»${datei}« steht nicht in SHA256SUMS"
     ist=$(summe "$arbeit/$datei")
     [ "$ist" = "$erwartet" ] ||
         fehler "Prüfsumme von »${datei}« stimmt nicht (erwartet $erwartet, ist $ist)"
 done
+
+# Die Einträge der Werkzeuge (Aufgabe 43) – dieselbe Prüfung wie bei den
+# Archiven. Ein älteres Release bringt sie nicht mit: dann geht es ohne
+# Abgleich weiter, und der Lauf sagt es.
+hat_eintraege=
+if holen_weich "$eintraege_datei" "$arbeit/$eintraege_datei"; then
+    erwartet=$(summe_aus_liste "$eintraege_datei")
+    [ -n "$erwartet" ] || fehler "»${eintraege_datei}« steht nicht in SHA256SUMS"
+    ist=$(summe "$arbeit/$eintraege_datei")
+    [ "$ist" = "$erwartet" ] ||
+        fehler "Prüfsumme von »${eintraege_datei}« stimmt nicht (erwartet $erwartet, ist $ist)"
+    hat_eintraege=1
+fi
 echo "==> alle Archive stimmen mit SHA256SUMS"
 
 # ---------------------------------------------------------------- 2. Entpacken
@@ -150,6 +188,20 @@ for eintrag in $archive; do
     cp -a "$inhalt/." "$ziel/$system/$ordner/"
     echo "==> $system/$ordner aus $datei"
 done
+
+# -------------------------------------------------------- 3. Die Einträge
+# `ENTRIES.json` liegt neben den Programmen, nicht in einem Systemordner: sie
+# gilt für alle. Der Server liest sie beim Start (`abgleich`).
+if [ -n "$hat_eintraege" ]; then
+    mkdir -p "$ziel"
+    cp "$arbeit/$eintraege_datei" "$ziel/$eintraege_datei"
+    echo "==> $eintraege_datei aus quiver-tools $version liegt bereit (Abgleich der Einträge)"
+else
+    echo "HINWEIS: quiver-tools $version bringt keine $eintraege_datei mit."
+    echo "Der Server gleicht dann keine Bibliothekseinträge ab; die vorhandenen"
+    echo "bleiben auf ihrem Stand. Ab dem Release, das sie mitbringt, laeuft der"
+    echo "Abgleich beim Start von selbst."
+fi
 
 echo "==> Programme aus quiver-tools $version liegen bereit:"
 find "$ziel" -type f | sort

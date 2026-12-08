@@ -57,6 +57,11 @@ RUN cargo build --release --locked -p quiver-server \
 # `SHA256SUMS`, dann entpacken und gegen `LISTE.json`. Fehlt ein Archiv oder
 # stimmt etwas nicht, bricht der Bau ab – lieber kein Abbild als ein halbes.
 # Dasselbe Skript läuft lokal in einem Temp-Ordner (siehe Tests).
+#
+# Dazu legt das Skript die `ENTRIES.json` des Releases neben die Programme
+# (Aufgabe 43). Der Server gleicht damit beim Start seine Bibliothekseinträge
+# ab. Ältere Releases bringen sie nicht mit: dann baut das Abbild ohne Abgleich
+# und sagt es.
 FROM ${BASIS}/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS programme
 COPY verteilung/programme.sh /usr/local/bin/programme
 RUN apt-get update \
