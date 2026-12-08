@@ -275,7 +275,10 @@ the server is *not* watched for a changed `ENTRIES.json` – a changed file take
 effect on the next start (`docker restart quiver`).
 
 With an empty `QUIVER_TOOLS_VERSION` the image has no `ENTRIES.json`; the
-build then says that nothing will be reconciled.
+build then says that nothing will be reconciled. The file is only read from the
+folders from which programs come (`QUIVER_PROGRAMS` and the image): a folder
+the service itself can write to is dropped at start-up already, and the data
+folder does not count.
 
 ## Configuration
 

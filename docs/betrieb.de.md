@@ -286,7 +286,10 @@ läuft, wird der Server **nicht** auf eine geänderte `ENTRIES.json` beobachtet 
 eine geänderte Datei wirkt beim nächsten Start (`docker restart quiver`).
 
 Mit leerem `QUIVER_TOOLS_VERSION` hat das Abbild keine `ENTRIES.json`; der Bau
-sagt dann, dass nichts abgeglichen wird.
+sagt dann, dass nichts abgeglichen wird. Gelesen wird die Datei nur aus den
+Ordnern, aus denen auch Programme kommen (`QUIVER_PROGRAMS` und das Abbild): ein
+Ordner, den der Dienst selbst beschreiben kann, fällt schon beim Start weg, und
+aus dem Datenordner gilt sie nicht.
 
 ## Konfiguration
 
