@@ -8,6 +8,14 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.15.3](https://github.com/patimweb-labs/mcp-quiver/compare/v0.15.2...v0.15.3) (2026-12-08)
+
+
+### Behoben
+
+* keep admin-set field defaults when syncing entries ([8c41a3f](https://github.com/patimweb-labs/mcp-quiver/commit/8c41a3fad1d70fb2d52ecfa6c18e5031b20ddb98))
+* keep admin-set field defaults when syncing entries ([38473b1](https://github.com/patimweb-labs/mcp-quiver/commit/38473b12fbe6b3b02b6db99d14dd5b82077cb997))
+
 ## [0.15.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.15.1...v0.15.2) (2026-12-08)
 
 
