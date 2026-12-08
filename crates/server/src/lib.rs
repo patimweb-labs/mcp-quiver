@@ -24,6 +24,7 @@
 //! # }
 //! ```
 
+mod abgleich;
 mod admin;
 mod anmeldung;
 mod auth;
@@ -242,6 +243,10 @@ async fn bauen(konfig: Konfig) -> anyhow::Result<(Router, Arc<Zustand>)> {
     } else {
         tracing::info!("Programme bereit: {stand}");
     }
+    // Aufgabe 43: die Einträge der eigenen Werkzeuge auf den Stand des Abbilds
+    // bringen – einmal beim Start, nicht im Betrieb. Fehlt die Datei (ältere
+    // Fassung) oder stimmt etwas nicht, bleibt alles, wie es ist.
+    abgleich::beim_start(&zustand).await;
     // Die Paketablage der Updates auf die Gesamtgrenze bringen, bevor der
     // Betrieb beginnt: die älteste Version weicht zuerst.
     let frei = updates::ablage_aufraeumen(

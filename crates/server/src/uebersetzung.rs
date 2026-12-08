@@ -192,6 +192,9 @@ pub const TAGS: &[(&str, &[(&str, &str)])] = &[
             ("sign-in", "anmeldung"),
             ("notice", "hinweis"),
             ("command-line", "kommandozeile"),
+            // Aufgabe 43: was der Server beim Start aus dem Abbild übernommen
+            // hat.
+            ("sync", "abgleich"),
         ],
     ),
     ("source", &[("secret", "geheim")]),
