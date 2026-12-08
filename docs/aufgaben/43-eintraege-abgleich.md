@@ -19,12 +19,14 @@ bringen.
    und sagt es im Log.
 
    ```json
-   { "version": "0.9.0", "entries": [ <server.json>, … ] }
+   { "version": "0.9.0", "entries": [ <Ausgabe von quiver-<tool> eintrag>, … ] }
    ```
 
-   Jeder Eintrag ist das `server.json`-Format, das
-   `quiver_bibliothek::importieren` liest – also das, was `quiver-<tool>
-   eintrag` ausgibt.
+   Jeder Eintrag ist das, was `quiver-<tool> eintrag` ausgibt: ein `Eintrag`
+   mit deutschen Schlüsseln (`titel`, `felder`, `mehrfach` …), den `Eintrag`
+   über seine Aliase liest. Ein `server.json` wird ersatzweise über
+   `quiver_bibliothek::importieren` gelesen. (Die erste Fassung las nur
+   `server.json` und verwarf auf dem Server alle 15 Einträge.)
 
 2. **Abgleich beim Start** (`crates/server/src/abgleich.rs`), für jeden
    Eintrag der Datei:

@@ -106,7 +106,7 @@ beim Bauen des Abbilds neben den Programmen ab (gegen `SHA256SUMS` geprüft) und
 gleicht sie **beim Start** einmal ab:
 
 ```
-ENTRIES.json = { version: <quiver-tools>, entries: [ <server.json>, … ] }
+ENTRIES.json = { version: <quiver-tools>, entries: [ <Ausgabe von quiver-<tool> eintrag>, … ] }
 ```
 
 - Ersetzt wird nur, wenn der Eintrag in der Datenbank **eigen** ist und seine
