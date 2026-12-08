@@ -128,7 +128,7 @@ const WERTKARTEN = new Set(["values", "environment", "headers", "fixed", "sugges
 
 /** Tag-Werte je Tag-Schlüssel: englisch (v2) → deutsch (innen). */
 const TAGS: Record<string, Record<string, string>> = {
-  kind: { password: "passwort", number: "zahl", switch: "schalter", folder: "ordner", choice: "auswahl", none: "keine", secret: "geheimnis", certificate: "schluessel", start: "starten", restart: "neustarten", stop: "stoppen", admin: "verwaltung", device: "geraet", group: "gruppe", role: "rolle", "sign-in": "anmeldung", notice: "hinweis", "command-line": "kommandozeile" },
+  kind: { password: "passwort", number: "zahl", switch: "schalter", folder: "ordner", choice: "auswahl", none: "keine", secret: "geheimnis", certificate: "schluessel", start: "starten", restart: "neustarten", stop: "stoppen", admin: "verwaltung", device: "geraet", group: "gruppe", role: "rolle", "sign-in": "anmeldung", notice: "hinweis", "command-line": "kommandozeile", sync: "abgleich" },
   source: { secret: "geheim" },
   origin: { own: "eigen", external: "fremd" },
   state: { running: "laeuft", "waiting-for-values": "wartet-auf-werte", starting: "startet", downloading: "wird-geladen", updating: "aktualisiert", "disabled-on-device": "am-geraet-aus", error: "fehler" },

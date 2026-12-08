@@ -29,6 +29,9 @@ export const ARTEN: readonly ArtEintrag[] = [
   { wert: "nachpruefen", titel: "Nachprüfen", ton: "leise" },
   { wert: "einrichtung", titel: "Einrichtung", ton: "akzent" },
   { wert: "kommandozeile", titel: "Kommandozeile", ton: "blass" },
+  // Aufgabe 43: was der Server beim Start aus dem Abbild übernommen hat
+  // (Bibliothekseinträge der eigenen Werkzeuge).
+  { wert: "abgleich", titel: "Abgleich", ton: "leise" },
 ];
 
 export function art_eintrag(wert: string): ArtEintrag {
