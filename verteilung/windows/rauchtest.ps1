@@ -256,6 +256,15 @@ Write-Host '    in Ordnung: das Fenster der laufenden Instanz ist sichtbar.'
 # 3. Autostart: Run-Wert und StartupApproved.
 # ---------------------------------------------------------------------------
 Write-Host '3/4  Autostart setzen'
+# Auf einem frischen Profil fehlt `…\CurrentVersion\Run`, bis ein Programm
+# dort etwas einträgt. Ob der Runner ihn mitbringt, war Zufall – und ohne ihn
+# endete `--autostart-an` mit `os error 2`. Auf der Wegwerf-VM der CI wird er
+# deshalb vorher entfernt: so ist genau dieser Fall jedes Mal geprüft. Lokal
+# bleibt die Registry, wie sie ist.
+if ($env:GITHUB_ACTIONS -eq 'true' -and (Test-Path $Run)) {
+    Remove-Item -Path $Run -Recurse -Force
+    Write-Host '    (CI) Run-Schlüssel entfernt: geprüft wird der Fall ohne ihn.'
+}
 New-Item -Path $Genehmigt -Force | Out-Null
 # Windows merkt sich unter `StartupApproved`, ob der Benutzer den Eintrag
 # abgeschaltet hat: 12 Bytes, erstes Byte 02 = an, 03 = aus. Hier wird der

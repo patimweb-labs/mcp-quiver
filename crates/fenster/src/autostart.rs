@@ -612,6 +612,17 @@ mod windows {
         schluessel(SCHLUESSEL, KEY_READ | KEY_WRITE)
     }
 
+    /// Der `Run`-Schlüssel zum Schreiben – legt ihn an, wenn er fehlt.
+    ///
+    /// Auf einem frischen Profil gibt es `…\CurrentVersion\Run` erst, wenn ein
+    /// Programm dort etwas einträgt. Nur zu öffnen hieß dann `os error 2`, und
+    /// der Autostart ließ sich nicht einschalten.
+    fn key_anlegen() -> anyhow::Result<RegKey> {
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey_with_flags(SCHLUESSEL, KEY_READ | KEY_WRITE)?;
+        Ok(key)
+    }
+
     /// Der Vermerk aus `StartupApproved`; `None`, wenn es ihn nicht gibt.
     fn freigabe() -> Option<Vec<u8>> {
         schluessel(FREIGABE, KEY_READ)
@@ -632,14 +643,17 @@ mod windows {
     }
 
     pub fn setzen(an: bool) -> anyhow::Result<()> {
-        let key = key()?;
         if an {
             // Erst die Freigabe: der Run-Wert allein startet nichts, wenn der
             // Benutzer ihn im Task-Manager abgeschaltet hat.
             freigeben()?;
-            key.set_value(WERT, &befehl(&programm()))?;
-        } else if key.get_value::<String, _>(WERT).is_ok() {
-            key.delete_value(WERT)?;
+            key_anlegen()?.set_value(WERT, &befehl(&programm()))?;
+        } else if let Ok(key) = key() {
+            // Fehlt der Schlüssel, steht auch kein Wert darin: dann ist der
+            // Autostart schon aus.
+            if key.get_value::<String, _>(WERT).is_ok() {
+                key.delete_value(WERT)?;
+            }
         }
         Ok(())
     }
