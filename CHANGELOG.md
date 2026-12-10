@@ -8,6 +8,14 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.15.6](https://github.com/patimweb-labs/mcp-quiver/compare/v0.15.5...v0.15.6) (2026-12-10)
+
+
+### Behoben
+
+* Autostart unter Windows legt den Run-Schlüssel an, wenn er fehlt ([22f805d](https://github.com/patimweb-labs/mcp-quiver/commit/22f805deae7134e83e06c2a13b59e1e57ea1d072))
+* Autostart unter Windows legt den Run-Schlüssel an, wenn er fehlt ([e6fdec9](https://github.com/patimweb-labs/mcp-quiver/commit/e6fdec94fbae0da952e66babebae67eed13534f6))
+
 ## [0.15.5](https://github.com/patimweb-labs/mcp-quiver/compare/v0.15.4...v0.15.5) (2026-12-10)
 
 
