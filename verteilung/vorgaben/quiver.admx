@@ -9,6 +9,7 @@
     Autostart      REG_DWORD 1 = an, 0 = aus
     UpdateHinweis  REG_SZ    Text des Hinweises; {version} wird ersetzt
     UpdateAngebot  REG_DWORD 1 = Client darf selbst einspielen, 0 = nur Hinweis
+    UpdateAutomatisch REG_DWORD 1 = Client spielt ohne Knopf ein (Standard), 0 = nur Knopf
     UsageReport    REG_DWORD 1 = anonyme Nutzungsstatistik senden, 0 = aus
 
   Platzhalter `https://quiver.example.test` vor dem Ausrollen ersetzen.
@@ -49,6 +50,15 @@
       <parentCategory ref="Quiver" />
       <elements>
         <boolean id="UpdateAngebot" valueName="UpdateAngebot" />
+      </elements>
+    </policy>
+    <policy name="UpdateAutomatisch" class="Machine"
+            displayName="$(string.UpdateAutomatisch)"
+            explainText="$(string.UpdateAutomatischHelp)"
+            key="Software\Policies\mcp-quiver" valueName="UpdateAutomatisch">
+      <parentCategory ref="Quiver" />
+      <elements>
+        <boolean id="UpdateAutomatisch" valueName="UpdateAutomatisch" />
       </elements>
     </policy>
     <policy name="UsageReport" class="Machine"

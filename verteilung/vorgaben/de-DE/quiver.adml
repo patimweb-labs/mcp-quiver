@@ -16,6 +16,8 @@
       <string id="UsageReportHelp">Schickt der Client die anonymen Tageszähler an den Server (Aufgabe 41)? Gezählt werden je Tag, Eintrag und Werkzeug die Zahl der Aufrufe, die Zahl der Fehler, die Dauer als Klasse und die Art des Agenten – ohne Gerät, Benutzer, Rechner, Sitzung, Argument, Antwort oder freien Namen. Ohne Angabe gilt: an. Aus (0): es wird nichts gezählt und nichts gesendet, und der Schalter im Fenster ist gesperrt.</string>
       <string id="UpdateAngebot">Update selbst einspielen</string>
       <string id="UpdateAngebotHelp">Erlaubt dem Client, ein angebotenes Update selbst zu laden und einzuspielen. Aus (0): nur der Hinweis; eingespielt wird dann durch die Geräteverwaltung. Ohne Angabe gilt: an (Aufgabe 39).</string>
+      <string id="UpdateAutomatisch">Update ohne Rückfrage einspielen</string>
+      <string id="UpdateAutomatischHelp">Spielt der Client ein bereitstehendes Update selbst ein, sobald er es erfährt (nach dem Start und dann alle sechs Stunden) und kein Werkzeugaufruf läuft, und startet neu. Dieselben Prüfungen wie beim Knopf; scheitert eine Version zweimal, bleibt es beim Knopf. Aus (0): nur der Knopf „Jetzt aktualisieren“. Ohne Angabe gilt: an. Wirkt nur, wenn „Update selbst einspielen“ nicht aus ist (Aufgabe 44).</string>
     </stringTable>
     <presentationTable>
       <presentation id="ServerUrl">

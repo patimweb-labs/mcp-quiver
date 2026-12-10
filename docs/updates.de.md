@@ -21,7 +21,7 @@ des Releases aktualisieren; den Entwurf begründet
 | Server legt ab | das Paket unter `<data>/updates/<version>/`, geprüft gegen `SHA256SUMS` |
 | Client fragt | nur seinen Server (`GET /api/v1/geraet/updates`, `…/updates/paket/{name}`) |
 | Client zeigt | Fenster (Toast unten rechts) und Tray: Version, Text des Betreibers, Link auf die Änderungen, „Jetzt aktualisieren“ und ein Kreuz |
-| Client installiert | sich selbst — nach Prüfsumme, Größe und Selbsttest (siehe unten) |
+| Client installiert | sich selbst — nach Prüfsumme, Größe und Selbsttest (siehe unten), **ohne Knopf**, sobald kein Werkzeugaufruf läuft (Aufgabe 44) |
 | Verwaltung zeigt | `GET /api/v1/admin/updates`: neueste Client-Version, neuere Server-Version, Geräte mit älterem Client |
 | Geräteverwaltung | MSI oder `.pkg` über Intune — [intune.de.md](intune.de.md) |
 
@@ -157,6 +157,23 @@ ausgerollt (Container-Abbild) — siehe [betrieb.de.md](betrieb.de.md).
 | Selbsttest scheitert | nichts wird getauscht; die Meldung nennt den Grund |
 | neue Fassung startet nicht | beim zweiten Start kommt `<name>.old` zurück |
 
+## Automatisch (Aufgabe 44)
+
+Der Benutzer muss nichts tun. Gleich nach dem Start und danach alle sechs
+Stunden fragt der Client seinen Server. Steht ein Paket für **seine**
+Installation bereit, spielt er es selbst ein: derselbe Weg wie der Knopf
+(laden, Größe und SHA-256, Prüfsumme bei GitHub, Selbsttest, tauschen), danach
+startet er neu. Läuft gerade ein Werkzeugaufruf, wartet er und fragt nach
+fünf Minuten wieder. Jede Version wird höchstens zweimal versucht (Zählung in
+`update-auto.json` im Profil): kommt die neue Fassung nicht hoch, holt der
+Rückfall die alte zurück, und die spielt sie nicht ein drittes Mal ein. Dann
+bleibt der Knopf.
+
+Wo es nicht geht, bleibt es beim Hinweis: `.deb`/`.rpm` (braucht root) und
+Programmordner ohne Schreibrecht (z. B. ein `.app` unter `/Applications`, das
+die Geräteverwaltung als root abgelegt hat). Abschalten: `UpdateAutomatic=false`
+(nur der Knopf) oder `UpdateOffer=false` (nur der Hinweis).
+
 ## Vorgaben
 
 Die vier Einstellungen des Betreibers (`ServerUrl`, `Autostart`,
@@ -165,8 +182,8 @@ weiter gelesen) werden **nur** aus dem verwalteten Bereich der
 Plattform gelesen, nie von quiver geschrieben: `HKLM\Software\Policies\mcp-quiver`
 unter Windows, die verwalteten Einstellungen für `de.weppelmann.mcp-quiver`
 unter macOS, `/etc/mcp-quiver/policy.json` unter Linux (root-eigen, nicht
-welt-schreibbar). `UpdateOffer=false` schaltet das Angebot ab; die Vorgabe
-ist an. Vorlagen mit Platzhalter-Adresse liegen in `verteilung/vorgaben/`; das
+welt-schreibbar). `UpdateOffer=false` schaltet das Angebot ab, `UpdateAutomatic=false` nur das
+Einspielen ohne Knopf; beide Vorgaben sind an. Vorlagen mit Platzhalter-Adresse liegen in `verteilung/vorgaben/`; das
 Ausrollen steht in [intune.de.md](intune.de.md).
 
 ## Migration von 0.7 auf 0.8

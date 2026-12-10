@@ -272,10 +272,18 @@ dann. Das Profil (Einstellungen, Tresor, Geräte-Token, Anmeldungen der
 Werkzeuge) bleibt unberührt; laufende Werkzeuge werden vorher beendet, und der
 Client startet sich selbst neu.
 
-Für verwaltete Flotten ist das meist **nicht** gewünscht — die Version soll
-Intune gehören. Dafür *Update selbst einspielen* auf **aus** stellen
-(`UpdateAngebot=false`): Der Client zeigt dann nur den Hinweis, keinen Knopf.
-Die Vorgabe ist an.
+Seit Aufgabe 44 spielt der Client das Update **ohne Knopf** ein, sobald kein
+Werkzeugaufruf läuft (`UpdateAutomatic`, Standard an). Pro Gerät sollte genau
+**einer** die Version besitzen:
+
+- **Der Client** (empfohlen, wenn die Flotte immer aktuell sein soll): Intune
+  nur für die Erstinstallation, Zuweisung *Verfügbar*, `UpdateOffer` nicht auf
+  `false`. Unter macOS braucht der Client Schreibrecht auf sein `.app`; ein
+  Bündel, das Intune als root nach `/Applications` legt, tauscht er nicht.
+- **Intune:** *Update selbst einspielen* auf **aus** stellen
+  (`UpdateAngebot=false`): Der Client zeigt dann nur den Hinweis, keinen Knopf.
+  Unter macOS aktualisiert Intune ein verfügbares `.dmg` nicht selbst, dafür
+  braucht es die Zuweisung *Erforderlich*.
 
 Das `.pkg` und das MSI passen zu beiden Wegen: Intune kann sie einspielen, und
 der Client nimmt dieselben Pakete (MSI je Benutzer, `.dmg` mit dem `.app`),

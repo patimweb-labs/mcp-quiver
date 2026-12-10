@@ -20,7 +20,7 @@ is in [ADR 0005](adr/0005-client-update.md), the step-by-step for Intune is in
 | Server keeps | the package under `<data>/updates/<version>/`, checked against `SHA256SUMS` |
 | Client asks | only its own server (`GET /api/v1/geraet/updates`, `…/updates/paket/{name}`) |
 | Client shows | window and tray: version, operator's text, link to the changes, "Update now" / "Later" |
-| Client installs | itself — after checksum, size and self-test (see below) |
+| Client installs | itself — after checksum, size and self-test (see below), **without a click** as soon as no tool call is running (task 44) |
 | Administration shows | `GET /api/v1/admin/updates`: newest client version, newer server version, devices with older clients |
 | Device management | MSI or `.pkg` via Intune — [intune.md](intune.md) |
 
@@ -148,14 +148,31 @@ The server never updates itself; if it is older, it is rebuilt and redeployed
 | self-test fails | nothing is swapped; the message names the reason |
 | new version does not start | second start restores `<name>.old` |
 
+## Automatic (task 44)
+
+The user does nothing. Right after start and then every six hours the client
+asks its server. If a package for **its** installation is ready, it installs it
+by itself: the same path as the button (download, size and SHA-256, checksum at
+GitHub, self-test, swap), then it restarts. While a tool call is running it
+waits and asks again after five minutes. Each version is tried at most twice
+(counted in `update-auto.json` in the profile): if the new version does not
+come up, the fallback restores the old one, and that one does not install it a
+third time. The button stays.
+
+Where it cannot work, only the notice remains: `.deb`/`.rpm` (needs root) and
+program folders without write access (e.g. a `.app` under `/Applications` that
+device management placed as root). Switch off: `UpdateAutomatic=false` (button
+only) or `UpdateOffer=false` (notice only).
+
 ## Policies
 
 The four operator settings (`ServerUrl`, `Autostart`, `UpdateNotice`,
 `UpdateOffer`; until 0.7 `UpdateHinweis`, `UpdateAngebot`, still read) are read only from the managed area of the platform, never
 written by quiver: `HKLM\Software\Policies\mcp-quiver` on Windows, the managed
 preferences for `de.weppelmann.mcp-quiver` on macOS, `/etc/mcp-quiver/policy.json`
-on Linux (root-owned, not world-writable). `UpdateAngebot=false` switches the
-offer off; the default is on. Templates with a placeholder address are in
+on Linux (root-owned, not world-writable). `UpdateOffer=false` switches the
+offer off, `UpdateAutomatic=false` only the installation without a click; both
+default to on. Templates with a placeholder address are in
 `verteilung/vorgaben/`; how to roll them out is in [intune.md](intune.md).
 
 ## Migration from 0.7 to 0.8

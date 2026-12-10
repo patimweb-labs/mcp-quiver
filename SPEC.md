@@ -563,8 +563,19 @@ Programme bleiben. Die Firma schaltet das Angebot per Vorgabe `UpdateAngebot`
 ab (Standard: an); dann bleibt es beim Hinweis, und die Geräteverwaltung spielt
 ein.
 
-*Preis:* Der Server legt Pakete auf die Platte (bis 512 MiB, alte Fassungen
-bleiben liegen). Der Tausch eines laufenden Programms ist der heikelste Teil
+**Ohne Knopf (Aufgabe 44).** Steht ein Paket bereit, spielt der Client es
+selbst ein: nach dem Start und bei jeder Nachfrage (alle sechs Stunden), aber
+nur, wenn kein Werkzeugaufruf läuft (sonst nach fünf Minuten wieder). Derselbe
+Weg wie der Knopf, danach der Neustart, auch ohne Fenster (`--kopflos`). Jede
+Version höchstens zweimal (`update-auto.json` im Profil), damit eine Fassung,
+die der Rückfall zurückgeholt hat, sie nicht immer wieder einspielt. Vorgabe
+`UpdateAutomatic` (Standard: an); ohne `UpdateOffer` gibt es nichts
+einzuspielen. Ein Bündel unter macOS gilt nur als tauschbar, wenn auch der
+Ordner darüber schreibbar ist.
+
+*Preis:* Ein Agent, der gerade nicht ruft, findet nach dem Neustart eine neue
+Sitzung vor; ein Update der Firma kommt ohne Rückfrage. Der Server legt Pakete
+auf die Platte (bis 512 MiB, alte Fassungen bleiben liegen). Der Tausch eines laufenden Programms ist der heikelste Teil
 und je Art einzeln geprüft; für das MSI macht es Windows selbst. Kein
 Signaturschlüssel, kein fremdes Werkzeug, kein root – dafür bekommen
 `deb`/`rpm`-Installationen das Update weiter von Hand, und ohne erreichbares

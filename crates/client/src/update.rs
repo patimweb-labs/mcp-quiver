@@ -486,7 +486,9 @@ pub fn selbsttest(programm: &Path) -> bool {
 
 // ------------------------------------------------------------ Hintergrund
 
-/// Fragt im Hintergrund, ob eine neuere Version veröffentlicht ist.
+/// Fragt im Hintergrund, ob eine neuere Version veröffentlicht ist – gleich
+/// nach dem Start und dann alle [`ABSTAND`]. Steht ein Paket bereit, spielt
+/// die Automatik es ein (Aufgabe 44).
 pub(crate) async fn lauf(innen: std::sync::Arc<Innen>) {
     let mut naechste = tokio::time::Instant::now();
     loop {
@@ -504,6 +506,9 @@ pub(crate) async fn lauf(innen: std::sync::Arc<Innen>) {
                 Duration::from_secs(rand::random::<u64>() % STREUUNG.as_secs().max(1))
             };
             naechste = jetzt + ABSTAND + streuung;
+            if let Some(warten) = automatisch(&innen).await {
+                naechste = tokio::time::Instant::now() + warten;
+            }
         }
         tokio::select! {
             _ = innen.ende.warten() => return,
@@ -511,7 +516,123 @@ pub(crate) async fn lauf(innen: std::sync::Arc<Innen>) {
                 // Neue Anmeldung: gleich fragen, aber nicht in einer Schleife.
                 naechste = tokio::time::Instant::now();
             }
-            _ = tokio::time::sleep(ABSTAND) => {}
+            _ = tokio::time::sleep_until(naechste) => {}
+        }
+    }
+}
+
+// ------------------------------------------------------------ Automatik
+// (Aufgabe 44)
+
+/// So oft spielt die Automatik **dieselbe** Version höchstens ein. Kommt die
+/// neue Fassung nicht hoch, holt der Rückfall die alte zurück; ohne Grenze
+/// würde die alte sie sofort wieder einspielen.
+pub const AUTO_VERSUCHE_MAX: u32 = 2;
+/// So lange wartet die Automatik, solange Werkzeugaufrufe laufen.
+pub const AUTO_WARTEN: Duration = Duration::from_secs(5 * 60);
+/// Die Zählung der Versuche im Profil.
+const AUTO_DATEI: &str = "update-auto.json";
+
+/// Was die Automatik jetzt tun soll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutoSchritt {
+    /// Nichts: kein Paket, abgeschaltet oder zu oft gescheitert.
+    Nichts,
+    /// Ein Paket steht bereit, aber ein Agent arbeitet gerade.
+    Spaeter,
+    /// Jetzt einspielen.
+    Einspielen,
+}
+
+/// Reine Entscheidung der Automatik.
+///
+/// Eingespielt wird nur, was auch der Knopf tauschen würde
+/// ([`Angebot::Bereit`]), nur mit erlaubter Vorgabe, nur ohne laufende
+/// Aufrufe und höchstens [`AUTO_VERSUCHE_MAX`]-mal je Version.
+pub fn auto_schritt(
+    lage: &UpdateLage,
+    vorgaben: &Vorgaben,
+    muessig: bool,
+    versuche: u32,
+) -> AutoSchritt {
+    let bereit = matches!(
+        lage,
+        UpdateLage::Verfuegbar {
+            angebot: Angebot::Bereit { .. },
+            ..
+        }
+    );
+    if !bereit || !vorgaben.update_automatisch() || versuche >= AUTO_VERSUCHE_MAX {
+        return AutoSchritt::Nichts;
+    }
+    if !muessig {
+        return AutoSchritt::Spaeter;
+    }
+    AutoSchritt::Einspielen
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct AutoVersuch {
+    version: String,
+    versuche: u32,
+}
+
+/// Wie oft hat die Automatik diese Version schon eingespielt?
+pub fn auto_versuche(profil: &std::path::Path, version: &str) -> u32 {
+    std::fs::read_to_string(profil.join(AUTO_DATEI))
+        .ok()
+        .and_then(|text| serde_json::from_str::<AutoVersuch>(&text).ok())
+        .filter(|versuch| versuch.version == version)
+        .map_or(0, |versuch| versuch.versuche)
+}
+
+/// Einen Versuch zählen – **vor** dem Tausch, damit auch ein Absturz zählt.
+pub fn auto_versuch_zaehlen(profil: &std::path::Path, version: &str) -> anyhow::Result<()> {
+    let versuch = AutoVersuch {
+        version: version.to_string(),
+        versuche: auto_versuche(profil, version) + 1,
+    };
+    let text = serde_json::to_string(&versuch)?;
+    crate::rechte::schreiben_atomar(&profil.join(AUTO_DATEI), text.as_bytes())
+}
+
+/// Die Automatik einmal fragen und, wenn es passt, einspielen.
+///
+/// `Some(warten)` heißt: bald noch einmal fragen (ein Agent arbeitet).
+async fn automatisch(innen: &std::sync::Arc<Innen>) -> Option<Duration> {
+    let lage = innen.stand().update.clone();
+    let UpdateLage::Verfuegbar { version, .. } = &lage else {
+        return None;
+    };
+    let profil = &innen.konfig.profil;
+    let muessig = innen
+        .auslastung
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .ist_muessig();
+    match auto_schritt(
+        &lage,
+        &innen.konfig.vorgaben,
+        muessig,
+        auto_versuche(profil, version),
+    ) {
+        AutoSchritt::Nichts => None,
+        AutoSchritt::Spaeter => {
+            tracing::debug!("Update {version} wartet, bis keine Werkzeugaufrufe mehr laufen");
+            Some(AUTO_WARTEN)
+        }
+        AutoSchritt::Einspielen => {
+            if let Err(fehler) = auto_versuch_zaehlen(profil, version) {
+                tracing::warn!(
+                    "Update {version}: Versuch nicht zählbar, kein Einspielen: {fehler:#}"
+                );
+                return None;
+            }
+            tracing::info!("Update {version} wird automatisch eingespielt");
+            if let Err(fehler) = crate::update_einspielen(innen).await {
+                tracing::warn!("Update {version} automatisch: {fehler:#}");
+            }
+            None
         }
     }
 }

@@ -245,6 +245,12 @@ impl Welt {
     /// Prüfsumme – so sieht ein Paket aus, das nicht zur Veröffentlichung
     /// gehört.
     async fn neu_mit(version: &str, falsche_summe: bool) -> Self {
+        Self::neu_voll(version, falsche_summe, false).await
+    }
+
+    /// Wie [`Welt::neu_mit`]; `automatisch` lässt die Automatik (Aufgabe 44)
+    /// an. Die übrigen Tests drücken den Knopf selbst und schalten sie ab.
+    async fn neu_voll(version: &str, falsche_summe: bool, automatisch: bool) -> Self {
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
         let nummer = ZAEHLER.fetch_add(1, Ordering::SeqCst);
         let ordner = std::env::temp_dir().join(format!(
@@ -298,7 +304,10 @@ impl Welt {
             mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
             tresor: Arc::new(SpeicherTresor::neu()),
             browser: Arc::new(quiver_client::SystemBrowser),
-            vorgaben: quiver_client::Vorgaben::default(),
+            vorgaben: quiver_client::Vorgaben {
+                update_automatisch: (!automatisch).then_some(false),
+                ..quiver_client::Vorgaben::default()
+            },
             freigabe_basis: Some(freigabe_basis),
             aufstellung: Aufstellung {
                 art: Installationsart::Zip,
@@ -397,7 +406,9 @@ async fn der_client_bietet_das_update_an_und_tauscht_sich_selbst() {
         panic!("erwartet: verfügbar");
     };
     assert_eq!(version, "9.0.0");
-    assert_eq!(hinweis, "Version 9.0.0 ist verfügbar");
+    // Die Welt schaltet die Automatik per Vorgabe ab (sonst käme sie dem
+    // Knopf zuvor); eine Vorgabe heißt „verwaltet“, daher dieser Text.
+    assert_eq!(hinweis, "Version 9.0.0 kommt über die Geräteverwaltung");
     let Angebot::Bereit { paket } = angebot else {
         panic!("erwartet: ein Angebot");
     };
@@ -446,6 +457,35 @@ async fn der_client_bietet_das_update_an_und_tauscht_sich_selbst() {
         !welt.ziel.join("quiver.old").exists(),
         "Sicherung bleibt sonst liegen"
     );
+    welt.kern.beenden().await;
+}
+
+/// Aufgabe 44: ohne Knopf. Nach dem Einbinden fragt der Client seinen Server,
+/// findet das Paket und spielt es selbst ein – mit denselben Prüfungen wie
+/// der Knopf, und der Versuch ist im Profil gezählt.
+#[tokio::test]
+async fn der_client_spielt_das_update_automatisch_ein() {
+    let welt = Welt::neu_voll("9.0.0", false, true).await;
+    let lage = welt
+        .warte_auf_lage(|lage| matches!(lage, UpdateLage::Getauscht { .. }))
+        .await;
+    assert_eq!(
+        lage,
+        UpdateLage::Getauscht {
+            version: "9.0.0".into()
+        }
+    );
+    let programm = welt.ziel.join("quiver");
+    assert_eq!(std::fs::read(&programm).expect("neu"), NEU.as_bytes());
+    assert!(
+        welt.profil.join("update-restart.json").is_file(),
+        "der Neustart ist nicht vorgemerkt"
+    );
+    assert_eq!(
+        quiver_client::update::auto_versuche(&welt.profil, "9.0.0"),
+        1
+    );
+    quiver_client::update::tausch::bestaetigen(&welt.profil, &programm);
     welt.kern.beenden().await;
 }
 
