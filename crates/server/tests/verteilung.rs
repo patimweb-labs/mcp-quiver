@@ -600,15 +600,15 @@ mod programme {
     }
 }
 
-/// Die Fassung des Werkzeug-Releases steht **im Repo** (Dockerfile), nicht in
-/// einer GitHub-Variablen: was ein Abbild enthält, soll aus dem Commit
-/// hervorgehen (Aufgabe 37).
+/// Das Abbild kommt **ohne** Programme (Aufgabe 45): der Betrieb bindet sie
+/// beim Deploy ein. Mitbauen geht nur ausdrücklich, und nie über eine
+/// GitHub-Variable: was ein Abbild enthält, soll aus dem Commit hervorgehen.
 #[test]
-fn die_fassung_steht_im_dockerfile_und_nicht_in_einer_variablen() {
+fn das_abbild_kommt_ohne_programme_und_ohne_variable() {
     let dockerfile = lies("Dockerfile");
     assert!(
-        dockerfile.contains("ARG QUIVER_TOOLS_VERSION=0.12.1"),
-        "die Vorgabe fehlt im Dockerfile"
+        dockerfile.contains("ARG QUIVER_TOOLS_VERSION=\n"),
+        "die Vorgabe im Dockerfile ist leer"
     );
     assert!(
         dockerfile.contains("verteilung/programme.sh"),

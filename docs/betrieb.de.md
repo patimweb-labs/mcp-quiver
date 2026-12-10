@@ -239,14 +239,31 @@ Meldung des Geräts).
 Eine geänderte Datei ändert die Revision des Solls; der Server bemerkt sie
 innerhalb von 30 Sekunden und stößt die Geräte an. Ein Abbild **ohne**
 Programme ist gültig: dann steht beim Start „keine Programme“ im Log, und die
-Geräte bekommen nichts (ihre Konfiguration bleibt). Die Fassung steht im
-`Dockerfile`; eine andere beim Bauen:
+Geräte bekommen nichts (ihre Konfiguration bleibt).
+
+**Die Programme kommen beim Deploy, nicht mit dem Abbild** (Aufgabe 45). Das
+Abbild bleibt klein, und eine neue Tools-Fassung braucht kein neues Abbild.
+`verteilung/programme.sh` lädt das Release, prüft alle Archive gegen
+`SHA256SUMS` und jedes Programm gegen `LISTE.json` und legt sie samt
+`ENTRIES.json` in einen Ordner. Der wird nur lesbar unter `/opt/quiver/tools`
+eingebunden:
+
+```bash
+QUIVER_TOOLS_VERSION=0.12.1 ZIEL=/srv/quiver/tools/0.12.1 verteilung/programme.sh
+```
+
+```yaml
+    volumes:
+      - /srv/quiver/tools/0.12.1:/opt/quiver/tools:ro
+```
+
+Steht die Fassung im Pfad, erstellt `docker compose up -d` den Container bei
+einer neuen Fassung neu. Das Skript braucht bash, curl, sha256sum (oder
+shasum), tar und sed. Wer die Programme lieber im Abbild hat:
 
 ```bash
 docker build --build-arg QUIVER_TOOLS_VERSION=0.12.1 -t mcp-quiver-server .
 ```
-
-Mit leerer Angabe (`QUIVER_TOOLS_VERSION=`) baut es ohne Programme und sagt es.
 
 ## Die eigenen Einträge der Bibliothek
 

@@ -6,9 +6,12 @@
 # findet im Container kein Werkzeug, mit dem er weiterkommt; ein Angriff über
 # eine Shell ist ausgeschlossen, weil es keine gibt.
 #
-# Die Werkzeug-Programme je Plattform kommen aus dem Release von quiver-tools
-# (Aufgabe 37/38) und liegen unter /opt/quiver/tools/<system>/<arch>/. Fehlt das
-# Release, wird das Abbild **ohne** Programme gebaut und sagt es beim Bauen.
+# Die Werkzeug-Programme je Plattform (Aufgabe 37/38) sind **nicht** im Abbild
+# (Aufgabe 45): zusammen mehrere hundert MB, und jede neue Tools-Fassung hieße
+# ein neues Abbild. Der Betrieb legt sie beim Deploy mit
+# `verteilung/programme.sh` in einen Ordner, der nur lesbar unter
+# /opt/quiver/tools eingebunden wird. Wer sie doch mitbauen will:
+# `--build-arg QUIVER_TOOLS_VERSION=<fassung>`.
 #
 # Alle Basis-Images sind auf einen Digest festgelegt (nicht auf einen Tag, der
 # sich ändern kann). Erneuern: `docker buildx imagetools inspect <Bild>` und den
@@ -47,11 +50,10 @@ RUN cargo build --release --locked -p quiver-server \
 # Archive des festgelegten Releases von quiver-tools (Aufgabe 38), je System
 # und Architektur eines, entpackt nach /programme/<system>/<arch>/.
 #
-# Die Fassung steht **hier im Repo**, nicht in einer GitHub-Variable: was ein
-# Abbild enthält, soll aus dem Commit hervorgehen. `QUIVER_TOOLS_VERSION` leer
-# (`--build-arg QUIVER_TOOLS_VERSION=`) baut weiter, nur ohne Programme – das
-# Abbild ist auch ohne sie nützlich (Bibliothek, Zuweisung, Anmeldung), die
-# Geräte laden dann nichts.
+# Standard ist **leer**: das Abbild kommt ohne Programme (Aufgabe 45), der
+# Betrieb bindet sie ein. Mit `--build-arg QUIVER_TOOLS_VERSION=<fassung>`
+# baut es sie wie früher mit. Keine GitHub-Variable: was ein Abbild enthält,
+# soll aus dem Commit hervorgehen.
 #
 # Geprüft wird in `verteilung/programme.sh`: erst alle Prüfsummen gegen
 # `SHA256SUMS`, dann entpacken und gegen `LISTE.json`. Fehlt ein Archiv oder
@@ -69,7 +71,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && chmod 755 /usr/local/bin/programme
 # Die Fassung des Releases (ohne „v“). Leer = keine Programme.
-ARG QUIVER_TOOLS_VERSION=0.12.1
+ARG QUIVER_TOOLS_VERSION=
 ARG QUIVER_TOOLS_BASE="https://github.com/patimweb-labs/quiver-tools/releases/download"
 ENV QUIVER_TOOLS_VERSION=$QUIVER_TOOLS_VERSION \
     QUIVER_TOOLS_BASE=$QUIVER_TOOLS_BASE \
