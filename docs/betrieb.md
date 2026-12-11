@@ -229,14 +229,31 @@ entry, the running version per device from the device's report).
 A changed file changes the revision of the desired state; the server notices it
 within 30 seconds and notifies the devices. An image **without** programs
 is valid: the log then says “keine Programme” at start-up and devices receive
-nothing (their configuration stays). The version is set in the `Dockerfile`; to
-build with another one:
+nothing (their configuration stays).
+
+**The programs arrive at deploy time, not with the image** (task 45). The image
+stays small, and a new tools version needs no new image.
+`verteilung/programme.sh` downloads the release, checks every archive against
+`SHA256SUMS` and every program against `LISTE.json`, and puts them together with
+`ENTRIES.json` into a folder. That folder is mounted read-only at
+`/opt/quiver/tools`:
+
+```bash
+QUIVER_TOOLS_VERSION=0.12.1 ZIEL=/srv/quiver/tools/0.12.1 verteilung/programme.sh
+```
+
+```yaml
+    volumes:
+      - /srv/quiver/tools/0.12.1:/opt/quiver/tools:ro
+```
+
+With the version in the path, `docker compose up -d` recreates the container
+for a new version. The script needs bash, curl, sha256sum (or shasum), tar and
+sed. To have the programs in the image instead:
 
 ```bash
 docker build --build-arg QUIVER_TOOLS_VERSION=0.12.1 -t mcp-quiver-server .
 ```
-
-With an empty value (`QUIVER_TOOLS_VERSION=`) it builds without programs and says so.
 
 ## The library's own entries
 

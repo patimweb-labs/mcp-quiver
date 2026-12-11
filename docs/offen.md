@@ -301,8 +301,8 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       und ein Test dafür gibt es nicht (er bräuchte einen hängenden Aufruf).
 
 ## Release der Werkzeuge (Aufgabe 38, anderes Repo)
-- [ ] Die Fassung der Programme im Abbild steht im `Dockerfile`
-      (`QUIVER_TOOLS_VERSION`) und wird von Hand angehoben.
+- [x] Die Programme sind nicht mehr im Abbild (Aufgabe 45); die Fassung legt
+      der Betrieb beim Deploy fest (`verteilung/programme.sh`).
 
 ## Anmeldung eines Tools (Aufgabe 35, §5)
 - [ ] Der Weg auf einem echten Windows-Gerät (Konsolenfenster, Standardbrowser,
