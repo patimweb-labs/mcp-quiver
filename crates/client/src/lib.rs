@@ -577,8 +577,7 @@ impl Auslastung {
         true
     }
 
-    /// Laufen gerade keine Aufrufe?
-    #[cfg(test)]
+    /// Laufen gerade keine Aufrufe? (Die Update-Automatik wartet darauf.)
     pub(crate) fn ist_muessig(&self) -> bool {
         self.gesamt == 0
     }
@@ -5221,156 +5220,7 @@ impl Kern {
     /// Programm; Tresor, Geräte-Token, Angaben, Zugänge und Anmeldungen bleiben
     /// unberührt.
     pub async fn update_installieren(&self) -> anyhow::Result<()> {
-        let (version, paket) = match self.innen.stand().update.clone() {
-            UpdateLage::Verfuegbar {
-                version,
-                angebot: update::Angebot::Bereit { paket },
-                ..
-            } => (version, paket),
-            _ => anyhow::bail!("es steht kein Update zum Tauschen bereit"),
-        };
-        let (Some(server), Some(token)) = self.innen.zugang() else {
-            anyhow::bail!("ohne Verbindung zum Server gibt es kein Paket");
-        };
-        let profil = self.innen.konfig.profil.clone();
-        let system = self.innen.system.clone();
-        let aufstellung = self.innen.aufstellung.clone();
-        if !aufstellung.art.tauschbar() || !aufstellung.schreibbar {
-            anyhow::bail!("diese Installation tauscht sich nicht selbst aus");
-        }
-        // 1. Laufende Werkzeuge sauber beenden – kein Tausch mitten im Aufruf.
-        Innen::alle_tools_stoppen(&self.innen).await;
-        self.innen.update_setzen(UpdateLage::Arbeit {
-            schritt: update::UpdateSchritt::Laedt,
-            anteil: Some(0),
-        });
-
-        // 2. Das Paket holen und dabei Größe und Prüfsumme prüfen.
-        let ordner = profil.join("updates").join(version_sicher(&version));
-        let innen = self.innen.clone();
-        let holen = update::paket_holen(
-            &self.innen.http,
-            &server,
-            &token,
-            &system,
-            &paket,
-            &ordner,
-            move |anteil| {
-                innen.update_setzen(UpdateLage::Arbeit {
-                    schritt: update::UpdateSchritt::Laedt,
-                    anteil,
-                });
-            },
-        )
-        .await;
-        let paket_pfad = match holen {
-            Ok(pfad) => pfad,
-            Err(fehler) => {
-                let text = format!("{fehler:#}");
-                self.innen.update_setzen(UpdateLage::Fehler { text });
-                return Err(fehler);
-            }
-        };
-
-        // 3. Prüfen und tauschen – im Hintergrundfaden, weil hier Dateien
-        //    geschrieben und Prozesse gestartet werden.
-        self.innen.update_setzen(UpdateLage::Arbeit {
-            schritt: update::UpdateSchritt::Prueft,
-            anteil: None,
-        });
-        // 3a. Vor dem Selbsttest: die Prüfsumme des Pakets bei der
-        //     Veröffentlichung nachschlagen. Derselbe Server, der das Paket
-        //     liefert, bestimmt damit nicht allein, was hier läuft.
-        let freigabe = match &self.innen.konfig.freigabe_basis {
-            Some(basis) => crate::freigabe::Freigabe::mit_basis(&profil, basis),
-            None => crate::freigabe::client_freigabe(&profil),
-        };
-        if let Err(fehler) = crate::freigabe::client_paket_pruefen(
-            &self.innen.http,
-            &freigabe,
-            &version,
-            &paket.name,
-            &paket.sha256,
-        )
-        .await
-        {
-            let text = format!(
-                "Das Update lässt sich nicht gegen die Veröffentlichung prüfen: {fehler:#}"
-            );
-            tracing::warn!("{text}");
-            self.innen
-                .update_setzen(UpdateLage::Fehler { text: text.clone() });
-            return Err(anyhow::anyhow!(text));
-        }
-        let arbeitsordner = ordner.join("entpackt");
-        let art = aufstellung.art;
-        let programm = aufstellung.programm.clone();
-        // 3a. Entpacken und den Selbsttest der neuen Fassung.
-        let vorbereitet = {
-            let paket_pfad = paket_pfad.clone();
-            let arbeitsordner = arbeitsordner.clone();
-            tokio::task::spawn_blocking(move || {
-                update::tausch::vorbereiten(art, &paket_pfad, &arbeitsordner, update::selbsttest)
-            })
-            .await
-            .map_err(|fehler| anyhow::anyhow!("die Prüfung ist abgebrochen: {fehler}"))
-            .and_then(|ergebnis| ergebnis)
-        };
-        let vorbereitet = match vorbereitet {
-            Ok(vorbereitet) => vorbereitet,
-            Err(fehler) => {
-                let text = format!("{fehler:#}");
-                self.innen.update_setzen(UpdateLage::Fehler { text });
-                return Err(fehler);
-            }
-        };
-        // 3b. Tauschen.
-        self.innen.update_setzen(UpdateLage::Arbeit {
-            schritt: update::UpdateSchritt::Tauscht,
-            anteil: None,
-        });
-        let profil_fuer_tausch = profil.clone();
-        let programm_fuer_tausch = programm.clone();
-        let ergebnis = tokio::task::spawn_blocking(move || {
-            let ergebnis =
-                update::tausch::anwenden(art, &programm_fuer_tausch, &paket_pfad, vorbereitet)?;
-            match &ergebnis {
-                update::tausch::Ergebnis::Getauscht {
-                    programm,
-                    sicherung,
-                } => {
-                    update::tausch::marke_schreiben(&profil_fuer_tausch, programm, sicherung)?;
-                }
-                update::tausch::Ergebnis::Installer { .. } => {}
-            }
-            Ok::<_, anyhow::Error>(ergebnis)
-        })
-        .await
-        .map_err(|fehler| anyhow::anyhow!("der Tausch ist abgebrochen: {fehler}"))
-        .and_then(|ergebnis| ergebnis);
-        let ergebnis = match ergebnis {
-            Ok(ergebnis) => ergebnis,
-            Err(fehler) => {
-                let text = format!("{fehler:#}");
-                self.innen.update_setzen(UpdateLage::Fehler { text });
-                return Err(fehler);
-            }
-        };
-
-        // 4. Neustart vormerken. Das Fenster liest die Bitte, wenn es das
-        //    Profil freigegeben hat (`main`), und startet die neue Fassung.
-        self.innen.update_setzen(UpdateLage::Getauscht {
-            version: version.clone(),
-        });
-        match ergebnis {
-            update::tausch::Ergebnis::Getauscht { programm, .. } => {
-                update::tausch::neustart_vormerken(&profil, &programm)?;
-            }
-            update::tausch::Ergebnis::Installer { paket, .. } => {
-                update::tausch::installer_starten(&paket)?;
-            }
-        }
-        Ok(())
+        update_einspielen(&self.innen).await
     }
 
     /// Alles anhalten (Fenster zu, Strg+C).
@@ -5430,6 +5280,159 @@ impl std::fmt::Debug for Kern {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Kern").finish_non_exhaustive()
     }
+}
+
+/// Laden, prüfen, Selbsttest, tauschen (Aufgabe 39) – für den Knopf und für
+/// die Automatik (Aufgabe 44) derselbe Weg.
+pub(crate) async fn update_einspielen(innen: &Arc<Innen>) -> anyhow::Result<()> {
+    let (version, paket) = match innen.stand().update.clone() {
+        UpdateLage::Verfuegbar {
+            version,
+            angebot: update::Angebot::Bereit { paket },
+            ..
+        } => (version, paket),
+        _ => anyhow::bail!("es steht kein Update zum Tauschen bereit"),
+    };
+    let (Some(server), Some(token)) = innen.zugang() else {
+        anyhow::bail!("ohne Verbindung zum Server gibt es kein Paket");
+    };
+    let profil = innen.konfig.profil.clone();
+    let system = innen.system.clone();
+    let aufstellung = innen.aufstellung.clone();
+    if !aufstellung.art.tauschbar() || !aufstellung.schreibbar {
+        anyhow::bail!("diese Installation tauscht sich nicht selbst aus");
+    }
+    // 1. Laufende Werkzeuge sauber beenden – kein Tausch mitten im Aufruf.
+    Innen::alle_tools_stoppen(innen).await;
+    innen.update_setzen(UpdateLage::Arbeit {
+        schritt: update::UpdateSchritt::Laedt,
+        anteil: Some(0),
+    });
+
+    // 2. Das Paket holen und dabei Größe und Prüfsumme prüfen.
+    let ordner = profil.join("updates").join(version_sicher(&version));
+    let innen_lauf = innen.clone();
+    let holen = update::paket_holen(
+        &innen.http,
+        &server,
+        &token,
+        &system,
+        &paket,
+        &ordner,
+        move |anteil| {
+            innen_lauf.update_setzen(UpdateLage::Arbeit {
+                schritt: update::UpdateSchritt::Laedt,
+                anteil,
+            });
+        },
+    )
+    .await;
+    let paket_pfad = match holen {
+        Ok(pfad) => pfad,
+        Err(fehler) => {
+            let text = format!("{fehler:#}");
+            innen.update_setzen(UpdateLage::Fehler { text });
+            return Err(fehler);
+        }
+    };
+
+    // 3. Prüfen und tauschen – im Hintergrundfaden, weil hier Dateien
+    //    geschrieben und Prozesse gestartet werden.
+    innen.update_setzen(UpdateLage::Arbeit {
+        schritt: update::UpdateSchritt::Prueft,
+        anteil: None,
+    });
+    // 3a. Vor dem Selbsttest: die Prüfsumme des Pakets bei der
+    //     Veröffentlichung nachschlagen. Derselbe Server, der das Paket
+    //     liefert, bestimmt damit nicht allein, was hier läuft.
+    let freigabe = match &innen.konfig.freigabe_basis {
+        Some(basis) => crate::freigabe::Freigabe::mit_basis(&profil, basis),
+        None => crate::freigabe::client_freigabe(&profil),
+    };
+    if let Err(fehler) = crate::freigabe::client_paket_pruefen(
+        &innen.http,
+        &freigabe,
+        &version,
+        &paket.name,
+        &paket.sha256,
+    )
+    .await
+    {
+        let text =
+            format!("Das Update lässt sich nicht gegen die Veröffentlichung prüfen: {fehler:#}");
+        tracing::warn!("{text}");
+        innen.update_setzen(UpdateLage::Fehler { text: text.clone() });
+        return Err(anyhow::anyhow!(text));
+    }
+    let arbeitsordner = ordner.join("entpackt");
+    let art = aufstellung.art;
+    let programm = aufstellung.programm.clone();
+    // 3a. Entpacken und den Selbsttest der neuen Fassung.
+    let vorbereitet = {
+        let paket_pfad = paket_pfad.clone();
+        let arbeitsordner = arbeitsordner.clone();
+        tokio::task::spawn_blocking(move || {
+            update::tausch::vorbereiten(art, &paket_pfad, &arbeitsordner, update::selbsttest)
+        })
+        .await
+        .map_err(|fehler| anyhow::anyhow!("die Prüfung ist abgebrochen: {fehler}"))
+        .and_then(|ergebnis| ergebnis)
+    };
+    let vorbereitet = match vorbereitet {
+        Ok(vorbereitet) => vorbereitet,
+        Err(fehler) => {
+            let text = format!("{fehler:#}");
+            innen.update_setzen(UpdateLage::Fehler { text });
+            return Err(fehler);
+        }
+    };
+    // 3b. Tauschen.
+    innen.update_setzen(UpdateLage::Arbeit {
+        schritt: update::UpdateSchritt::Tauscht,
+        anteil: None,
+    });
+    let profil_fuer_tausch = profil.clone();
+    let programm_fuer_tausch = programm.clone();
+    let ergebnis = tokio::task::spawn_blocking(move || {
+        let ergebnis =
+            update::tausch::anwenden(art, &programm_fuer_tausch, &paket_pfad, vorbereitet)?;
+        match &ergebnis {
+            update::tausch::Ergebnis::Getauscht {
+                programm,
+                sicherung,
+            } => {
+                update::tausch::marke_schreiben(&profil_fuer_tausch, programm, sicherung)?;
+            }
+            update::tausch::Ergebnis::Installer { .. } => {}
+        }
+        Ok::<_, anyhow::Error>(ergebnis)
+    })
+    .await
+    .map_err(|fehler| anyhow::anyhow!("der Tausch ist abgebrochen: {fehler}"))
+    .and_then(|ergebnis| ergebnis);
+    let ergebnis = match ergebnis {
+        Ok(ergebnis) => ergebnis,
+        Err(fehler) => {
+            let text = format!("{fehler:#}");
+            innen.update_setzen(UpdateLage::Fehler { text });
+            return Err(fehler);
+        }
+    };
+
+    // 4. Neustart vormerken. Das Fenster liest die Bitte, wenn es das
+    //    Profil freigegeben hat (`main`), und startet die neue Fassung.
+    innen.update_setzen(UpdateLage::Getauscht {
+        version: version.clone(),
+    });
+    match ergebnis {
+        update::tausch::Ergebnis::Getauscht { programm, .. } => {
+            update::tausch::neustart_vormerken(&profil, &programm)?;
+        }
+        update::tausch::Ergebnis::Installer { paket, .. } => {
+            update::tausch::installer_starten(&paket)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

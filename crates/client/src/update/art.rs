@@ -219,12 +219,18 @@ pub fn bundel_von(programm: &Path) -> Option<PathBuf> {
 /// Gefragt wird mit einer Probedatei: sie ist die einzige Antwort, die auch
 /// eine Rechtevergabe über eine Gruppe oder eine Geräteverwaltung mitzählt.
 /// Die Probe wird sofort wieder entfernt.
+///
+/// Ein Bündel (Ordner) wird **daneben** ausgetauscht: dafür braucht es
+/// Schreibrecht im Bündel und im Ordner darüber (z. B. `/Applications`).
 pub fn ordner_schreibbar(ziel: &Path) -> bool {
-    let ordner = if ziel.is_dir() {
-        ziel
-    } else {
-        ziel.parent().unwrap_or(ziel)
-    };
+    if ziel.is_dir() {
+        return probe_schreibbar(ziel) && ziel.parent().is_some_and(probe_schreibbar);
+    }
+    probe_schreibbar(ziel.parent().unwrap_or(ziel))
+}
+
+/// Eine Probedatei in diesem Ordner anlegen und wieder entfernen.
+fn probe_schreibbar(ordner: &Path) -> bool {
     let probe = ordner.join(format!(".quiver-probe-{}", std::process::id()));
     match std::fs::OpenOptions::new()
         .create_new(true)

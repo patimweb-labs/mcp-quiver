@@ -266,9 +266,17 @@ starts the new version as `quiver --selbsttest` and only then swaps it. The
 profile (settings, vault, device token, tool sign-ins) stays untouched; the
 running tools are stopped first, and the client restarts itself.
 
-For managed fleets that is usually **not** wanted — Intune should own the
-version. Set *Install updates itself* to **off** (`UpdateAngebot=false`): the
-client then shows the hint only, no button. The default is on.
+Since task 44 the client installs the update **without a click** as soon as no
+tool call is running (`UpdateAutomatic`, default on). Exactly **one** party
+should own the version on a device:
+
+- **The client** (recommended if the fleet should always be current): Intune
+  only for the first install, assignment *Available*, `UpdateOffer` not
+  `false`. On macOS the client needs write access to its `.app`; it does not
+  swap a bundle that Intune placed in `/Applications` as root.
+- **Intune:** set *Install updates itself* to **off** (`UpdateAngebot=false`):
+  the client then shows the hint only, no button. On macOS Intune does not
+  update an available `.dmg` by itself; that needs the *Required* assignment.
 
 The `.pkg` and the MSI fit both ways: Intune can install them, and the client
 uses the same packages (MSI per user, `.dmg` with the `.app`) when it is allowed

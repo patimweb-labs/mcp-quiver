@@ -606,13 +606,22 @@ async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
         assert!(!rest.is_zero(), "der Eintrag bleibt im Modell stehen");
         let _ = tokio::time::timeout(rest, modell.changed()).await;
     }
-    assert!(
-        !p.ordner.join("profil").join("state.json").exists()
-            || !std::fs::read_to_string(p.ordner.join("profil").join("state.json"))
-                .expect("state.json")
-                .contains("\"abschalt\""),
-        "der abgeschaltete Eintrag steht nicht mehr im Soll des Profils"
-    );
+    // Das Modell ist schneller als die Platte: `state.json` folgt kurz danach
+    // (unter Windows spürbar). Deshalb mit derselben Frist warten.
+    let state = p.ordner.join("profil").join("state.json");
+    loop {
+        let steht_noch = std::fs::read_to_string(&state)
+            .map(|text| text.contains("\"abschalt\""))
+            .unwrap_or(false);
+        if !steht_noch {
+            break;
+        }
+        assert!(
+            Instant::now() < frist,
+            "der abgeschaltete Eintrag steht nicht mehr im Soll des Profils"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 
     // 3. Der Aufruf laeuft ins Leere: es gibt keinen Laeufer mehr.
     let aufruf = agent

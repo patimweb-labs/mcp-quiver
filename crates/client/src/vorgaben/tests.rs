@@ -168,6 +168,31 @@ fn das_update_angebot_wird_gelesen() {
     assert_eq!(Vorgaben::default().update_angebot, None);
 }
 
+/// Die Automatik (Aufgabe 44) ist ein eigener Schalter – in allen drei
+/// Formen, Standard an, und ohne Angebot ist sie aus.
+#[test]
+fn die_update_automatik_wird_gelesen() {
+    assert!(Vorgaben::default().update_automatisch(), "Standard: an");
+    let json = aus_json(r#"{"UpdateAutomatic":false}"#).bereinigen();
+    assert_eq!(json.update_automatisch, Some(false));
+    assert!(!json.update_automatisch());
+    assert!(json.verwaltet(), "ein Schalter ist eine Vorgabe");
+    assert_eq!(
+        aus_json(r#"{"UpdateAutomatisch":false}"#).update_automatisch,
+        Some(false),
+        "der deutsche Name gilt auch"
+    );
+    let plist = aus_plist("<key>UpdateAutomatic</key><false/>");
+    assert_eq!(plist.update_automatisch, Some(false));
+    let mut werte = BTreeMap::new();
+    werte.insert(String::from("UpdateAutomatic"), String::from("0"));
+    assert_eq!(aus_werten(&werte).update_automatisch, Some(false));
+
+    // Ohne Angebot kein Einspielen, auch wenn die Automatik an ist.
+    let ohne_angebot = aus_json(r#"{"UpdateOffer":false,"UpdateAutomatic":true}"#);
+    assert!(!ohne_angebot.update_automatisch());
+}
+
 #[test]
 fn registry_werte_werden_gelesen() {
     let mut werte = BTreeMap::new();
@@ -247,6 +272,7 @@ fn die_vorlagen_im_repo_werden_gelesen() {
         "Autostart",
         "UpdateHinweis",
         "UpdateAngebot",
+        "UpdateAutomatisch",
         "UsageReport",
     ] {
         assert!(

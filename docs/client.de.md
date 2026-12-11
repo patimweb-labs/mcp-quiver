@@ -436,6 +436,11 @@ dem Tausch vergleicht.
 0 und fasst weder Profil noch Fenster an. Genau das startet das Selbst-Update vor
 dem Tausch.
 
+Der Knopf ist nur noch der Notweg: Seit Aufgabe 44 tut der Client dasselbe
+**von selbst**, sobald er das Paket kennt und kein Werkzeugaufruf läuft (nach
+dem Start und dann alle sechs Stunden), höchstens zweimal je Version. Die
+Vorgabe `UpdateAutomatic=false` lässt es beim Knopf.
+
 Hat der Betreiber das Angebot abgeschaltet (Vorgabe `UpdateAngebot`), bleibt der
 Hinweis; eingespielt wird dann durch die Geräteverwaltung (Intune) oder von Hand
 aus dem Release. Einzelheiten: [updates.de.md](updates.de.md).

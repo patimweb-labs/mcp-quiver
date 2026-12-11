@@ -293,3 +293,110 @@ fn ein_paketname_mit_pfad_wird_nicht_genommen() {
         }
     ));
 }
+
+// ------------------------------------------------------ Die Automatik (44)
+
+/// Eine Lage mit einem Paket, das der Knopf tauschen würde.
+fn bereit() -> UpdateLage {
+    lage_aus(
+        &angebot(Some("0.3.0")),
+        &Vorgaben::default(),
+        "0.2.0",
+        &aufstellung(Installationsart::Zip),
+    )
+}
+
+#[test]
+fn die_automatik_spielt_ein_bereitstehendes_paket_ein() {
+    assert!(matches!(
+        bereit(),
+        UpdateLage::Verfuegbar {
+            angebot: Angebot::Bereit { .. },
+            ..
+        }
+    ));
+    assert_eq!(
+        auto_schritt(&bereit(), &Vorgaben::default(), true, 0),
+        AutoSchritt::Einspielen
+    );
+}
+
+#[test]
+fn die_automatik_wartet_solange_ein_agent_arbeitet() {
+    assert_eq!(
+        auto_schritt(&bereit(), &Vorgaben::default(), false, 0),
+        AutoSchritt::Spaeter
+    );
+}
+
+#[test]
+fn die_automatik_gibt_nach_zwei_versuchen_auf() {
+    assert_eq!(
+        auto_schritt(&bereit(), &Vorgaben::default(), true, 1),
+        AutoSchritt::Einspielen
+    );
+    assert_eq!(
+        auto_schritt(&bereit(), &Vorgaben::default(), true, AUTO_VERSUCHE_MAX),
+        AutoSchritt::Nichts,
+        "sonst spielt die zurückgeholte Fassung die kaputte sofort wieder ein"
+    );
+}
+
+#[test]
+fn vorgaben_schalten_die_automatik_ab() {
+    for vorgaben in [
+        Vorgaben {
+            update_automatisch: Some(false),
+            ..Vorgaben::default()
+        },
+        Vorgaben {
+            update_angebot: Some(false),
+            ..Vorgaben::default()
+        },
+    ] {
+        assert_eq!(
+            auto_schritt(&bereit(), &vorgaben, true, 0),
+            AutoSchritt::Nichts,
+            "{vorgaben:?}"
+        );
+    }
+}
+
+#[test]
+fn ohne_paket_gibt_es_nichts_einzuspielen() {
+    let ohne = lage_aus(
+        &angebot(Some("0.3.0")),
+        &Vorgaben::default(),
+        "0.2.0",
+        &aufstellung(Installationsart::Deb),
+    );
+    for lage in [ohne, UpdateLage::Keins, UpdateLage::Unbekannt] {
+        assert_eq!(
+            auto_schritt(&lage, &Vorgaben::default(), true, 0),
+            AutoSchritt::Nichts,
+            "{lage:?}"
+        );
+    }
+}
+
+#[test]
+fn die_versuche_zaehlen_je_version() {
+    let profil = std::env::temp_dir().join(format!(
+        "quiver-auto-versuche-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|dauer| dauer.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&profil).expect("Profil");
+    assert_eq!(auto_versuche(&profil, "0.3.0"), 0);
+    auto_versuch_zaehlen(&profil, "0.3.0").expect("gezählt");
+    auto_versuch_zaehlen(&profil, "0.3.0").expect("gezählt");
+    assert_eq!(auto_versuche(&profil, "0.3.0"), 2);
+    // Eine neuere Version beginnt von vorn.
+    assert_eq!(auto_versuche(&profil, "0.4.0"), 0);
+    auto_versuch_zaehlen(&profil, "0.4.0").expect("gezählt");
+    assert_eq!(auto_versuche(&profil, "0.4.0"), 1);
+    let _ = std::fs::remove_dir_all(&profil);
+}

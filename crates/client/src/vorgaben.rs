@@ -12,6 +12,7 @@
 //! | `Autostart` | dito (DWORD 1/0) | dito | dito |
 //! | `UpdateNotice` | dito | dito | dito |
 //! | `UpdateOffer` (an/aus, standard an) | dito | dito | dito |
+//! | `UpdateAutomatic` (an/aus, standard an) | dito | dito | dito |
 //!
 //! Bis 0.7 hießen die Datei `vorgaben.json` und die beiden letzten Schlüssel
 //! `UpdateHinweis` und `UpdateAngebot`. Beides wird **dauerhaft** weiter
@@ -82,6 +83,16 @@ pub struct Vorgaben {
         skip_serializing_if = "Option::is_none"
     )]
     pub update_angebot: Option<bool>,
+    /// Spielt der Client ein bereitstehendes Update **selbst** ein, ohne
+    /// Knopf (Aufgabe 44)? `Some(false)` heißt: nur der Knopf.
+    /// Standard: an. Ohne `UpdateOffer` gibt es auch nichts einzuspielen.
+    #[serde(
+        rename = "UpdateAutomatic",
+        alias = "UpdateAutomatisch",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub update_automatisch: Option<bool>,
     /// Schickt der Client die anonyme Nutzungsstatistik (Aufgabe 41)?
     /// `Some(false)` heißt: nein, und der Schalter im Fenster ist gesperrt.
     /// Standard: an.
@@ -100,6 +111,7 @@ impl Vorgaben {
             && self.autostart.is_none()
             && self.update_hinweis.is_none()
             && self.update_angebot.is_none()
+            && self.update_automatisch.is_none()
             && self.usage_report.is_none()
     }
 
@@ -109,6 +121,11 @@ impl Vorgaben {
     /// wird nichts gesendet. Ohne Vorgabe entscheidet der Schalter.
     pub fn nutzung_erlaubt(&self, schalter: bool) -> bool {
         self.usage_report.unwrap_or(schalter)
+    }
+
+    /// Spielt der Client ein bereitstehendes Update selbst ein (Aufgabe 44)?
+    pub fn update_automatisch(&self) -> bool {
+        self.update_angebot != Some(false) && self.update_automatisch != Some(false)
     }
 
     /// Wird dieses Gerät über die Geräteverwaltung versorgt?
@@ -244,6 +261,8 @@ pub fn aus_json(text: &str) -> Vorgaben {
             .and_then(|wert| wert.as_str())
             .map(str::to_string),
         update_angebot: hole("UpdateOffer", "UpdateAngebot").and_then(|wert| wert.as_bool()),
+        update_automatisch: hole("UpdateAutomatic", "UpdateAutomatisch")
+            .and_then(|wert| wert.as_bool()),
         usage_report: hole("UsageReport", "UsageReport").and_then(|wert| wert.as_bool()),
     }
 }
@@ -257,6 +276,8 @@ pub fn aus_plist(text: &str) -> Vorgaben {
         autostart: wert("Autostart", "Autostart").and_then(|wert| bool_lesen(&wert)),
         update_hinweis: wert("UpdateNotice", "UpdateHinweis"),
         update_angebot: wert("UpdateOffer", "UpdateAngebot").and_then(|wert| bool_lesen(&wert)),
+        update_automatisch: wert("UpdateAutomatic", "UpdateAutomatisch")
+            .and_then(|wert| bool_lesen(&wert)),
         usage_report: wert("UsageReport", "UsageReport").and_then(|wert| bool_lesen(&wert)),
     }
 }
@@ -287,6 +308,8 @@ pub fn aus_werten(werte: &BTreeMap<String, String>) -> Vorgaben {
         autostart: neuer_wert(werte, "Autostart", "Autostart").and_then(|wert| bool_lesen(&wert)),
         update_hinweis: neuer_wert(werte, "UpdateNotice", "UpdateHinweis"),
         update_angebot: neuer_wert(werte, "UpdateOffer", "UpdateAngebot")
+            .and_then(|wert| bool_lesen(&wert)),
+        update_automatisch: neuer_wert(werte, "UpdateAutomatic", "UpdateAutomatisch")
             .and_then(|wert| bool_lesen(&wert)),
         usage_report: neuer_wert(werte, "UsageReport", "UsageReport")
             .and_then(|wert| bool_lesen(&wert)),
@@ -484,7 +507,14 @@ mod windows {
                 werte.insert(name.to_string(), wert);
             }
         }
-        for name in ["Autostart", "UpdateOffer", "UpdateAngebot", "UsageReport"] {
+        for name in [
+            "Autostart",
+            "UpdateOffer",
+            "UpdateAngebot",
+            "UpdateAutomatic",
+            "UpdateAutomatisch",
+            "UsageReport",
+        ] {
             if let Ok(wert) = key.get_value::<u32, _>(name) {
                 werte.insert(name.to_string(), wert.to_string());
             }

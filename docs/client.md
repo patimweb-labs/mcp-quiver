@@ -428,6 +428,11 @@ is checked by a test that compares the profile before and after the swap.
 touches neither the profile nor a window. It is what the self-update runs before
 swapping.
 
+The button is only the fallback now: since task 44 the client does the same
+**by itself** as soon as it knows the package and no tool call is running
+(after start and then every six hours), at most twice per version. The policy
+`UpdateAutomatic=false` keeps it at the button.
+
 If the operator switched the offer off (`UpdateAngebot` policy), the hint
 remains; installing is then done by device management (Intune) or by hand from
 the release. Details: [updates.md](updates.md).

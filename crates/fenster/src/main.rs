@@ -195,8 +195,28 @@ fn kopflos(konfig: KernKonfig) -> anyhow::Result<()> {
     let kern = laufzeit.block_on(Kern::starten(konfig.clone()))?;
     quiver_client::update::tausch::bestaetigen(&konfig.profil, &eigen);
     tracing::info!("quiver läuft ohne Fenster — Strg+C oder SIGTERM beendet.");
-    let grund = laufzeit.block_on(ende::warte_auf_signal());
-    grund.protokollieren();
+    // Ohne Fenster endet der Lauf auch nach einem automatischen Update
+    // (Aufgabe 44): danach startet die neue Fassung wie im Fenster.
+    let mut modell = kern.modell();
+    let getauscht = async move {
+        loop {
+            if matches!(
+                modell.borrow_and_update().update,
+                quiver_client::UpdateLage::Getauscht { .. }
+            ) {
+                return;
+            }
+            if modell.changed().await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    laufzeit.block_on(async {
+        tokio::select! {
+            grund = ende::warte_auf_signal() => grund.protokollieren(),
+            _ = getauscht => tracing::info!("Update eingespielt — quiver startet neu."),
+        }
+    });
     laufzeit.block_on(kern.beenden());
     if let Some(programm) =
         quiver_client::update::tausch::neustart_uebernehmen(&konfig.profil, &eigen)
