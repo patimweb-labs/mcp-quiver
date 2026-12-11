@@ -8,6 +8,18 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.16.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.15.6...v0.16.0) (2026-12-11)
+
+
+### Neu
+
+* **client:** Update ohne Knopf einspielen ([#86](https://github.com/patimweb-labs/mcp-quiver/issues/86)) ([b165418](https://github.com/patimweb-labs/mcp-quiver/commit/b165418f45ed743062dea296757a98dc8b58c00e))
+
+
+### Bau und Pakete
+
+* Werkzeug-Programme nicht mehr im Abbild ([#87](https://github.com/patimweb-labs/mcp-quiver/issues/87)) ([a2e165c](https://github.com/patimweb-labs/mcp-quiver/commit/a2e165ce411a5938e443b80f0a9a8779fbe3b1fa))
+
 ## [0.15.6](https://github.com/patimweb-labs/mcp-quiver/compare/v0.15.5...v0.15.6) (2026-12-10)
 
 
