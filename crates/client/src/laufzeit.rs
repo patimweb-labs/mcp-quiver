@@ -42,7 +42,7 @@ use quiver_domain::EintragId;
 use quiver_domain::Laufzeit;
 use rmcp::model::{
     CallToolRequest, CallToolRequestParams, CallToolResult, CancelledNotification,
-    CancelledNotificationParam, ClientNotification, ClientRequest, ServerResult, Tool,
+    CancelledNotificationParam, ClientNotification, ClientRequest, ResultType, ServerResult, Tool,
 };
 use rmcp::service::{
     ClientInitializeError, PeerRequestOptions, RunningService, RunningServiceCancellationToken,
@@ -614,7 +614,13 @@ where
         ergebnis = griff.await_response() => ergebnis?,
     };
     match ergebnis {
-        ServerResult::CallToolResult(ergebnis) => Ok(ergebnis),
+        ServerResult::CallToolResult(mut ergebnis) => {
+            // Ein Werkzeug auf älterem Protokoll lässt `resultType` weg, und
+            // fehlend heißt „complete“. Agenten auf 2026-07-28 verlangen das
+            // Feld; für ältere Agenten streicht rmcp es beim Antworten wieder.
+            ergebnis.result_type.get_or_insert(ResultType::COMPLETE);
+            Ok(ergebnis)
+        }
         anderes => anyhow::bail!("Der Eintrag antwortet mit einer anderen Form: {anderes:?}"),
     }
 }
