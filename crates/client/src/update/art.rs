@@ -220,13 +220,20 @@ pub fn bundel_von(programm: &Path) -> Option<PathBuf> {
 /// eine Rechtevergabe über eine Gruppe oder eine Geräteverwaltung mitzählt.
 /// Die Probe wird sofort wieder entfernt.
 ///
-/// Ein Bündel (Ordner) wird **daneben** ausgetauscht: dafür braucht es
-/// Schreibrecht im Bündel und im Ordner darüber (z. B. `/Applications`).
+/// Ein Bündel (Ordner) braucht nur Schreibrecht in sich selbst: ist der
+/// Ordner darüber (z. B. `/Applications`) nicht schreibbar, wird sein Inhalt
+/// (`Contents`) getauscht statt des ganzen Bündels (Aufgabe 44).
 pub fn ordner_schreibbar(ziel: &Path) -> bool {
     if ziel.is_dir() {
-        return probe_schreibbar(ziel) && ziel.parent().is_some_and(probe_schreibbar);
+        return probe_schreibbar(ziel);
     }
     probe_schreibbar(ziel.parent().unwrap_or(ziel))
+}
+
+/// Darf **neben** diesem Pfad umbenannt werden (Schreibrecht im Ordner
+/// darüber)?
+pub fn daneben_schreibbar(ziel: &Path) -> bool {
+    ziel.parent().is_some_and(probe_schreibbar)
 }
 
 /// Eine Probedatei in diesem Ordner anlegen und wieder entfernen.

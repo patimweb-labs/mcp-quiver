@@ -32,9 +32,9 @@ Standard an. `UpdateOffer=false` schaltet beides ab.
 ## Grenzen
 
 - `.deb`/`.rpm` und Programmordner ohne Schreibrecht bekommen weiter nur den
-  Hinweis. Für ein Bündel unter macOS braucht es Schreibrecht im Bündel **und**
-  im Ordner darüber; ein `.app`, das die Geräteverwaltung als root nach
-  `/Applications` gelegt hat, tauscht der Client nicht.
+  Hinweis. Ein Bündel unter macOS braucht nur Schreibrecht in sich; ohne
+  Schreibrecht im Ordner darüber wird `Contents` getauscht (Sicherung
+  `Contents.old` im Bündel). Gehört es root, bleibt es beim Hinweis.
 - Höchstens zwei Versuche je Version; danach bleibt der Knopf.
 
 ## Tests
@@ -43,5 +43,6 @@ Standard an. `UpdateOffer=false` schaltet beides ab.
   Vorgaben, kein Paket) und Zählung je Version.
 - `vorgaben/tests.rs`: die Vorgabe in JSON, plist und Registry, ADMX nennt sie.
 - `art/tests.rs`: ein Bündel ohne Schreibrecht im Ordner darüber.
+- `tausch/tests.rs`: `Contents` wird getauscht, Marke und Rückfall.
 - `tests/update.rs`: `der_client_spielt_das_update_automatisch_ein` gegen einen
   echten Server und eine Attrappe der Veröffentlichung.

@@ -38,9 +38,13 @@ pub const NEUSTART: &str = crate::migration::UPDATE_RESTART;
 /// Was der Tausch ergeben hat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ergebnis {
-    /// Getauscht. `sicherung` ist die alte Fassung (bleibt bis zum Beweis).
+    /// Getauscht. `programm` ist, was neu gestartet wird; `ziel` ist, was
+    /// wirklich getauscht wurde (das Programm oder bei einem Bündel ohne
+    /// Schreibrecht daneben sein `Contents`); `sicherung` ist die alte
+    /// Fassung (bleibt bis zum Beweis).
     Getauscht {
         programm: PathBuf,
+        ziel: PathBuf,
         sicherung: PathBuf,
     },
     /// Das MSI muss laufen: der Client beendet sich, das MSI startet ihn
@@ -154,9 +158,17 @@ pub fn anwenden(
         }),
         Installationsart::AppBundle => {
             let neu = neu.ok_or_else(|| anyhow::anyhow!("das Bündel fehlt"))?;
-            let sicherung = ordner_tauschen(&neu, programm)?;
+            // Gehört nur das Bündel dem Benutzer (die Geräteverwaltung legt es
+            // nach `/Applications`), wird sein Inhalt getauscht.
+            let (quelle, ziel) = if super::art::daneben_schreibbar(programm) {
+                (neu, programm.to_path_buf())
+            } else {
+                (neu.join("Contents"), programm.join("Contents"))
+            };
+            let sicherung = ordner_tauschen(&quelle, &ziel)?;
             Ok(Ergebnis::Getauscht {
                 programm: programm.to_path_buf(),
+                ziel,
                 sicherung,
             })
         }
@@ -165,6 +177,7 @@ pub fn anwenden(
             let sicherung = datei_tauschen(&neu, programm)?;
             Ok(Ergebnis::Getauscht {
                 programm: programm.to_path_buf(),
+                ziel: programm.to_path_buf(),
                 sicherung,
             })
         }
@@ -381,7 +394,7 @@ fn marke_pfad(profil: &Path) -> PathBuf {
 /// könnte dort einen beliebigen Pfad nennen – gestartet, gelöscht oder
 /// überschrieben wird aber nur, was zu **dieser** Aufstellung gehört.
 fn pfade_passen(marke: &Marke, eigen: &Path) -> bool {
-    marke.ziel == eigen
+    (marke.ziel == eigen || marke.ziel == eigen.join("Contents"))
         && (marke.sicherung == sicherung_pfad(&marke.ziel)
             || marke.sicherung == sicherung_pfad_alt(&marke.ziel))
 }
@@ -440,7 +453,8 @@ pub fn rueckfall(profil: &Path, eigen: &Path) -> Option<PathBuf> {
                 "die neue Fassung ist nicht gestartet; zurück auf {}",
                 marke.ziel.display()
             );
-            return Some(marke.ziel);
+            // Gestartet wird das Programm, nicht sein `Contents`.
+            return Some(eigen.to_path_buf());
         }
         return None;
     }

@@ -570,8 +570,11 @@ Weg wie der Knopf, danach der Neustart, auch ohne Fenster (`--kopflos`). Jede
 Version höchstens zweimal (`update-auto.json` im Profil), damit eine Fassung,
 die der Rückfall zurückgeholt hat, sie nicht immer wieder einspielt. Vorgabe
 `UpdateAutomatic` (Standard: an); ohne `UpdateOffer` gibt es nichts
-einzuspielen. Ein Bündel unter macOS gilt nur als tauschbar, wenn auch der
-Ordner darüber schreibbar ist.
+einzuspielen. Ein Bündel unter macOS braucht nur Schreibrecht in sich: ist der
+Ordner darüber (`/Applications`) nicht schreibbar, wird `Contents` getauscht,
+die Sicherung liegt bis zum ersten Start als `Contents.old` im Bündel. Unter
+Intune übergibt ein tägliches Skript das Bündel dem angemeldeten Benutzer
+([intune.de.md](docs/intune.de.md)).
 
 *Preis:* Ein Agent, der gerade nicht ruft, findet nach dem Neustart eine neue
 Sitzung vor; ein Update der Firma kommt ohne Rückfrage. Der Server legt Pakete

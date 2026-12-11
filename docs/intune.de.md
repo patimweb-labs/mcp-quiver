@@ -278,8 +278,19 @@ Werkzeugaufruf läuft (`UpdateAutomatic`, Standard an). Pro Gerät sollte genau
 
 - **Der Client** (empfohlen, wenn die Flotte immer aktuell sein soll): Intune
   nur für die Erstinstallation, Zuweisung *Verfügbar*, `UpdateOffer` nicht auf
-  `false`. Unter macOS braucht der Client Schreibrecht auf sein `.app`; ein
-  Bündel, das Intune als root nach `/Applications` legt, tauscht er nicht.
+  `false`. Unter macOS braucht der Client Schreibrecht auf sein `.app`. Intune
+  legt das Bündel als root nach `/Applications`; ein Shell-Skript (als
+  system, täglich) übergibt es dem angemeldeten Benutzer:
+
+  ```sh
+  benutzer=$(stat -f '%Su' /dev/console)
+  [ -d /Applications/quiver.app ] && chown -R "$benutzer":staff /Applications/quiver.app
+  ```
+
+  Danach tauscht der Client den Inhalt (`Contents`), `/Applications` selbst
+  braucht kein Schreibrecht. Beim macOS-Paket in Intune *Version ignorieren*
+  setzen, sonst sieht Intune nach dem Selbst-Update eine fremde Version und
+  spielt das `.dmg` erneut ein.
 - **Intune:** *Update selbst einspielen* auf **aus** stellen
   (`UpdateAngebot=false`): Der Client zeigt dann nur den Hinweis, keinen Knopf.
   Unter macOS aktualisiert Intune ein verfügbares `.dmg` nicht selbst, dafür

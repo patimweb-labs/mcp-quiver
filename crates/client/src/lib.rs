@@ -5398,10 +5398,9 @@ pub(crate) async fn update_einspielen(innen: &Arc<Innen>) -> anyhow::Result<()> 
             update::tausch::anwenden(art, &programm_fuer_tausch, &paket_pfad, vorbereitet)?;
         match &ergebnis {
             update::tausch::Ergebnis::Getauscht {
-                programm,
-                sicherung,
+                ziel, sicherung, ..
             } => {
-                update::tausch::marke_schreiben(&profil_fuer_tausch, programm, sicherung)?;
+                update::tausch::marke_schreiben(&profil_fuer_tausch, ziel, sicherung)?;
             }
             update::tausch::Ergebnis::Installer { .. } => {}
         }

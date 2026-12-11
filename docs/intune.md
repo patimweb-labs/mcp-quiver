@@ -272,8 +272,19 @@ should own the version on a device:
 
 - **The client** (recommended if the fleet should always be current): Intune
   only for the first install, assignment *Available*, `UpdateOffer` not
-  `false`. On macOS the client needs write access to its `.app`; it does not
-  swap a bundle that Intune placed in `/Applications` as root.
+  `false`. On macOS the client needs write access to its `.app`. Intune puts
+  the bundle into `/Applications` as root; a shell script (as system, daily)
+  hands it to the signed-in user:
+
+  ```sh
+  user=$(stat -f '%Su' /dev/console)
+  [ -d /Applications/quiver.app ] && chown -R "$user":staff /Applications/quiver.app
+  ```
+
+  The client then swaps the bundle's content (`Contents`); `/Applications`
+  itself needs no write access. Set *Ignore app version* on the macOS app in
+  Intune, otherwise Intune sees a foreign version after the self-update and
+  installs the `.dmg` again.
 - **Intune:** set *Install updates itself* to **off** (`UpdateAngebot=false`):
   the client then shows the hint only, no button. On macOS Intune does not
   update an available `.dmg` by itself; that needs the *Required* assignment.
