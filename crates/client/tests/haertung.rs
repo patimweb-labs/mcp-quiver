@@ -38,12 +38,13 @@ use quiver_server::{app, Konfig};
 use rmcp::handler::client::ClientHandler;
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, ClientRequest,
-    Implementation,
+    Implementation, ProtocolVersion, ResultType,
 };
+use rmcp::service::{ClientLifecycleMode, ClientServiceExt};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
-use rmcp::{Peer, RoleClient, ServiceExt};
+use rmcp::{Peer, RoleClient};
 use serde_json::{json, Value};
 
 #[path = "gemeinsam.rs"]
@@ -213,6 +214,15 @@ impl Pruefung {
 
     /// Ein Agent am Endpunkt dieses Geräts.
     async fn agent(&self, name: &str) -> rmcp::service::RunningService<RoleClient, Zeuge> {
+        self.agent_mit(name, None).await
+    }
+
+    /// Ein Agent, wahlweise ohne `initialize` auf einer neueren Protokollfassung.
+    async fn agent_mit(
+        &self,
+        name: &str,
+        fassung: Option<ProtocolVersion>,
+    ) -> rmcp::service::RunningService<RoleClient, Zeuge> {
         let token = self
             .kern
             .agent_koppeln(name)
@@ -221,8 +231,14 @@ impl Pruefung {
         let transporte = StreamableHttpClientTransport::from_config(
             StreamableHttpClientTransportConfig::with_uri(self.endpunkt()).auth_header(&token),
         );
+        let ablauf = match fassung {
+            Some(fassung) => ClientLifecycleMode::Discover {
+                preferred_versions: vec![fassung],
+            },
+            None => ClientLifecycleMode::Initialize,
+        };
         Zeuge::neu()
-            .serve(transporte)
+            .serve_with_lifecycle(transporte, ablauf)
             .await
             .expect("Agent verbindet sich")
     }
@@ -502,6 +518,46 @@ async fn eine_zu_grosse_antwort_ist_ein_klarer_fehler() {
         .await
         .expect("der Endpunkt lebt");
     assert!(!text_aus(&antwort).is_empty());
+    p.kern.beenden().await;
+}
+
+/// Ein Werkzeug spricht ein älteres Protokoll und lässt `resultType` weg.
+/// Ein Agent auf 2026-07-28 verlangt das Feld in jeder Antwort; ohne es
+/// verwirft er die Antwort (so Hermes). Ältere Agenten bekommen es nicht.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn die_antwort_eines_werkzeugs_traegt_den_ergebnistyp() {
+    let p = Pruefung::neu().await;
+    let id = EintragId::neu("echo");
+    p.zuweisen(
+        vec![demo_eintrag(
+            &p.ordner.join("profil"),
+            "echo",
+            &p.protokoll,
+            Werte::new(),
+        )],
+        Werte::new(),
+    )
+    .await;
+    p.warte_auf_laeuft(&id).await;
+
+    let neu = p
+        .agent_mit("hermes", Some(ProtocolVersion::V_2026_07_28))
+        .await;
+    let antwort = aufrufen(neu.peer(), "echo__echo", json!({ "text": "hallo" }))
+        .await
+        .expect("Aufruf läuft");
+    assert_eq!(antwort.result_type, Some(ResultType::COMPLETE));
+    assert!(
+        text_aus(&antwort).contains("hallo"),
+        "{}",
+        text_aus(&antwort)
+    );
+
+    let alt = p.agent("pi").await;
+    let antwort = aufrufen(alt.peer(), "echo__echo", json!({ "text": "hallo" }))
+        .await
+        .expect("Aufruf läuft");
+    assert_eq!(antwort.result_type, None);
     p.kern.beenden().await;
 }
 
