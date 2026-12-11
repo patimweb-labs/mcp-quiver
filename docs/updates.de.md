@@ -170,8 +170,9 @@ Rückfall die alte zurück, und die spielt sie nicht ein drittes Mal ein. Dann
 bleibt der Knopf.
 
 Wo es nicht geht, bleibt es beim Hinweis: `.deb`/`.rpm` (braucht root) und
-Programmordner ohne Schreibrecht (z. B. ein `.app` unter `/Applications`, das
-die Geräteverwaltung als root abgelegt hat). Abschalten: `UpdateAutomatic=false`
+Programmordner ohne Schreibrecht (z. B. ein `.app`, das die Geräteverwaltung
+als root abgelegt hat; gehört es dem Benutzer, tauscht der Client sein
+`Contents`). Abschalten: `UpdateAutomatic=false`
 (nur der Knopf) oder `UpdateOffer=false` (nur der Hinweis).
 
 ## Vorgaben

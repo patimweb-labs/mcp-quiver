@@ -137,11 +137,12 @@ fn die_aufstellung_erkennt_fehlendes_schreibrecht() {
     let _ = std::fs::remove_dir_all(&ordner);
 }
 
-/// Ein Bündel wird daneben getauscht: ohne Schreibrecht im Ordner darüber
-/// (`/Applications` als root) hilft das Schreibrecht im Bündel nicht.
+/// Ein Bündel ist tauschbar, sobald es selbst schreibbar ist; ohne
+/// Schreibrecht im Ordner darüber (`/Applications` als root) wird nur sein
+/// Inhalt getauscht (Aufgabe 44).
 #[cfg(unix)]
 #[test]
-fn ein_buendel_braucht_schreibrecht_im_ordner_darueber() {
+fn ein_buendel_braucht_nur_schreibrecht_in_sich() {
     use std::os::unix::fs::PermissionsExt;
     let ordner = std::env::temp_dir().join(format!(
         "quiver-art-buendel-{}-{}",
@@ -154,14 +155,19 @@ fn ein_buendel_braucht_schreibrecht_im_ordner_darueber() {
     let buendel = ordner.join("quiver.app");
     std::fs::create_dir_all(&buendel).expect("Bündel");
     assert!(ordner_schreibbar(&buendel), "beides schreibbar");
+    assert!(daneben_schreibbar(&buendel));
 
     std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o555)).expect("Rechte");
     // Als root greift die Sperre nicht; dann sagt der Test nichts aus.
     let gesperrt = std::fs::write(ordner.join("probe"), b"").is_err();
     if gesperrt {
         assert!(
-            !ordner_schreibbar(&buendel),
-            "ohne Schreibrecht darüber kein Tausch"
+            ordner_schreibbar(&buendel),
+            "das Bündel selbst bleibt tauschbar"
+        );
+        assert!(
+            !daneben_schreibbar(&buendel),
+            "daneben darf nicht umbenannt werden"
         );
     }
     std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o755)).expect("Rechte");

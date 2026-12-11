@@ -160,8 +160,8 @@ come up, the fallback restores the old one, and that one does not install it a
 third time. The button stays.
 
 Where it cannot work, only the notice remains: `.deb`/`.rpm` (needs root) and
-program folders without write access (e.g. a `.app` under `/Applications` that
-device management placed as root). Switch off: `UpdateAutomatic=false` (button
+program folders without write access (e.g. a `.app` that device management
+placed as root; once it belongs to the user, the client swaps its `Contents`). Switch off: `UpdateAutomatic=false` (button
 only) or `UpdateOffer=false` (notice only).
 
 ## Policies

@@ -118,6 +118,7 @@ fn ein_zip_wird_getauscht_und_die_alte_fassung_bleibt_liegen() {
     let Ergebnis::Getauscht {
         programm: ziel,
         sicherung,
+        ..
     } = ergebnis
     else {
         panic!("erwartet: getauscht");
@@ -285,6 +286,7 @@ fn ein_app_buendel_wird_getauscht() {
     let Ergebnis::Getauscht {
         programm,
         sicherung,
+        ..
     } = ergebnis
     else {
         panic!("erwartet: getauscht");
@@ -442,4 +444,69 @@ fn die_sicherung_liegt_neben_dem_programm() {
         sicherung_pfad(Path::new("/a/b/quiver.exe")),
         PathBuf::from("/a/b/quiver.exe.old")
     );
+}
+
+/// Aufgabe 44: Ein Bündel, das dem Benutzer gehört, in einem Ordner ohne
+/// Schreibrecht (`/Applications` unter der Geräteverwaltung): getauscht wird
+/// `Contents`, die Marke nennt es, der Rückfall holt es zurück und nennt zum
+/// Starten das Bündel.
+#[cfg(unix)]
+#[test]
+fn ein_buendel_ohne_schreibrecht_daneben_tauscht_seinen_inhalt() {
+    use std::os::unix::fs::PermissionsExt;
+    let ordner = testordner();
+    let programme = ordner.join("Applications");
+    let buendel = programme.join("quiver.app");
+    std::fs::create_dir_all(buendel.join("Contents/MacOS")).expect("alt");
+    std::fs::write(buendel.join("Contents/MacOS/quiver"), b"alt").expect("alt");
+    let neu = ordner.join("arbeit/quiver.app");
+    std::fs::create_dir_all(neu.join("Contents/MacOS")).expect("neu");
+    std::fs::write(neu.join("Contents/MacOS/quiver"), b"neu").expect("neu");
+    let profil = ordner.join("profil");
+    std::fs::create_dir_all(&profil).expect("Profil");
+
+    std::fs::set_permissions(&programme, std::fs::Permissions::from_mode(0o555)).expect("Rechte");
+    // Als root greift die Sperre nicht; dann sagt der Test nichts aus.
+    if std::fs::write(programme.join("probe"), b"").is_ok() {
+        std::fs::set_permissions(&programme, std::fs::Permissions::from_mode(0o755))
+            .expect("Rechte");
+        let _ = std::fs::remove_dir_all(&ordner);
+        return;
+    }
+
+    let ergebnis = anwenden(
+        Installationsart::AppBundle,
+        &buendel,
+        &ordner.join("paket.dmg"),
+        Some(neu),
+    )
+    .expect("getauscht");
+    let Ergebnis::Getauscht {
+        programm,
+        ziel,
+        sicherung,
+    } = ergebnis
+    else {
+        panic!("erwartet: getauscht");
+    };
+    assert_eq!(programm, buendel, "neu gestartet wird das Bündel");
+    assert_eq!(ziel, buendel.join("Contents"));
+    assert_eq!(sicherung, buendel.join("Contents.old"));
+    assert_eq!(
+        std::fs::read(buendel.join("Contents/MacOS/quiver")).expect("neu"),
+        b"neu"
+    );
+
+    // Die neue Fassung kommt nicht hoch: zweiter Start holt die alte zurück.
+    marke_schreiben(&profil, &ziel, &sicherung).expect("Marke");
+    assert_eq!(rueckfall(&profil, &buendel), None, "erster Start zählt");
+    assert_eq!(rueckfall(&profil, &buendel), Some(buendel.clone()));
+    assert_eq!(
+        std::fs::read(buendel.join("Contents/MacOS/quiver")).expect("alt"),
+        b"alt"
+    );
+    assert!(!buendel.join("Contents.old").exists());
+
+    std::fs::set_permissions(&programme, std::fs::Permissions::from_mode(0o755)).expect("Rechte");
+    let _ = std::fs::remove_dir_all(&ordner);
 }
