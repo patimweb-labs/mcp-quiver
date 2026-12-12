@@ -130,29 +130,53 @@ impl Schluesselspeicher for System {
     }
 
     fn lesen(&self) -> anyhow::Result<Option<[u8; 32]>> {
-        match Self::eintrag()?.get_secret() {
+        abseits(|| match Self::eintrag()?.get_secret() {
             Ok(bytes) => Ok(Some(genau_32(&bytes, "im Schlüsselspeicher des Systems")?)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(fehler) => Err(anyhow::anyhow!(
                 "Der Schlüsselspeicher des Systems antwortet nicht: {fehler}"
             )),
-        }
+        })
     }
 
     fn schreiben(&self, geheim: &[u8; 32]) -> anyhow::Result<()> {
-        Self::eintrag()?.set_secret(geheim).map_err(|fehler| {
-            anyhow::anyhow!("Der Schlüsselspeicher des Systems nimmt nichts an: {fehler}")
+        let geheim = Zeroizing::new(*geheim);
+        abseits(move || {
+            Self::eintrag()?.set_secret(&geheim[..]).map_err(|fehler| {
+                anyhow::anyhow!("Der Schlüsselspeicher des Systems nimmt nichts an: {fehler}")
+            })
         })
     }
 
     fn loeschen(&self) -> anyhow::Result<()> {
-        match Self::eintrag()?.delete_credential() {
+        abseits(|| match Self::eintrag()?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(fehler) => Err(anyhow::anyhow!(
                 "Der Schlüsselspeicher des Systems löscht nicht: {fehler}"
             )),
-        }
+        })
     }
+}
+
+/// Führt einen Zugriff auf den Schlüsselspeicher in einem eigenen Thread aus.
+///
+/// Unter Linux baut der Secret-Service-Speicher beim ersten Zugriff einen
+/// eigenen Tokio-Lauf und blockiert darauf. Auf einem Thread, der schon in
+/// einem Lauf steht (`Kern::starten`), panikt Tokio dann (Issue #93). Ein
+/// eigener Thread steht in keinem Lauf. Panikt der Zugriff trotzdem, kommt
+/// das als Fehler zurück, und der Aufrufer nimmt den Rückfall auf die Datei.
+fn abseits<T, F>(arbeit: F) -> anyhow::Result<T>
+where
+    F: FnOnce() -> anyhow::Result<T> + Send,
+    T: Send,
+{
+    std::thread::scope(|bereich| {
+        bereich.spawn(arbeit).join().unwrap_or_else(|_| {
+            Err(anyhow::anyhow!(
+                "Der Schlüsselspeicher des Systems ist abgebrochen"
+            ))
+        })
+    })
 }
 
 // ------------------------------------------------------------------- Datei
@@ -446,6 +470,25 @@ fn genau_32(bytes: &[u8], ort: &str) -> anyhow::Result<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ein_blockierender_zugriff_klappt_auch_in_einem_lauf() {
+        // So arbeitet der Secret-Service-Speicher unter Linux: er blockiert
+        // auf einem eigenen Lauf. Ohne `abseits` panikt das hier (Issue #93).
+        let wert = super::abseits(|| {
+            let lauf = tokio::runtime::Builder::new_current_thread().build()?;
+            Ok(lauf.block_on(async { 32 }))
+        })
+        .expect("der Zugriff läuft");
+        assert_eq!(wert, 32);
+    }
+
+    #[test]
+    fn ein_panik_im_speicher_wird_ein_fehler() {
+        let ergebnis: anyhow::Result<()> = super::abseits(|| panic!("Speicher kaputt"));
+        let text = format!("{:#}", ergebnis.expect_err("ein Fehler statt Panik"));
+        assert!(text.contains("abgebrochen"), "{text}");
+    }
+
     use super::*;
 
     fn profil() -> tempfile::TempDir {
