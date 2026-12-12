@@ -8,6 +8,13 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.17.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.17.1...v0.17.2) (2026-12-12)
+
+
+### Behoben
+
+* **client:** Schlüsselspeicher unter Linux außerhalb des Tokio-Laufs öffnen ([#94](https://github.com/patimweb-labs/mcp-quiver/issues/94)) ([fec54ec](https://github.com/patimweb-labs/mcp-quiver/commit/fec54ecc5a8d5efc0598790f270da4116bfd0715)), closes [#93](https://github.com/patimweb-labs/mcp-quiver/issues/93)
+
 ## [0.17.1](https://github.com/patimweb-labs/mcp-quiver/compare/v0.17.0...v0.17.1) (2026-12-11)
 
 
