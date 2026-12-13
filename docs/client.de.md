@@ -20,13 +20,17 @@ Nach dem ersten Start sitzt der Client im Tray; Agenten erreichen die Tools
 unter `http://127.0.0.1:8741/mcp`.
 
 Das Fenster zu schließen beendet quiver nicht: Kern, MCP-Endpunkt und Abgleich
-laufen weiter, das Tray-Symbol bleibt. **Beenden** steht im Tray-Menü. Cmd+Q ist
-ebenfalls kein Beenden — es legt das Fenster wie das Schließen in den Tray.
-Strg+C und SIGTERM halten den Kern geordnet an. Jedes Ende und jedes
-„in den Tray gelegt“ steht **mit Ursache** im Protokoll (Tray, Fenster, Cmd+Q,
-Strg+C, SIGTERM, zweite Instanz, Abmelden des Systems); beenden lässt sich quiver
-nur über das Tray. Ein zweiter Start (Doppelklick, während quiver im Tray sitzt)
+laufen weiter, das Tray-Symbol bleibt. Beim **ersten** Schließen sagt ein Dialog
+das („quiver läuft im Tray weiter“) und bietet **In den Tray legen** oder
+**quiver beenden**; danach legt das Schließen ohne Rückfrage weg (gemerkt in
+`ui.json` als `closeHintShown`). **Beenden** geht über das Tray-Menü oder mit
+**Strg+Q** (Cmd+Q auf dem Mac). Strg+C und SIGTERM halten den Kern geordnet an.
+Jedes Ende und jedes „in den Tray gelegt“ steht **mit Ursache** im Protokoll
+(Tray, Strg+Q/Cmd+Q, Fenster, Strg+C, SIGTERM, zweite Instanz, Abmelden des
+Systems). Ein zweiter Start (Doppelklick, während quiver im Tray sitzt)
 zeigt das Fenster der laufenden Instanz und endet selbst — eine Instanz je Gerät.
+
+![Der Schließen-Dialog](bilder/fenster-dark-schliessen-560.png)
 
 Das Tray-Menü zeigt den Zustand (`Verbunden · 4 Tools · 1 Agent`), öffnet das
 Fenster, schaltet **Beim Anmelden starten** und beendet. Derselbe Schalter steht

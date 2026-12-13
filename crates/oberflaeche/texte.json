@@ -387,6 +387,26 @@
     "de": "Beim Anmelden starten",
     "en": "Start at login"
   },
+  "schliessen.titel": {
+    "de": "quiver läuft im Tray weiter",
+    "en": "quiver keeps running in the tray"
+  },
+  "schliessen.text": {
+    "de": "Das Fenster zu schließen legt quiver in den Tray. Kern und MCP-Endpunkt laufen weiter, damit deine Agenten ihre Tools behalten.",
+    "en": "Closing the window puts quiver in the tray. The core and the MCP endpoint keep running so your agents keep their tools."
+  },
+  "schliessen.beenden_hinweis": {
+    "de": "Beenden kannst du jederzeit mit {} oder über „Beenden“ im Tray-Menü. Dieser Hinweis kommt nur einmal.",
+    "en": "You can quit at any time with {} or with “Quit” in the tray menu. This notice appears only once."
+  },
+  "schliessen.in_den_tray": {
+    "de": "In den Tray legen",
+    "en": "Keep in tray"
+  },
+  "schliessen.beenden": {
+    "de": "quiver beenden",
+    "en": "Quit quiver"
+  },
   "tray.beenden": {
     "de": "Beenden",
     "en": "Quit"

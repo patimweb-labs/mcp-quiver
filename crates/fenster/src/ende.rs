@@ -3,22 +3,24 @@
 
 //! Warum der Client endet — und warum nicht.
 //!
-//! Jedes Ende bekommt **eine Ursache** ins Protokoll: Tray, Fenster
-//! (weggelegt, kein Ende), Cmd+Q (auch kein Ende, es legt nur weg), Strg+C,
-//! SIGTERM, eine zweite Instanz oder das Abmelden des Systems. Nur das Tray
-//! beendet wirklich; SIGTERM wird wie Strg+C geordnet behandelt.
+//! Jedes Ende bekommt **eine Ursache** ins Protokoll: Tray, Strg+Q/Cmd+Q,
+//! Fenster (weggelegt, kein Ende), Strg+C, SIGTERM, eine zweite Instanz oder
+//! das Abmelden des Systems. Das Fenster zu schließen legt es nur in den Tray
+//! (#96: der erste Schließen-Klick erklärt das einmal); SIGTERM wird wie
+//! Strg+C geordnet behandelt.
 
 use std::sync::{Arc, Mutex};
 
 /// Warum der Client endet (oder warum er weiterläuft).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndeGrund {
-    /// „Beenden“ im Tray-Menü — der einzige Weg, quiver wirklich zu beenden.
+    /// „Beenden“ im Tray-Menü.
     Tray,
     /// Das Fenster wurde geschlossen und in den Tray gelegt (kein Ende).
     FensterWeggelegt,
-    /// Cmd+Q: legt das Fenster in den Tray, beendet nicht.
-    CmdQ,
+    /// Strg+Q bzw. Cmd+Q im Fenster oder „Beenden“ im Schließen-Dialog:
+    /// beendet quiver (#96).
+    ModQ,
     /// Das Fenster wurde auf andere Weise geschlossen (System, Rahmen); der
     /// Kern hält geordnet an.
     FensterBeendet,
@@ -39,7 +41,7 @@ impl EndeGrund {
             EndeGrund::FensterWeggelegt => {
                 "Fenster geschlossen — in den Tray gelegt, quiver läuft weiter"
             }
-            EndeGrund::CmdQ => "Cmd+Q — Fenster in den Tray gelegt, quiver läuft weiter",
+            EndeGrund::ModQ => "Beenden aus dem Fenster (Strg+Q/Cmd+Q) — quiver wird beendet",
             EndeGrund::FensterBeendet => "Fenster geschlossen — quiver wird beendet",
             EndeGrund::StrgC => "Strg+C — quiver wird beendet",
             EndeGrund::Sigterm => "SIGTERM — quiver wird beendet",
@@ -161,7 +163,7 @@ mod tests {
         let alle = [
             EndeGrund::Tray,
             EndeGrund::FensterWeggelegt,
-            EndeGrund::CmdQ,
+            EndeGrund::ModQ,
             EndeGrund::FensterBeendet,
             EndeGrund::StrgC,
             EndeGrund::Sigterm,
@@ -174,8 +176,8 @@ mod tests {
         for satz in saetze {
             assert!(!satz.trim().is_empty());
         }
-        // Cmd+Q und das Schließen sind ausdrücklich **kein** Ende.
-        assert!(EndeGrund::CmdQ.zeile().contains("läuft weiter"));
+        // Das Schließen ist ausdrücklich **kein** Ende, Strg+Q/Cmd+Q schon (#96).
+        assert!(EndeGrund::ModQ.zeile().contains("wird beendet"));
         assert!(EndeGrund::FensterWeggelegt.zeile().contains("läuft weiter"));
     }
 

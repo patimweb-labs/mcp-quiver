@@ -121,6 +121,10 @@ pub enum Aktion {
     /// Einen Hilfe-Link neben einem Feld im Standardbrowser öffnen
     /// (Aufgabe 13). Sonst passiert nichts: keine Anmeldung, kein Lauscher.
     LinkOeffnen(String),
+    /// Das Fenster in den Tray legen; quiver läuft weiter (#96).
+    InDenTray,
+    /// quiver beenden: Kern anhalten, Fenster schließen (#96).
+    Beenden,
     /// Einen Zugang anlegen oder ändern (Aufgabe 14). Ein leeres Geheimfeld
     /// bleibt unverändert; danach startet der Eintrag neu.
     ZugangSpeichern {
@@ -491,15 +495,29 @@ impl<K: KernZugang> Fenster<K> {
                             Some(crate::texte::t(self.sicht.sprache, "tools.ohne_verbindung"));
                     }
                 }
-                Befehl::Beenden => {
-                    EndeGrund::Tray.protokollieren();
-                    self.ende_gemeldet = true;
-                    self.kern.beenden();
-                    self.beenden = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                Befehl::Beenden => self.beenden_anfordern(ctx, EndeGrund::Tray),
             }
         }
+    }
+
+    /// quiver wirklich beenden: Ursache ins Protokoll, Kern anhalten, Fenster
+    /// schließen. Ein zweiter Aufruf tut nichts.
+    fn beenden_anfordern(&mut self, ctx: &egui::Context, grund: EndeGrund) {
+        if self.beenden {
+            return;
+        }
+        grund.protokollieren();
+        self.ende_gemeldet = true;
+        self.kern.beenden();
+        self.beenden = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// Das Fenster in den Tray legen; quiver läuft weiter.
+    fn weglegen(&mut self, ctx: &egui::Context) {
+        EndeGrund::FensterWeggelegt.protokollieren();
+        tray::weglegen(ctx);
+        self.lage = Lage::Weggelegt;
     }
 
     /// Den Autostart im System nachziehen. Der Haken zeigt, was dort steht:
@@ -595,6 +613,15 @@ impl<K: KernZugang> Fenster<K> {
             // `OpenUrl` aus), nicht am Kern. Damit braucht es keine weitere
             // Abhängigkeit.
             match &aktion {
+                // Weglegen und Beenden gehören dem Fenster, nicht dem Kern (#96).
+                Aktion::InDenTray => {
+                    self.weglegen(ui.ctx());
+                    continue;
+                }
+                Aktion::Beenden => {
+                    self.beenden_anfordern(ui.ctx(), EndeGrund::ModQ);
+                    continue;
+                }
                 Aktion::LinkOeffnen(url) | Aktion::BrowserOeffnen(url) => {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                     continue;
@@ -673,10 +700,16 @@ impl<K: KernZugang> eframe::App for Fenster<K> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.befehle_ausfuehren(&ctx);
-        // Schließen und Cmd+Q legen das Fenster weg — dann verschwindet quiver
-        // auch aus Dock und Taskleiste und bleibt nur im Tray.
-        if schliessen_abfangen(&ctx, self.beenden) | cmd_q_abfangen(&ctx, self.beenden) {
-            self.lage = Lage::Weggelegt;
+        // Strg+Q/Cmd+Q beendet (#96). Es kommt vor dem Schließen dran: meldet
+        // das System im selben Bild ein Schließen, hält es niemand mehr fest.
+        if mod_q_gedrueckt(&ctx) {
+            self.beenden_anfordern(&ctx, EndeGrund::ModQ);
+        }
+        // Schließen legt das Fenster weg — dann verschwindet quiver auch aus
+        // Dock und Taskleiste und bleibt nur im Tray. Beim ersten Mal erklärt
+        // ein Dialog das, und das Fenster bleibt stehen.
+        if schliessen_abfangen(&ctx, self.beenden) && self.sicht.schliessen_anfragen() {
+            self.weglegen(&ctx);
         }
         self.auftritt_pflegen();
         self.bild(ui);
@@ -696,27 +729,26 @@ impl<K: KernZugang> eframe::App for Fenster<K> {
 }
 
 /// Fenster schließen heißt nicht Programm beenden: der Kern läuft im Tray
-/// weiter (Aufgabe 08). Das Schließen wird abgefangen und das Fenster
-/// weggelegt. Nur wenn das Beenden schon angefordert ist (Tray-Menü), bleibt
-/// es beim Schließen — sonst käme das Programm nie zum Ende.
+/// weiter (Aufgabe 08). Das Schließen wird abgefangen; ob das Fenster dann
+/// weggelegt wird oder erst der Dialog kommt (#96), entscheidet der Aufrufer.
+/// Nur wenn das Beenden schon angefordert ist (Tray-Menü, Strg+Q/Cmd+Q),
+/// bleibt es beim Schließen — sonst käme das Programm nie zum Ende.
 ///
 /// Gibt zurück, ob abgefangen wurde.
 pub fn schliessen_abfangen(ctx: &egui::Context, beenden: bool) -> bool {
     if beenden || !ctx.input(|i| i.viewport().close_requested()) {
         return false;
     }
-    EndeGrund::FensterWeggelegt.protokollieren();
     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-    tray::weglegen(ctx);
     true
 }
 
-/// Cmd+Q legt das Fenster in den Tray, statt quiver zu beenden. Gibt zurück,
-/// ob abgefangen wurde.
-pub fn cmd_q_abfangen(ctx: &egui::Context, beenden: bool) -> bool {
+/// Wurde in diesem Bild Strg+Q (Cmd+Q auf dem Mac) gedrückt? Das beendet
+/// quiver (#96) – wie „Beenden“ im Tray-Menü.
+pub fn mod_q_gedrueckt(ctx: &egui::Context) -> bool {
     // Die Modifikatoren stehen am Tastenereignis; `InputState::modifiers`
     // allein ist bei einer Attrappe (und beim ersten Bild) nicht gesetzt.
-    let cmd_q = ctx.input(|i| {
+    ctx.input(|i| {
         i.events.iter().any(|ereignis| {
             matches!(
                 ereignis,
@@ -728,14 +760,7 @@ pub fn cmd_q_abfangen(ctx: &egui::Context, beenden: bool) -> bool {
                 } if modifiers.command
             )
         })
-    });
-    if beenden || !cmd_q {
-        return false;
-    }
-    EndeGrund::CmdQ.protokollieren();
-    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-    tray::weglegen(ctx);
-    true
+    })
 }
 
 #[cfg(test)]
@@ -823,24 +848,16 @@ mod tests {
     }
 
     #[test]
-    fn fenster_schliessen_legt_weg_statt_zu_beenden() {
+    fn fenster_schliessen_wird_abgefangen() {
         let befehle = schliessen(false);
         assert!(
             befehle.contains(&egui::ViewportCommand::CancelClose),
             "das Schließen wird abgefangen: {befehle:?}"
         );
-        // Derselbe Befehl, den die Anwendung schickt: unter Wayland wird
-        // minimiert, sonst versteckt (siehe `tray::weglegen_art`).
-        let weglegen = tray::weglegen_befehl();
-        assert!(
-            befehle.contains(&weglegen),
-            "Fenster weggelegt: {befehle:?}"
-        );
     }
 
-    /// Cmd+Q ist **kein** Ende: es legt das Fenster nur weg.
-    #[test]
-    fn cmd_q_legt_weg_statt_zu_beenden() {
+    /// Ein Bild mit einem Tastendruck Q und den gegebenen Modifikatoren.
+    fn q_gedrueckt(modifiers: egui::Modifiers) -> bool {
         let ctx = egui::Context::default();
         quiver_oberflaeche::einrichten(&ctx);
         let mut eingabe = egui::RawInput::default();
@@ -849,29 +866,22 @@ mod tests {
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: egui::Modifiers {
-                command: true,
-                ..Default::default()
-            },
+            modifiers,
         });
+        let mut gedrueckt = false;
         let mut ausgabe = ctx.run_ui(eingabe, |ui| {
-            cmd_q_abfangen(ui.ctx(), false);
+            gedrueckt = mod_q_gedrueckt(ui.ctx());
         });
-        let befehle = ausgabe.viewport_output[&egui::ViewportId::ROOT]
-            .commands
-            .clone();
         ausgabe.textures_delta.clear();
-        assert!(
-            befehle.contains(&egui::ViewportCommand::CancelClose),
-            "Cmd+Q beendet nicht: {befehle:?}"
-        );
-        // Derselbe Befehl, den die Anwendung schickt: unter Wayland wird
-        // minimiert, sonst versteckt (siehe `tray::weglegen_art`).
-        let weglegen = tray::weglegen_befehl();
-        assert!(
-            befehle.contains(&weglegen),
-            "Fenster in den Tray: {befehle:?}"
-        );
+        gedrueckt
+    }
+
+    /// Strg+Q/Cmd+Q beendet quiver (#96); ein Q allein ist Text.
+    #[test]
+    fn mod_q_wird_erkannt_q_allein_nicht() {
+        assert!(q_gedrueckt(egui::Modifiers::COMMAND));
+        assert!(!q_gedrueckt(egui::Modifiers::NONE));
+        assert!(!q_gedrueckt(egui::Modifiers::SHIFT));
     }
 
     #[test]

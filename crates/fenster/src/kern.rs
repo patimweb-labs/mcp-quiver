@@ -247,9 +247,9 @@ impl KernZugang for EchterKern {
                             },
                         );
                     }),
-                // Den Browser öffnet das Fenster selbst (siehe `Fenster::bild`):
-                // hier gibt es nichts zu tun.
-                Aktion::LinkOeffnen(_) => Ok(()),
+                // Den Browser öffnet, weglegen und beenden tut das Fenster
+                // selbst (siehe `Fenster::bild`): hier gibt es nichts zu tun.
+                Aktion::LinkOeffnen(_) | Aktion::InDenTray | Aktion::Beenden => Ok(()),
                 // Protokoll (Aufgabe 17).
                 Aktion::ProtokollLeeren => kern.protokoll_leeren().map(|()| {
                     meldungen

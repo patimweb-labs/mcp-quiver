@@ -51,6 +51,14 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
         .max(thema::SPACE_8 * 2.0);
     let mut bestaetigen = false;
     let mut abbrechen = false;
+    // „quiver beenden“ im Schließen-Dialog (#96).
+    let mut beenden = false;
+    // Das Kürzel so, wie das System es schreibt (⌘Q oder Ctrl+Q) – eine
+    // Angabe von egui, keine Plattformabfrage im Fenster.
+    let beenden_kuerzel = ctx.format_shortcut(&egui::KeyboardShortcut::new(
+        egui::Modifiers::COMMAND,
+        egui::Key::Q,
+    ));
     // Für welches Feld der Ordner-Dialog aufgeht – erst nach dem Zeichnen.
     let mut ordner_fuer: Option<usize> = None;
     // Werte, die der Dialog nicht zeigt (Standardwerte der Felder). Ein
@@ -114,6 +122,40 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
             ui.set_width(breite);
             match &mut sicht.dialog {
                 Dialog::Keiner => {}
+                Dialog::Schliessen => {
+                    ui.label(RichText::new(t(sprache, "schliessen.titel")).heading());
+                    ui.add(
+                        egui::Label::new(text(&f, t(sprache, "schliessen.text"), Ton::Leise))
+                            .wrap(),
+                    );
+                    ui.add_space(thema::SPACE_2);
+                    ui.add(
+                        egui::Label::new(text(
+                            &f,
+                            tf(sprache, "schliessen.beenden_hinweis", &[&beenden_kuerzel]),
+                            Ton::Blass,
+                        ))
+                        .wrap(),
+                    );
+                    ui.add_space(thema::SPACE_3);
+                    ui.horizontal(|ui| {
+                        if bausteine::knopf(
+                            ui,
+                            &f,
+                            Icon::PanelZu,
+                            &t(sprache, "schliessen.in_den_tray"),
+                        )
+                        .clicked()
+                        {
+                            bestaetigen = true;
+                        }
+                        if bausteine::knopf(ui, &f, Icon::Stopp, &t(sprache, "schliessen.beenden"))
+                            .clicked()
+                        {
+                            beenden = true;
+                        }
+                    });
+                }
                 Dialog::Werte {
                     eintrag,
                     titel,
@@ -1153,7 +1195,10 @@ pub fn zeigen(ctx: &egui::Context, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>
     if let Some(index) = ordner_fuer {
         sicht.ordner_waehlen(index);
     }
-    if bestaetigen {
+    if beenden {
+        sicht.dialog = Dialog::Keiner;
+        aktionen.push(Aktion::Beenden);
+    } else if bestaetigen {
         aktionen.extend(sicht.dialog_bestaetigen());
     } else if abbrechen {
         sicht.dialog = Dialog::Keiner;

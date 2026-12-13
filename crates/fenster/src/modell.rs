@@ -276,6 +276,9 @@ pub enum Dialog {
     TokenErneuern { id: String, name: String },
     /// Einem Agenten den Zugang nehmen.
     AgentEntfernen { id: String, name: String },
+    /// Beim ersten Schließen: quiver läuft im Tray weiter; in den Tray legen
+    /// oder beenden (#96).
+    Schliessen,
     /// Die Anmeldung eines Eintrags beenden (Rückfrage).
     AnmeldungBeenden { eintrag: EintragId, titel: String },
     /// Das Gerät vom Server abmelden (Rückfrage, Aufgabe 22): Agenten
@@ -412,6 +415,9 @@ pub struct Sicht {
     /// Der weggeklickte Fehlerbericht des Updates. Er steht nur im Speicher:
     /// ein Fehler überlebt den Neustart ohnehin nicht.
     pub geschlossener_update_fehler: Option<String>,
+    /// Ist der Dialog „quiver läuft im Tray weiter“ schon gezeigt worden
+    /// (#96)? Steht im Profil (`closeHintShown`).
+    pub schliessen_erklaert: bool,
 }
 
 impl Sicht {
@@ -485,7 +491,27 @@ impl Sicht {
             fortschritt_seit: None,
             geschlossene_update_version: einstellungen.dismissed_update_version.clone(),
             geschlossener_update_fehler: None,
+            schliessen_erklaert: einstellungen.close_hint_shown,
         }
+    }
+
+    /// Das Fenster soll schließen (Rahmen, X). Gibt zurück, ob es jetzt in
+    /// den Tray darf.
+    ///
+    /// Beim ersten Mal erklärt ein Dialog, dass quiver im Tray weiterläuft und
+    /// wie man es beendet (#96); das Fenster bleibt dafür stehen. Danach legt
+    /// das Schließen ohne Rückfrage weg. Ein schon offener Dialog wird nicht
+    /// ersetzt – er könnte Eingaben tragen.
+    pub fn schliessen_anfragen(&mut self) -> bool {
+        if self.schliessen_erklaert {
+            return true;
+        }
+        if self.dialog == Dialog::Keiner {
+            self.dialog = Dialog::Schliessen;
+            self.schliessen_erklaert = true;
+            return false;
+        }
+        true
     }
 
     /// Der Toast des Updates (Aufgabe 39) — [`None`], wenn er nicht zu sehen
@@ -522,6 +548,7 @@ impl Sicht {
     pub fn einstellungen(&self) -> Einstellungen {
         Einstellungen {
             dismissed_update_version: self.geschlossene_update_version.clone(),
+            close_hint_shown: self.schliessen_erklaert,
             ..Einstellungen::neu(self.thema, self.sprache)
         }
     }
@@ -743,6 +770,7 @@ impl Sicht {
                 return Some(Aktion::EintragAbmelden { eintrag });
             }
             Dialog::Abmelden { .. } => return Some(Aktion::Abmelden),
+            Dialog::Schliessen => return Some(Aktion::InDenTray),
             Dialog::Zugang {
                 eintrag,
                 name,
@@ -1034,5 +1062,51 @@ mod tests {
             .as_deref()
             .unwrap_or_default()
             .contains("nicht lesbar"));
+    }
+
+    /// #96: Das erste Schließen erklärt den Tray und lässt das Fenster
+    /// stehen; jedes weitere legt ohne Rückfrage weg.
+    #[test]
+    fn das_erste_schliessen_erklaert_den_tray() {
+        let mut sicht = Sicht::neu(leeres_modell(), &Einstellungen::default());
+        assert!(
+            !sicht.schliessen_anfragen(),
+            "beim ersten Mal bleibt das Fenster"
+        );
+        assert_eq!(sicht.dialog, Dialog::Schliessen);
+        assert!(
+            sicht.einstellungen().close_hint_shown,
+            "das Profil merkt es sich"
+        );
+        // „In den Tray legen“ ist die Bestätigung.
+        assert_eq!(sicht.dialog_bestaetigen(), Some(Aktion::InDenTray));
+        assert_eq!(sicht.dialog, Dialog::Keiner);
+        assert!(sicht.schliessen_anfragen(), "danach ohne Rückfrage");
+        assert_eq!(sicht.dialog, Dialog::Keiner);
+    }
+
+    /// Wer den Hinweis schon gesehen hat (Profil), bekommt ihn nicht wieder;
+    /// ein offener Dialog wird nicht durch den Hinweis ersetzt.
+    #[test]
+    fn der_schliessen_hinweis_kommt_nur_einmal() {
+        let gesehen = Einstellungen {
+            close_hint_shown: true,
+            ..Einstellungen::default()
+        };
+        let mut sicht = Sicht::neu(leeres_modell(), &gesehen);
+        assert!(sicht.schliessen_anfragen());
+        assert_eq!(sicht.dialog, Dialog::Keiner);
+
+        let mut sicht = Sicht::neu(leeres_modell(), &Einstellungen::default());
+        sicht.dialog = Dialog::Abmelden {
+            server: "https://quiver.example".into(),
+            benutzer: None,
+        };
+        assert!(sicht.schliessen_anfragen(), "kein Dialog über einem Dialog");
+        assert!(matches!(sicht.dialog, Dialog::Abmelden { .. }));
+        assert!(
+            !sicht.schliessen_erklaert,
+            "der Hinweis kommt beim nächsten Mal"
+        );
     }
 }
