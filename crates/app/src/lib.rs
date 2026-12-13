@@ -6,13 +6,25 @@
 //! zeichnet sie nativ mit den eigenen Bausteinen und ruft die Tools über den
 //! lokalen Endpunkt – ohne Code in der App, ohne Zugangsdaten.
 
+//!
+//! Ohne das Merkmal `fenster` bleibt nur der Kern: Format, Prüfung, Katalog
+//! und Anleitung – so prüft der Quiver-Client Apps für Agenten, ohne egui.
+
 pub mod a2ui;
-pub mod ansicht;
-pub mod laufzeit;
+pub mod icons;
 pub mod paket;
+
+#[cfg(feature = "fenster")]
+pub mod ansicht;
+#[cfg(feature = "fenster")]
+pub mod laufzeit;
+#[cfg(feature = "fenster")]
 pub mod quiver;
+#[cfg(feature = "fenster")]
 pub mod sitzung;
+#[cfg(feature = "fenster")]
 pub mod stil;
+#[cfg(feature = "fenster")]
 pub mod verknuepfung;
 
 /// Die Anleitung für Agenten (`quiver-app anleitung`).
@@ -84,7 +96,7 @@ mod tests {
         ] {
             let app = paket::lesen(roh).expect("gültig");
             assert!(
-                stil::icon_svg(&app.datei.icon).is_some(),
+                icons::icon_svg(&app.datei.icon).is_some(),
                 "App-Icon {}",
                 app.datei.icon
             );
@@ -94,7 +106,7 @@ mod tests {
                         continue;
                     }
                     if let Some(serde_json::Value::String(n)) = b.eigenschaft(feld) {
-                        assert!(stil::icon_svg(n).is_some(), "Icon „{n}“ in {}", b.id);
+                        assert!(icons::icon_svg(n).is_some(), "Icon „{n}“ in {}", b.id);
                     }
                 }
             }

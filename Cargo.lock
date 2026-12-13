@@ -4944,6 +4944,7 @@ dependencies = [
  "jsonwebtoken",
  "keyring",
  "open",
+ "quiver-app",
  "quiver-domain",
  "quiver-protocol",
  "quiver-server",

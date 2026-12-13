@@ -11,27 +11,50 @@ description = "mcp-quiver: Apps aus A2UI-Beschreibungen, nativ gezeichnet, Tools
 [[bin]]
 name = "quiver-app"
 path = "src/main.rs"
+required-features = ["fenster"]
+
+[[test]]
+name = "bilder"
+required-features = ["fenster"]
+
+[features]
+default = ["fenster"]
+# Oberfläche, Laufzeit, Ablage. Ohne: nur Format, Prüfung und Katalog (für
+# den Kern des Clients, der Apps für Agenten prüft).
+fenster = [
+    "dep:quiver-oberflaeche",
+    "dep:tokio",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "dep:dirs",
+    "dep:resvg",
+    "dep:rmcp",
+    "dep:eframe",
+    "dep:egui_extras",
+    "dep:base64",
+    "dep:windows",
+]
 
 [dependencies]
-quiver-oberflaeche.workspace = true
+quiver-oberflaeche = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
-tracing.workspace = true
-tracing-subscriber.workspace = true
-dirs = "6"
+tokio = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+dirs = { version = "6", optional = true }
 # Liegt über den Client schon im Baum: Auszüge aus Text-Antworten (linear,
 # ohne Rückverfolgung – ein Muster aus einer App-Datei kann nicht hängen).
 regex = "1"
 # Liegt über das Fenster schon im Baum: das App-Icon aus dem SVG rastern.
-resvg = "0.45"
+resvg = { version = "0.45", optional = true }
 # Liegt über den Client schon im Baum, dieselben Merkmale für den Client-Teil.
-rmcp = { version = "3.11", features = [
+rmcp = { version = "3.11", optional = true, features = [
     "client",
     "transport-streamable-http-client-reqwest",
     "reqwest",
 ] }
-eframe = { version = "0.37", default-features = false, features = [
+eframe = { version = "0.37", optional = true, default-features = false, features = [
     "default_fonts",
     "glow",
     "accesskit",
@@ -40,9 +63,9 @@ eframe = { version = "0.37", default-features = false, features = [
     "wayland",
     "x11",
 ] }
-egui_extras = { version = "0.37", default-features = false, features = ["image", "svg"] }
+egui_extras = { version = "0.37", optional = true, default-features = false, features = ["image", "svg"] }
 # Liegt über den Client schon im Baum: Bilder als `data:`-Adresse.
-base64 = "0.22"
+base64 = { version = "0.22", optional = true }
 
 [dev-dependencies]
 # Wie in `oberflaeche` und `fenster`: Bilder ohne Fenster (AGENTS.md §7).
@@ -52,7 +75,7 @@ egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }
 # App-Prozesses. `windows` liegt über eframe/wgpu ohnehin im Baum; hier
 # kommen nur Merkmale dazu.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.62", optional = true, features = [
     "Win32_Foundation",
     "Win32_Storage_EnhancedStorage",
     "Win32_System_Com",

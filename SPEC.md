@@ -861,6 +861,23 @@ nicht lesende Tools nur nach Bestätigung. Der Text liegt in
 Was fehlte, war, dass ein Agent davon weiß. Ohne Hinweis baut er Programme
 mit eigenen Zugangsdaten am Tresor vorbei.
 
+**Festlegung (Quiver-Apps, ADR 0008):** Für Programme mit Fenster gibt es
+Quiver-Apps – eine JSON-Datei mit A2UI-Oberfläche, freigegebenen Tools und
+Abläufen. Drei weitere eigene Werkzeuge, alle lesend:
+`quiver__app_anleitung` (Format und Gestaltung), `quiver__app_katalog`
+(Bausteine, Funktionen, Icons als JSON) und `quiver__app_pruefen` (`app` als
+Objekt oder Text; Fehler kommen als `isError`, Tools der App, die der
+Endpunkt gerade nicht anbietet, als Hinweis). Die `instructions` nennen sie.
+Der Nutzer fügt die Datei auf der Seite *Apps* hinzu; jede App läuft als
+eigener Prozess mit eigenem Icon und Startmenü-Eintrag (Linux, Windows,
+macOS), den Zugang gibt der Client über stdin.
+
+*Begründung:* Nutzer haben weder Rust noch Node; ein Agent soll eine App
+bauen und prüfen können, ohne dass auf dem Gerät mehr läuft als Quiver.
+
+*Preis:* Der Kern von `crates/app` (Format, Prüfung, Katalog) hängt am
+Client; die Oberfläche nur am Fenster (Merkmal `fenster`).
+
 *Preis:* Jeder Agent liest die `instructions` bei jeder Verbindung, ein paar
 hundert Zeichen. Ein Programm-Token sieht noch alle Tools des Nutzers; eine
 Freigabeliste je Token ist ein späterer Schritt. Viele Tools liefern nur Text,

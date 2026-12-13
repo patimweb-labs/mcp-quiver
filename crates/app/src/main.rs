@@ -57,15 +57,9 @@ fn main() {
         .init();
     let argumente: Vec<String> = std::env::args().skip(1).collect();
     let ergebnis = match argumente.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["pruefen", pfad] => app_lesen(pfad).map(|(app, _)| {
-            println!(
-                "„{}“ ist gültig: {} Bausteine, {} Tools, {} Abläufe.",
-                app.datei.name,
-                app.oberflaeche.bausteine.len(),
-                app.datei.tools.len(),
-                app.datei.actions.len()
-            );
-        }),
+        ["pruefen", pfad] => app_lesen(pfad)
+            .and_then(|(_, roh)| paket::pruefbericht(&roh, None))
+            .map(|bericht| println!("{bericht}")),
         ["installieren", pfad] => app_lesen(pfad).and_then(|(_, roh)| {
             let token = std::env::var("QUIVER_TOKEN").ok().filter(|t| !t.trim().is_empty());
             let dateien = verknuepfung::installieren(

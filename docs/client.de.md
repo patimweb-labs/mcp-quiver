@@ -541,6 +541,14 @@ die Anleitung dazu. Ein solches Programm bekommt ein eigenes Token über
 *Agenten* → *Agent koppeln*, kennt sonst nur die Adresse des Endpunkts und
 nie Zugangsdaten. Seine Aufrufe stehen unter seinem Namen im Protokoll.
 
+**Quiver-Apps.** Soll das Programm ein Fenster haben, baut der Agent eine
+Quiver-App: eine JSON-Datei, die er mit `quiver__app_anleitung` und
+`quiver__app_katalog` schreibt und mit `quiver__app_pruefen` prüft. Unter
+*Apps* → *App hinzufügen* kommt sie in Quiver; *Öffnen* startet sie als
+eigenes Programm mit eigenem Icon in Taskleiste oder Dock, *Ins Startmenü*
+legt die Verknüpfung an (Linux, Windows, macOS). Die Anmeldung übernimmt
+Quiver: jede App erscheint unter *Agenten* als „App · <Name>“.
+
 **Älterer Server.** Der Client spricht ausschließlich die API v2. Antwortet der
 Server auf einem v2-Weg mit 404, ist er älter als der Client: das Fenster sagt
 „Der Server ist älter als dieser Client – bitte zuerst den Server aktualisieren

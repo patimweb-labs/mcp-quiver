@@ -529,6 +529,14 @@ gets its own token via *Agents* → *Pair agent*, knows nothing but the endpoint
 address and never sees credentials. Its calls appear under its own name in the
 protocol.
 
+**Quiver apps.** If the program should have a window, the agent builds a
+Quiver app: a JSON file it writes with `quiver__app_anleitung` and
+`quiver__app_katalog` and checks with `quiver__app_pruefen`. *Apps* → *Add app*
+brings it into Quiver; *Open* starts it as its own program with its own icon
+in the taskbar or Dock, *Add to start menu* creates the shortcut (Linux,
+Windows, macOS). Quiver handles sign-in: each app appears under *Agents* as
+“App · <name>”.
+
 **Older server.** The client speaks API v2 only. If the server answers a v2
 path with 404, it is older than the client: the window says “The server is older
 than this client – please update the server first (version 0.8 or newer)”,

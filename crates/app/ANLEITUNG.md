@@ -11,14 +11,16 @@ Du (der Agent) schreibst die Datei einmal. Danach läuft die App ohne dich:
 Eine feste Laufzeit spielt deine Rolle (Tool rufen, Ergebnis ins Datenmodell
 schreiben).
 
-```
-quiver-app anleitung        # diese Anleitung
-quiver-app katalog          # alle Bausteine, Eigenschaften, Funktionen (JSON)
-quiver-app icons            # alle Icon-Namen
-quiver-app pruefen app.json # Datei prüfen – IMMER vor dem Übergeben
-quiver-app app.json         # starten (Fenster)
-QUIVER_TOKEN=… quiver-app installieren app.json   # Startmenü + Icon
-```
+Alles, was du brauchst, liefert der Quiver-Endpunkt selbst:
+
+| Tool | wozu |
+|---|---|
+| `quiver__app_anleitung` | diese Anleitung |
+| `quiver__app_katalog` | alle Bausteine, Eigenschaften, Funktionen und Icon-Namen (JSON) |
+| `quiver__app_pruefen` | Datei prüfen (`{"app": …}`) – **immer** vor dem Übergeben |
+
+Für Entwickler gibt es dasselbe auf der Kommandozeile (`quiver-app pruefen
+app.json`, `quiver-app katalog`, …); Nutzer haben das nicht.
 
 ## Vorgehen
 
@@ -31,10 +33,13 @@ QUIVER_TOKEN=… quiver-app installieren app.json   # Startmenü + Icon
 3. **Oberfläche bauen** (siehe Gestaltung unten). Flache Liste von
    Bausteinen, jeder mit `id`; `root` ist Pflicht.
 4. **Abläufe schreiben** (`actions`) und `onOpen` setzen.
-5. **Prüfen:** `quiver-app pruefen app.json` muss „gültig“ melden.
-6. **Übergeben:** Datei speichern, dem Nutzer sagen, wie er sie startet bzw.
-   installiert (er koppelt dafür im Quiver-Fenster einen Agenten mit dem
-   Namen der App und gibt dessen Token bei `installieren` an).
+5. **Prüfen:** `quiver__app_pruefen` muss „gültig“ melden. Nennt die
+   Prüfung Tools, die Quiver gerade nicht anbietet, ist ein Name falsch
+   geschrieben oder der Eintrag aus.
+6. **Übergeben:** Datei als `<id>.json` speichern und dem Nutzer sagen: im
+   Quiver-Fenster **Apps → App hinzufügen**, dann **Öffnen**; „Ins
+   Startmenü“ legt die Verknüpfung an (Linux, Windows, macOS). Die
+   Anmeldung übernimmt Quiver – kein Token, kein Koppeln von Hand.
 
 ## Aufbau der Datei
 
@@ -46,7 +51,7 @@ QUIVER_TOKEN=… quiver-app installieren app.json   # Startmenü + Icon
   "id": "produkt-statistik",          // [a-z0-9-], höchstens 40 Zeichen
   "name": "Produktstatistik",          // Fenstertitel und Startmenü
   "description": "Umsatz und Bestand aller Produkte",
-  "icon": "chart-column",             // ein Name aus `quiver-app icons`
+  "icon": "chart-column",             // ein Name aus `icons` in quiver__app_katalog
   "tools": [
     { "name": "sap__produkte_lesen", "mode": "read" },
     { "name": "sap__bestellung_anlegen", "mode": "act" }
@@ -195,7 +200,7 @@ stimmen (`email`, `required`, `numeric`, `not isEmpty`); TextField mit
 
 ## Regeln
 
-- Nur Bausteine und Funktionen aus `quiver-app katalog`. Unbekanntes lehnt
+- Nur Bausteine und Funktionen aus `quiver__app_katalog`. Unbekanntes lehnt
   `pruefen` ab.
 - Bilder aus dem Netz werden nicht geladen (Datenschutz); nimm `data:`-Bilder
   oder `file://`.

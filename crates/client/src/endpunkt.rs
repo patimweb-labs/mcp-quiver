@@ -12,8 +12,10 @@
 //! Dazu kommen eigene Werkzeuge mit dem Präfix `quiver__` (Aufgabe 17):
 //! `quiver__protokoll` und `quiver__tool_log`. Beide lesen nur und liefern ohne
 //! den Schalter „Agenten dürfen Inhalte im Protokoll sehen“ bloß Metadaten.
-//! `quiver__programm_anleitung` erklärt, wie ein Programm Quiver als
-//! Schnittstelle nutzt; die `instructions` beim Verbinden weisen darauf hin.
+//! `quiver__programm_anleitung` erklärt, wie ein Skript Quiver als
+//! Schnittstelle nutzt; `quiver__app_anleitung`, `quiver__app_katalog` und
+//! `quiver__app_pruefen` sind das Werkzeug für Quiver-Apps (ADR 0008). Die
+//! `instructions` beim Verbinden weisen auf beides hin.
 //!
 //! Jede Anfrage braucht `Authorization: Bearer <agent-token>`; geprüft wird
 //! der sha256-Hash in konstanter Zeit. Ohne gültiges Token: 401.
@@ -79,13 +81,23 @@ pub const TOOL_LOG: &str = "quiver__tool_log";
 pub const TOOL_ANLEITUNG: &str = "quiver__programm_anleitung";
 /// Der Text von [`TOOL_ANLEITUNG`].
 pub const PROGRAMM_ANLEITUNG: &str = include_str!("programm_anleitung.md");
+/// Die Anleitung für Quiver-Apps (A2UI): Format, Abläufe, Gestaltung.
+pub const TOOL_APP_ANLEITUNG: &str = "quiver__app_anleitung";
+/// Alle Bausteine, Eigenschaften, Funktionen und Icons für Quiver-Apps.
+pub const TOOL_APP_KATALOG: &str = "quiver__app_katalog";
+/// Eine App-Datei prüfen, bevor der Nutzer sie hinzufügt.
+pub const TOOL_APP_PRUEFEN: &str = "quiver__app_pruefen";
 /// Was ein Agent beim Verbinden erfährt (`instructions` in `initialize`).
 pub const ANWEISUNGEN: &str = "mcp-quiver stellt die Tools dieses Geräts bereit; \
      Zugangsdaten bleiben im Quiver-Client. Möchte der Nutzer ein eigenes kleines \
-     Programm (Übersicht, Auswertung, Mini-Client, Skript), das Daten aus diesen \
-     Tools liest oder Aktionen auslöst, kann es Quiver als einzige Schnittstelle \
-     nutzen: es braucht nur die Adresse und ein eigenes Token, keine Zugangsdaten. \
-     Biete das an, wenn es passt; wie es geht, steht in quiver__programm_anleitung.";
+     Programm (Übersicht, Dashboard, Auswertung, Mini-Client), das Daten aus diesen \
+     Tools zeigt oder Aktionen auslöst, kannst du es als Quiver-App bauen: eine \
+     einzige JSON-Datei (A2UI-Oberfläche + freigegebene Tools + Abläufe), die Quiver \
+     als eigenes Programm mit Icon und Startmenü-Eintrag öffnet – auf Linux, \
+     Windows und macOS, ohne Code und ohne Zugangsdaten in der App. Biete das an, \
+     wenn es passt. Vor dem Bauen quiver__app_anleitung und quiver__app_katalog \
+     lesen, danach mit quiver__app_pruefen prüfen. Für Skripte statt Fenster: \
+     quiver__programm_anleitung.";
 /// So viele Aufrufe liefert `quiver__protokoll` ohne Angabe.
 pub const PROTOKOLL_STANDARD: usize = 50;
 /// So viele höchstens.
@@ -414,8 +426,55 @@ impl Endpunkt {
             TOOL_ANLEITUNG => Some(CallToolResult::success(vec![ContentBlock::text(
                 PROGRAMM_ANLEITUNG,
             )])),
+            TOOL_APP_ANLEITUNG => Some(CallToolResult::success(vec![ContentBlock::text(
+                quiver_app::ANLEITUNG,
+            )])),
+            TOOL_APP_KATALOG => Some(CallToolResult::success(vec![ContentBlock::text(
+                app_katalog(),
+            )])),
+            TOOL_APP_PRUEFEN => Some(app_pruefen(
+                argumente,
+                &self
+                    .innen
+                    .werkzeuge()
+                    .iter()
+                    .map(|t| t.name.to_string())
+                    .collect::<Vec<_>>(),
+            )),
             _ => None,
         }
+    }
+}
+
+/// Der Katalog der Quiver-Apps mit allen Icon-Namen (ein JSON-Text).
+fn app_katalog() -> String {
+    let mut katalog: Value =
+        serde_json::from_str(quiver_app::KATALOG_JSON).unwrap_or_else(|_| json!({}));
+    let icons: Vec<&str> = quiver_app::icons::ICONS.iter().map(|(n, _)| *n).collect();
+    if let Some(objekt) = katalog.as_object_mut() {
+        objekt.insert("icons".into(), json!(icons));
+    }
+    serde_json::to_string(&katalog).unwrap_or_default()
+}
+
+/// Prüft eine App: `app` als Objekt oder als JSON-Text. Ein Fehler ist ein
+/// Ergebnis mit `isError` – der Agent soll ihn lesen und die Datei beheben.
+fn app_pruefen(argumente: Option<&JsonObject>, vorhanden: &[String]) -> CallToolResult {
+    let roh = match argumente.and_then(|a| a.get("app")) {
+        Some(Value::String(text)) => text.clone(),
+        Some(wert @ Value::Object(_)) => wert.to_string(),
+        _ => {
+            return CallToolResult::error(vec![ContentBlock::text(
+                "Argument „app“ fehlt: die App-Datei als Objekt oder JSON-Text.",
+            )])
+        }
+    };
+    match quiver_app::paket::pruefbericht(&roh, Some(vorhanden)) {
+        Ok(bericht) => CallToolResult::success(vec![ContentBlock::text(format!(
+            "{bericht} Speichere die Datei als <id>.json; der Nutzer fügt sie im \
+             Quiver-Fenster unter „Apps“ hinzu und öffnet sie dort."
+        ))]),
+        Err(fehler) => CallToolResult::error(vec![ContentBlock::text(fehler)]),
     }
 }
 
@@ -616,8 +675,43 @@ fn eigene_werkzeuge() -> Vec<Tool> {
             "Anleitung: wie der Agent für den Nutzer ein eigenes kleines Programm \
              (Übersicht, Auswertung, Mini-Client, Skript) baut, das Quiver als \
              einzige Schnittstelle zu diesen Tools nutzt – mit eigenem Token, \
-             ohne Zugangsdaten. Lesen, bevor du so ein Programm baust.",
+             ohne Zugangsdaten. Für Skripte; für Programme mit Fenster gibt es \
+             Quiver-Apps (quiver__app_anleitung).",
             objekt(json!({})),
+        )
+        .with_annotations(ToolAnnotations::new().read_only(true)),
+        Tool::new(
+            TOOL_APP_ANLEITUNG,
+            "Anleitung für Quiver-Apps: ein eigenes Programm mit Fenster, Icon und \
+             Startmenü-Eintrag als eine JSON-Datei (A2UI 1.0) – Aufbau, Datenbindung, \
+             Abläufe mit Tool-Aufrufen, Gestaltungsregeln, Beispiele. Lesen, bevor \
+             du eine App baust.",
+            objekt(json!({})),
+        )
+        .with_annotations(ToolAnnotations::new().read_only(true)),
+        Tool::new(
+            TOOL_APP_KATALOG,
+            "Katalog für Quiver-Apps (JSON): alle Bausteine mit Eigenschaften, \
+             alle Funktionen für Bindungen und alle Icon-Namen. Nur was hier steht, \
+             zeichnet Quiver.",
+            objekt(json!({})),
+        )
+        .with_annotations(ToolAnnotations::new().read_only(true)),
+        Tool::new(
+            TOOL_APP_PRUEFEN,
+            "Prüft eine Quiver-App-Datei: Format, Bausteine, Bindungen, Abläufe, \
+             Icons – und ob die freigegebenen Tools gerade angeboten werden. Immer \
+             aufrufen, bevor du dem Nutzer eine App übergibst.",
+            objekt(json!({
+                "type": "object",
+                "properties": {
+                    "app": {
+                        "description": "Die App-Datei: als Objekt oder als JSON-Text.",
+                        "type": ["object", "string"]
+                    }
+                },
+                "required": ["app"]
+            })),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
     ]
@@ -1064,7 +1158,17 @@ mod tests {
     fn alle_eigenen_werkzeuge_sind_lesend_und_haben_ein_objektschema() {
         let werkzeuge = eigene_werkzeuge();
         let namen: Vec<&str> = werkzeuge.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(namen, vec![TOOL_PROTOKOLL, TOOL_LOG, TOOL_ANLEITUNG]);
+        assert_eq!(
+            namen,
+            vec![
+                TOOL_PROTOKOLL,
+                TOOL_LOG,
+                TOOL_ANLEITUNG,
+                TOOL_APP_ANLEITUNG,
+                TOOL_APP_KATALOG,
+                TOOL_APP_PRUEFEN
+            ]
+        );
         for werkzeug in &werkzeuge {
             assert_eq!(
                 werkzeug.input_schema.get("type"),
@@ -1095,5 +1199,28 @@ mod tests {
         assert!(text.contains("eintrag"), "{text}");
         assert_eq!(ergebnis.is_error, Some(true));
         std::fs::remove_dir_all(&ordner).ok();
+    }
+
+    #[test]
+    fn der_app_katalog_kennt_bausteine_und_icons() {
+        let katalog: Value = serde_json::from_str(&app_katalog()).expect("JSON");
+        assert!(katalog["components"]["Chart"].is_object());
+        assert!(katalog["icons"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|i| i == "mail")));
+    }
+
+    #[test]
+    fn app_pruefen_nimmt_objekt_und_text_und_meldet_fehler() {
+        let roh = include_str!("../../app/beispiele/mini-mail.json");
+        let objekt: JsonObject = serde_json::from_str(&format!(r#"{{"app":{roh}}}"#)).unwrap();
+        let gut = app_pruefen(Some(&objekt), &[]);
+        assert_ne!(gut.is_error, Some(true));
+        let text: JsonObject = serde_json::from_value(json!({ "app": roh })).unwrap();
+        assert_ne!(app_pruefen(Some(&text), &[]).is_error, Some(true));
+        let kaputt: JsonObject =
+            serde_json::from_value(json!({ "app": {"quiverApp": 1} })).unwrap();
+        assert_eq!(app_pruefen(Some(&kaputt), &[]).is_error, Some(true));
+        assert_eq!(app_pruefen(None, &[]).is_error, Some(true));
     }
 }

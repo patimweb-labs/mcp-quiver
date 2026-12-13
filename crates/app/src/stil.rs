@@ -8,15 +8,7 @@
 use quiver_oberflaeche::egui::{self, Color32, FontId};
 use quiver_oberflaeche::thema::{self, fett, Farben};
 
-#[path = "icons_liste.rs"]
-mod liste;
-
-pub use liste::ICONS;
-
-/// Das SVG eines Icons (Lucide, Strich `#ffffff` als Platzhalter).
-pub fn icon_svg(name: &str) -> Option<&'static [u8]> {
-    ICONS.iter().find(|(n, _)| *n == name).map(|(_, svg)| *svg)
-}
+pub use crate::icons::{icon_svg, ICONS};
 
 /// Ein Icon als Bild, gefärbt. Unbekannte Namen zeigen nichts.
 pub fn icon(name: &str, groesse: f32, farbe: Color32) -> Option<egui::Image<'static>> {

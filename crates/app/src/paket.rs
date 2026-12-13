@@ -115,7 +115,37 @@ impl App {
     }
 }
 
-/// Liest und prüft eine App-Datei. Jeder Fehler ist ein Satz für den Nutzer.
+/// Prüft eine App-Datei und sagt in einem Satz, was darin steht. `vorhanden`
+/// sind die Tools, die der Endpunkt gerade anbietet (`None` = nicht prüfen):
+/// ein Tool der App, das fehlt, ist ein Hinweis, kein Fehler – es kann zu
+/// einem Eintrag gehören, der gerade aus ist.
+pub fn pruefbericht(roh: &str, vorhanden: Option<&[String]>) -> Result<String, String> {
+    let app = lesen(roh)?;
+    let mut text = format!(
+        "„{}“ ist gültig: {} Bausteine, {} Tools, {} Abläufe.",
+        app.datei.name,
+        app.oberflaeche.bausteine.len(),
+        app.datei.tools.len(),
+        app.datei.actions.len()
+    );
+    if let Some(vorhanden) = vorhanden {
+        let fehlend: Vec<&str> = app
+            .datei
+            .tools
+            .iter()
+            .map(|t| t.name.as_str())
+            .filter(|n| !vorhanden.iter().any(|v| v == n))
+            .collect();
+        if !fehlend.is_empty() {
+            text.push_str(&format!(
+                " Hinweis: diese Tools bietet Quiver gerade nicht an: {}.",
+                fehlend.join(", ")
+            ));
+        }
+    }
+    Ok(text)
+}
+
 /// Sammelt alle `@call`-Namen in einem Wert.
 fn funktionen_sammeln(wert: &Value, funde: &mut Vec<String>) {
     match wert {
@@ -170,7 +200,7 @@ pub fn lesen(roh: &str) -> Result<App, String> {
             "Funktion „{name}“ gibt es nicht (siehe `quiver-app katalog`)"
         ));
     }
-    if !datei.icon.is_empty() && crate::stil::icon_svg(&datei.icon).is_none() {
+    if !datei.icon.is_empty() && crate::icons::icon_svg(&datei.icon).is_none() {
         return Err(format!(
             "Icon „{}“ gibt es nicht (siehe `quiver-app icons`)",
             datei.icon
@@ -184,7 +214,7 @@ pub fn lesen(roh: &str) -> Result<App, String> {
         };
         for feld in felder {
             if let Some(Value::String(n)) = b.eigenschaft(feld) {
-                if crate::stil::icon_svg(n).is_none() {
+                if crate::icons::icon_svg(n).is_none() {
                     return Err(format!(
                         "Baustein „{}“: Icon „{n}“ gibt es nicht (siehe `quiver-app icons`)",
                         b.id
@@ -409,5 +439,17 @@ mod tests {
             types: BTreeMap::new(),
         };
         assert!(ausziehen(&auszug, "a").is_err());
+    }
+
+    #[test]
+    fn der_pruefbericht_nennt_fehlende_tools() {
+        let roh = include_str!("../beispiele/mini-mail.json");
+        let alle = pruefbericht(roh, None).expect("gültig");
+        assert!(alle.starts_with("„Mini-Mail“ ist gültig"), "{alle}");
+        assert!(!alle.contains("Hinweis"));
+        let teil = pruefbericht(roh, Some(&["email__email_fetch".to_string()])).unwrap();
+        assert!(teil.contains("email__email_send"), "{teil}");
+        assert!(!teil.contains("email__email_fetch,"), "{teil}");
+        assert!(pruefbericht("{}", None).is_err());
     }
 }
