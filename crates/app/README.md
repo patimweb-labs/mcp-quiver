@@ -7,16 +7,27 @@ sie nativ mit den Quiver-Bausteinen (Tokens, Themes, Hand-Cursor) und ruft die
 Tools über den lokalen Quiver-Endpunkt. Die App enthält keinen Code und sieht nie
 Zugangsdaten.
 
+**Im Quiver-Client:** Seite **Apps** → „App hinzufügen“ (die `app.json`
+wählen) → „Öffnen“. Die App öffnet als eigenes Fenster mit eigenem Titel und
+Icon; „Ins Startmenü“ legt einen Eintrag `quiver --app <id>` an. Die Anmeldung
+übernimmt der Client: er koppelt beim Öffnen einen Agenten „App · <Name>“
+(sichtbar auf der Seite Agenten) mit frischem Token, das nur im Speicher liegt.
+`quiver --app <id>` öffnet die App in der laufenden Instanz oder startet
+quiver weggelegt und öffnet sie.
+
+Für Agenten und zum Ausprobieren ohne Client gibt es weiter das kleine
+Programm `quiver-app`:
+
 ```bash
 quiver-app pruefen beispiele/mini-mail.json        # für Agenten: ist die Datei gültig?
-QUIVER_TOKEN=… quiver-app installieren beispiele/mini-mail.json   # Icon, Startmenü
-quiver-app ~/.local/share/mcp-quiver/apps/mini-mail/app.json      # öffnen
-quiver-app entfernen mini-mail
 quiver-app anleitung | katalog | icons              # Wissen für Agenten
+QUIVER_TOKEN=… quiver-app beispiele/mini-mail.json # eigenständig öffnen (Token von Hand)
 ```
 
 ![Mini-Mail, dunkel](../../docs/bilder/app-mini-mail-dark.png)
-![Galerie, hell](../../docs/bilder/app-galerie-uebersicht-light.png)
+![Galerie, Übersicht](../../docs/bilder/app-galerie-uebersicht-dark.png)
+![Galerie, Diagramme](../../docs/bilder/app-galerie-diagramme-light.png)
+![Galerie, Bausteine](../../docs/bilder/app-galerie-bausteine-light.png)
 
 Die Bilder entstehen ohne Fenster:
 `QUIVER_IMAGES=docs/bilder cargo test -p quiver-app --test bilder`.
@@ -42,8 +53,11 @@ ab.
 Katalog: der ganze Basis-Katalog von A2UI – `Column`, `Row`, `List`, `Card`,
 `Tabs`, `Modal`, `Divider`, `Text`, `Icon`, `Image`, `Video`, `AudioPlayer`,
 `Button`, `TextField`, `CheckBox`, `ChoicePicker`, `Slider`, `DateTimeInput` –
-und Quiver-Bausteine für Auswertungen: `Table` (sortierbar), `Chart` (Säulen,
-Balken, Linie, Fläche, Ring), `Stat`, `Chip`, `Progress`, `Avatar`. Icons sind
+und Quiver-Bausteine: `Table` (sortierbar), `Chart` (Säulen gruppiert oder
+gestapelt, Balken, Linie und Fläche geglättet, Ring, Kuchen, Punktwolke,
+Sparkline), `Gauge`, `Stat` (mit Verlaufslinie), `Chip`, `Badge`, `Progress`,
+`Avatar`, `NavItem` (Navigation im Stil der Quiver-Seitenleiste), `Alert`,
+`Accordion`, `KeyValue`, `Timeline`, `Steps`, `Link`, `Spacer`. Icons sind
 87 Lucide-Icons (ISC, `icons/LUCIDE-LICENSE.txt`). Funktionen: Vergleiche und
 Logik, Prüfungen (`email`, `length`, `numeric`, `regex`), `if`/`pick`,
 Formate (deutsch) und Rechnen (`count`, `sum`, `avg`, `min`, `max`).
@@ -60,13 +74,14 @@ zieht `extract` (Regex mit benannten Gruppen, linear, begrenzt) Daten heraus.
 
 ## Cheats dieses Spikes (vor einer Übernahme abbauen)
 
-- Eigenes Programm `quiver-app` statt `quiver app <id>` im Client.
-- Token als Datei (0600) im App-Ordner statt aus dem Tresor; der Nutzer koppelt
-  den Agenten von Hand.
+- Eigenständig (`quiver-app`) noch mit Token aus `QUIVER_TOKEN` oder einer
+  Datei im App-Ordner; im Client gibt es das nicht mehr.
+- Ein App-Agent darf alle Tools des Nutzers, nicht nur die Freigabeliste der
+  App (die Laufzeit hält sich daran, der Endpunkt prüft es noch nicht).
 - Startmenü nur unter Linux (`.desktop`); Windows `.lnk` und macOS `.app` fehlen.
-- Theme folgt dem System, nicht der Einstellung im Quiver-Client.
+- Apps liegen im Datenordner des Systems, nicht im Profil des Clients.
 - Texte des Programms nur deutsch, nicht aus `texte.json`.
 - Kein Vue-Gegenstück der Bausteine (die Admin-Oberfläche zeichnet keine Apps).
 - Bilder aus dem Netz werden nicht geladen, Video und Audio öffnen extern.
 - Zeitangaben aus Tools werden nicht umgerechnet (`formatDate` nur für ISO).
-- Kein Weg, eine App aus dem Client heraus zu installieren oder zu verwalten.
+- Apps verteilt der Server noch nicht; „App hinzufügen“ nimmt eine Datei.

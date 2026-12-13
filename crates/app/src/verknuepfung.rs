@@ -104,31 +104,122 @@ fn exec_wert(pfad: &Path) -> String {
     aus
 }
 
-/// Der Desktop-Eintrag (freedesktop.org) einer App.
+/// Der Desktop-Eintrag (freedesktop.org) einer App. `befehl` ist das
+/// Programm samt Argumenten, jedes für sich maskiert.
 pub fn desktop_eintrag(
     id: &str,
     name: &str,
     beschreibung: &str,
-    programm: &Path,
-    app_datei: &Path,
+    befehl: &[&Path],
     icon: &Path,
 ) -> String {
     let ohne_umbruch = |s: &str| s.replace(['\n', '\r'], " ");
+    let exec: Vec<String> = befehl.iter().map(|teil| exec_wert(teil)).collect();
     format!(
-        "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} {}\nIcon={}\nStartupWMClass={}\nTerminal=false\nCategories=Office;\n",
+        "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={}\nIcon={}\nStartupWMClass={}\nTerminal=false\nCategories=Office;\n",
         ohne_umbruch(name),
         ohne_umbruch(beschreibung),
-        exec_wert(programm),
-        exec_wert(app_datei),
+        exec.join(" "),
         icon.to_string_lossy(),
         system_id(id),
     )
 }
 
+/// Wie die App gestartet wird.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// `quiver-app <app.json>` – eigenständig, Token aus Datei oder Umgebung.
+    Eigenstaendig,
+    /// `quiver --app <id>` – der Quiver-Client öffnet sie und meldet sie an.
+    UeberClient,
+}
+
+/// Fenster-Eigenschaften einer App: Titel, Größe, eigenes Icon, `app_id`.
+pub fn viewport(app: &crate::paket::App) -> quiver_oberflaeche::egui::ViewportBuilder {
+    use quiver_oberflaeche::egui;
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(&app.datei.name)
+        .with_app_id(system_id(&app.datei.id))
+        .with_inner_size([1100.0, 720.0])
+        .with_min_inner_size([640.0, 420.0]);
+    if let Ok((rgba, _)) = icon_raster(&app.datei.icon) {
+        viewport = viewport.with_icon(std::sync::Arc::new(egui::IconData {
+            rgba,
+            width: ICON_PX,
+            height: ICON_PX,
+        }));
+    }
+    viewport
+}
+
+/// Eine installierte App: gelesen aus ihrem Ordner.
+pub struct Installiert {
+    pub app: crate::paket::App,
+    pub ordner: PathBuf,
+    /// Steht ein Eintrag im Startmenü?
+    pub im_startmenue: bool,
+}
+
+/// Alle installierten Apps, nach Name. Unlesbare werden übersprungen.
+pub fn liste() -> Vec<Installiert> {
+    let Some(wurzel) = dirs::data_local_dir().map(|d| d.join("mcp-quiver").join("apps")) else {
+        return Vec::new();
+    };
+    let mut aus: Vec<Installiert> = std::fs::read_dir(&wurzel)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let ordner = e.path();
+            let roh = std::fs::read_to_string(ordner.join("app.json")).ok()?;
+            let app = crate::paket::lesen(&roh).ok()?;
+            let im_startmenue = startmenue(&app.datei.id).is_some_and(|p| p.exists());
+            Some(Installiert {
+                app,
+                ordner,
+                im_startmenue,
+            })
+        })
+        .collect();
+    aus.sort_by(|a, b| {
+        a.app
+            .datei
+            .name
+            .to_lowercase()
+            .cmp(&b.app.datei.name.to_lowercase())
+    });
+    aus
+}
+
+/// Eine installierte App lesen.
+pub fn lesen(id: &str) -> Result<crate::paket::App, String> {
+    if !gueltige_id(id) {
+        return Err(format!("„{id}“ ist keine gültige App-Kennung"));
+    }
+    let pfad = ordner(id).ok_or("kein Datenordner")?.join("app.json");
+    let roh = std::fs::read_to_string(&pfad).map_err(|e| format!("{}: {e}", pfad.display()))?;
+    crate::paket::lesen(&roh)
+}
+
+/// Kennungen sind kurz und harmlos: Kleinbuchstaben, Ziffern, Bindestrich.
+pub fn gueltige_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 /// Installiert eine App: Ablage, Icon, Token (falls übergeben), Startmenü.
-pub fn installieren(roh: &str, token: Option<&str>) -> Result<Vec<PathBuf>, String> {
+pub fn installieren(roh: &str, token: Option<&str>, start: Start) -> Result<Vec<PathBuf>, String> {
     let app = crate::paket::lesen(roh)?;
     let d = &app.datei;
+    if !gueltige_id(&d.id) {
+        return Err(format!(
+            "„{}“ ist keine gültige App-Kennung (a–z, 0–9, -)",
+            d.id
+        ));
+    }
     let ordner = ordner(&d.id).ok_or("kein Datenordner")?;
     std::fs::create_dir_all(&ordner).map_err(|e| e.to_string())?;
     let app_datei = ordner.join("app.json");
@@ -147,7 +238,12 @@ pub fn installieren(roh: &str, token: Option<&str>) -> Result<Vec<PathBuf>, Stri
         if let Some(eltern) = pfad.parent() {
             std::fs::create_dir_all(eltern).map_err(|e| e.to_string())?;
         }
-        let eintrag = desktop_eintrag(&d.id, &d.name, &d.description, &programm, &app_datei, &icon);
+        let id_pfad = PathBuf::from(&d.id);
+        let befehl: Vec<&Path> = match start {
+            Start::Eigenstaendig => vec![&programm, &app_datei],
+            Start::UeberClient => vec![&programm, Path::new("--app"), &id_pfad],
+        };
+        let eintrag = desktop_eintrag(&d.id, &d.name, &d.description, &befehl, &icon);
         std::fs::write(&pfad, eintrag).map_err(|e| e.to_string())?;
         geschrieben.push(pfad);
     }
@@ -224,8 +320,10 @@ mod tests {
             "mini-mail",
             "Mini\nMail",
             "Test",
-            Path::new("/opt/q $x/quiver-app"),
-            Path::new("/home/a/100%/app.json"),
+            &[
+                Path::new("/opt/q $x/quiver-app"),
+                Path::new("/home/a/100%/app.json"),
+            ],
             Path::new("/home/a/icon.png"),
         );
         assert!(e.contains("Name=Mini Mail\n"), "{e}");
@@ -237,5 +335,29 @@ mod tests {
             e.contains("StartupWMClass=de.weppelmann.quiver.app.mini-mail\n"),
             "{e}"
         );
+        let ueber_client = desktop_eintrag(
+            "mini-mail",
+            "Mini-Mail",
+            "",
+            &[
+                Path::new("/usr/bin/quiver"),
+                Path::new("--app"),
+                Path::new("mini-mail"),
+            ],
+            Path::new("/i.png"),
+        );
+        assert!(
+            ueber_client.contains("Exec=\"/usr/bin/quiver\" \"--app\" \"mini-mail\"\n"),
+            "{ueber_client}"
+        );
+    }
+
+    #[test]
+    fn nur_harmlose_kennungen() {
+        assert!(gueltige_id("mini-mail"));
+        assert!(gueltige_id("sap-2"));
+        for falsch in ["", "../x", "Mini", "a b", "a/b", &"x".repeat(65)] {
+            assert!(!gueltige_id(falsch), "{falsch}");
+        }
     }
 }

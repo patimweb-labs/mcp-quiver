@@ -638,7 +638,7 @@ pub fn tray_menu(modell: &Modell, autostart: bool, sprache: Sprache) -> Vec<Tray
 }
 
 /// Was auf der Kommandozeile steht.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Argumente {
     /// `--background` (weiter auch `--hintergrund`): nur Tray und Kern, das
     /// Fenster erst auf Wunsch.
@@ -651,6 +651,9 @@ pub struct Argumente {
     /// Den Autostart setzen oder melden und enden, ohne Fenster und ohne Kern
     /// (`--autostart-an`, `--autostart-aus`, `--autostart-stand`).
     pub autostart: Option<Autostart>,
+    /// `--app <id>`: eine installierte Quiver-App öffnen – in der laufenden
+    /// Instanz, sonst startet quiver im Hintergrund und öffnet sie.
+    pub app: Option<String>,
 }
 
 /// Was mit dem Autostart geschehen soll, bevor das Fenster aufgeht.
@@ -677,8 +680,10 @@ pub enum Autostart {
 /// [`crate::autostart::ARGUMENT`]).
 pub fn argumente<S: AsRef<str>>(argumente: impl IntoIterator<Item = S>) -> Argumente {
     let mut werte = Argumente::default();
-    for argument in argumente {
+    let mut liste = argumente.into_iter();
+    while let Some(argument) = liste.next() {
         match argument.as_ref() {
+            "--app" => werte.app = liste.next().map(|id| id.as_ref().to_string()),
             "--background" | "--hintergrund" => werte.hintergrund = true,
             "--headless" => werte.kopflos = true,
             "--selbsttest" => werte.selbsttest = true,
@@ -3471,6 +3476,18 @@ mod tests {
     }
 
     /// Der Autostart lässt sich auch ohne Fenster schalten und abfragen.
+    #[test]
+    fn argumente_lesen_die_app() {
+        assert_eq!(
+            argumente(["--app", "mini-mail"]).app.as_deref(),
+            Some("mini-mail")
+        );
+        assert_eq!(argumente(["--app"]).app, None);
+        let beides = argumente(["--background", "--app", "x"]);
+        assert!(beides.hintergrund);
+        assert_eq!(beides.app.as_deref(), Some("x"));
+    }
+
     #[test]
     fn argumente_lesen_den_autostart() {
         use Autostart;

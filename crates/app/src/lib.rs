@@ -11,6 +11,7 @@ pub mod ansicht;
 pub mod laufzeit;
 pub mod paket;
 pub mod quiver;
+pub mod sitzung;
 pub mod stil;
 pub mod verknuepfung;
 

@@ -7,6 +7,8 @@
 //! * `--background` (weiter auch `--hintergrund`): nur Tray und Kern; das
 //!   Fenster öffnet sich auf Wunsch
 //! * `--headless`: nur der Kern, ohne Fenster und ohne Tray, bis Strg+C
+//! * `--app <id>`: eine installierte Quiver-App als eigenes Fenster öffnen –
+//!   in der laufenden Instanz, sonst startet quiver weggelegt und öffnet sie
 //! * `--autostart-an`, `--autostart-aus`, `--autostart-stand`: den Autostart
 //!   setzen bzw. melden und enden, ohne Fenster und ohne Kern (Skripte, CI,
 //!   Fehlersuche)
@@ -60,7 +62,18 @@ fn main() -> anyhow::Result<()> {
     // Profil; der Port darin ist nur zum Zeigen da. Geprüft wird **vor** dem
     // Umzug der Namen – eine laufende alte Fassung hält noch die alten
     // Sperrdateien.
-    if !argumente.kopflos && instanz::zeigen_anfordern(&konfig.profil).is_ok() {
+    // `--app <id>`: läuft quiver schon, öffnet die App dort. Sonst startet
+    // quiver weggelegt (nur Tray) und öffnet die App selbst.
+    let app = argumente
+        .app
+        .clone()
+        .filter(|id| quiver_app::verknuepfung::gueltige_id(id));
+    if let Some(id) = &app {
+        if instanz::app_anfordern(&konfig.profil, id).is_ok() {
+            EndeGrund::ZweiteInstanz.protokollieren();
+            return Ok(());
+        }
+    } else if !argumente.kopflos && instanz::zeigen_anfordern(&konfig.profil).is_ok() {
         EndeGrund::ZweiteInstanz.protokollieren();
         return Ok(());
     }
@@ -83,7 +96,7 @@ fn main() -> anyhow::Result<()> {
     let (profil, eigen) = {
         let profil = konfig.profil.clone();
         let eigen = konfig.aufstellung.programm.clone();
-        fenster(konfig, argumente.hintergrund)?;
+        fenster(konfig, argumente.hintergrund || app.is_some(), app)?;
         (profil, eigen)
     };
     if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&profil, &eigen) {
@@ -229,7 +242,7 @@ fn kopflos(konfig: KernKonfig) -> anyhow::Result<()> {
 /// Fenster, Kern und Tray. Das Fenster ist auch mit `--hintergrund` da, nur
 /// weggelegt: `tray-icon` braucht unter macOS und Windows eine laufende
 /// Ereignisschleife, und „Fenster öffnen" soll sie nicht erst starten müssen.
-fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
+fn fenster(konfig: KernKonfig, hintergrund: bool, app: Option<String>) -> anyhow::Result<()> {
     let einstellungen = Einstellungen::laden(&konfig.profil);
     let profil = konfig.profil.clone();
 
@@ -237,6 +250,9 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
     // einer zweiten Instanz, das Fenster zu zeigen.
     let (befehl_sender, befehl_empfaenger) = mpsc::channel();
     let zustand = TrayZustand::neu(befehl_sender);
+    if let Some(id) = app {
+        zustand.senden(tray::Befehl::AppOeffnen(id));
+    }
     let waechter = match instanz::Waechter::belegen(&konfig.profil, zustand.clone()) {
         Ok(waechter) => Some(waechter),
         Err(fehler) => {

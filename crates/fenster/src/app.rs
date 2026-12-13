@@ -62,6 +62,11 @@ pub trait KernZugang {
     fn tools_aktualisieren(&self) -> anyhow::Result<()> {
         Ok(())
     }
+    /// Zugang für eine Quiver-App, die das Fenster öffnet: ein frisches Token
+    /// für den Agenten „App · <Name>“. Standard: keiner (Attrappen).
+    fn app_zugang(&self, _app_name: &str) -> anyhow::Result<String> {
+        anyhow::bail!("kein Kern")
+    }
 }
 
 /// Eine Anweisung des Fensters an den Kern.
@@ -188,6 +193,17 @@ pub enum Aktion {
     /// „Diesem Befehl vertrauen“ nach der Rückfrage: den Fingerabdruck
     /// bestätigen, der auf der Karte stand.
     BefehlVertrauen { eintrag: EintragId },
+    /// Eine Quiver-App als eigenes Fenster öffnen. Das Fenster holt dafür
+    /// beim Kern ein frisches Token (Agent „App · <Name>“).
+    AppOeffnen { id: String },
+    /// Eine App-Datei wählen (oder `Sicht.datei`) und installieren.
+    AppHinzufuegen,
+    /// Den Eintrag im Startmenü anlegen (`quiver --app <id>`).
+    AppInsStartmenue { id: String },
+    /// Den Ordner der App im Dateimanager zeigen.
+    AppOrdnerOeffnen { id: String },
+    /// Ablage und Startmenü-Eintrag entfernen.
+    AppEntfernen { id: String },
 }
 
 /// Ein Bild: Kopf, Navigation, Seite, Dialog. Gibt die Aktionen zurück, die
@@ -203,6 +219,7 @@ pub fn render(ui: &mut egui::Ui, sicht: &mut Sicht) -> Vec<Aktion> {
         .show(ui, |ui| match sicht.seite {
             Seite::Verbindung => ansichten::verbindung::zeigen(ui, sicht, &mut aktionen),
             Seite::Tools => ansichten::tools::zeigen(ui, sicht, &mut aktionen),
+            Seite::Apps => ansichten::apps::zeigen(ui, sicht, &mut aktionen),
             Seite::Agenten => ansichten::agenten::zeigen(ui, sicht, &mut aktionen),
             Seite::Protokoll => ansichten::protokoll::zeigen(ui, sicht, &mut aktionen),
         });
@@ -253,6 +270,10 @@ pub struct Fenster<K: KernZugang> {
     /// (siehe [`verstecken_schritte`]), deshalb reicht ein einziges
     /// `Visible(false)` aus dem Anlegen des Fensters nicht.
     verstecken_ausstehend: u8,
+    /// Die offenen Quiver-Apps (eigene Fenster).
+    apps: crate::apps::Apps,
+    /// Muss die Liste der installierten Apps neu gelesen werden?
+    apps_veraltet: bool,
 }
 
 /// Leert die Zwischenablage nach kurzer Zeit, wenn noch unser Wert darin
@@ -355,6 +376,8 @@ impl<K: KernZugang> Fenster<K> {
             lage: Lage::Gezeigt,
             auftritt: None,
             verstecken_ausstehend: 0,
+            apps: crate::apps::Apps::default(),
+            apps_veraltet: true,
         }
     }
 
@@ -491,6 +514,7 @@ impl<K: KernZugang> Fenster<K> {
                             Some(crate::texte::t(self.sicht.sprache, "tools.ohne_verbindung"));
                     }
                 }
+                Befehl::AppOeffnen(id) => self.app_oeffnen(ctx, &id),
                 Befehl::Beenden => {
                     EndeGrund::Tray.protokollieren();
                     self.ende_gemeldet = true;
@@ -599,13 +623,164 @@ impl<K: KernZugang> Fenster<K> {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                     continue;
                 }
+                // Apps verwaltet das Fenster selbst: Ablage und Fenster
+                // gehören zu diesem Gerät, nicht zum Kern.
+                Aktion::AppOeffnen { .. }
+                | Aktion::AppHinzufuegen
+                | Aktion::AppInsStartmenue { .. }
+                | Aktion::AppOrdnerOeffnen { .. }
+                | Aktion::AppEntfernen { .. }
+                    if self.profil.is_some() =>
+                {
+                    self.app_aktion(ui.ctx(), aktion);
+                    continue;
+                }
                 _ => {}
             }
             self.kern.ausfuehren(aktion);
         }
+        self.apps_lesen();
         self.autostart_pflegen();
         self.zwischenablage.beobachten(ui.ctx(), zeit);
         self.neustart_pflegen(ui.ctx(), zeit);
+    }
+
+    /// Die Liste der installierten Apps nachziehen – nur auf der Seite Apps
+    /// und nur, wenn sich etwas geändert haben kann. „Offen“ stimmt immer.
+    fn apps_lesen(&mut self) {
+        // Ohne Profil (Tests) liest das Fenster nichts vom Datenträger: die
+        // Liste steht dann schon in der Sicht.
+        if self.profil.is_none() {
+            return;
+        }
+        if self.sicht.seite != Seite::Apps {
+            self.apps_veraltet = true;
+            return;
+        }
+        if self.apps_veraltet {
+            self.apps_veraltet = false;
+            self.sicht.apps = quiver_app::verknuepfung::liste()
+                .into_iter()
+                .map(|eintrag| {
+                    let d = &eintrag.app.datei;
+                    crate::modell::AppKarte {
+                        id: d.id.clone(),
+                        name: d.name.clone(),
+                        beschreibung: d.description.clone(),
+                        icon: d.icon.clone(),
+                        tools: d.tools.iter().map(|w| w.name.clone()).collect(),
+                        ordner: eintrag.ordner,
+                        im_startmenue: eintrag.im_startmenue,
+                        offen: false,
+                    }
+                })
+                .collect();
+        }
+        for karte in &mut self.sicht.apps {
+            karte.offen = self.apps.ist_offen(&karte.id);
+        }
+    }
+
+    /// Eine installierte App als eigenes Fenster öffnen: lesen, Zugang beim
+    /// Kern holen (frisches Token, nur im Speicher), Fenster auf.
+    fn app_oeffnen(&mut self, ctx: &egui::Context, id: &str) {
+        if self.apps.ist_offen(id) {
+            self.apps.nach_vorn(ctx, id);
+            return;
+        }
+        let ergebnis = quiver_app::verknuepfung::lesen(id).and_then(|app| {
+            let token = if app.datei.tools.is_empty() {
+                None
+            } else {
+                Some(
+                    self.kern
+                        .app_zugang(&app.datei.name)
+                        .map_err(|e| format!("{e:#}"))?,
+                )
+            };
+            let url = self.sicht.modell.endpunkt.clone();
+            self.apps.oeffnen(ctx, app, url, token)
+        });
+        if let Err(fehler) = ergebnis {
+            self.sicht.hinweis = Some(fehler);
+        }
+    }
+
+    /// Was die Seite Apps anstößt.
+    fn app_aktion(&mut self, ctx: &egui::Context, aktion: Aktion) {
+        use quiver_app::verknuepfung;
+        let sprache = self.sicht.sprache;
+        let name_von = |id: &str| {
+            verknuepfung::lesen(id)
+                .map(|app| app.datei.name)
+                .unwrap_or_else(|_| id.to_string())
+        };
+        let ergebnis: Result<Option<String>, String> = match aktion {
+            Aktion::AppOeffnen { id } => {
+                self.app_oeffnen(ctx, &id);
+                Ok(None)
+            }
+            Aktion::AppHinzufuegen => {
+                let pfad = self.sicht.datei.take().or_else(|| {
+                    rfd::FileDialog::new()
+                        .set_title(crate::texte::t(sprache, "apps.datei_waehlen"))
+                        .add_filter("Quiver-App", &["json"])
+                        .pick_file()
+                });
+                match pfad {
+                    None => Ok(None),
+                    Some(pfad) => std::fs::read_to_string(&pfad)
+                        .map_err(|e| format!("{}: {e}", pfad.display()))
+                        .and_then(|roh| {
+                            let app = quiver_app::paket::lesen(&roh)?;
+                            verknuepfung::installieren(
+                                &roh,
+                                None,
+                                verknuepfung::Start::UeberClient,
+                            )?;
+                            Ok(Some(crate::texte::tf(
+                                sprache,
+                                "apps.hinzugefuegt",
+                                &[&app.datei.name],
+                            )))
+                        }),
+                }
+            }
+            Aktion::AppInsStartmenue { id } => verknuepfung::ordner(&id)
+                .ok_or_else(|| "kein Datenordner".to_string())
+                .and_then(|ordner| {
+                    std::fs::read_to_string(ordner.join("app.json")).map_err(|e| e.to_string())
+                })
+                .and_then(|roh| {
+                    verknuepfung::installieren(&roh, None, verknuepfung::Start::UeberClient)?;
+                    Ok(Some(crate::texte::tf(
+                        sprache,
+                        "apps.verknuepft",
+                        &[&name_von(&id)],
+                    )))
+                }),
+            Aktion::AppOrdnerOeffnen { id } => {
+                if let Some(ordner) = verknuepfung::ordner(&id) {
+                    ctx.open_url(egui::OpenUrl::new_tab(format!(
+                        "file://{}",
+                        ordner.display()
+                    )));
+                }
+                Ok(None)
+            }
+            Aktion::AppEntfernen { id } => {
+                let name = name_von(&id);
+                verknuepfung::entfernen(&id)
+                    .map(|()| Some(crate::texte::tf(sprache, "apps.entfernt", &[&name])))
+            }
+            _ => Ok(None),
+        };
+        match ergebnis {
+            Ok(Some(text)) => self.sicht.ergebnis = Some(text),
+            Ok(None) => {}
+            Err(fehler) => self.sicht.hinweis = Some(fehler),
+        }
+        self.apps_veraltet = true;
     }
 
     /// Nach dem Tausch: den Hinweis kurz stehen lassen, dann schließen.
@@ -666,6 +841,8 @@ impl<K: KernZugang> eframe::App for Fenster<K> {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.verstecken_pflegen(ctx);
         self.befehle_ausfuehren(ctx);
+        // Die App-Fenster zeichnen sich mit – auch bei weggelegtem Fenster.
+        self.apps.zeichnen(ctx, self.sicht.thema);
         self.auftritt_pflegen();
         self.tray_pflegen();
     }

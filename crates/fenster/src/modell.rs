@@ -26,14 +26,16 @@ pub enum Seite {
     Verbindung,
     #[default]
     Tools,
+    Apps,
     Agenten,
     Protokoll,
 }
 
 impl Seite {
-    pub const ALLE: [Seite; 4] = [
+    pub const ALLE: [Seite; 5] = [
         Seite::Verbindung,
         Seite::Tools,
+        Seite::Apps,
         Seite::Agenten,
         Seite::Protokoll,
     ];
@@ -43,6 +45,7 @@ impl Seite {
         match self {
             Seite::Verbindung => "verbindung",
             Seite::Tools => "tools",
+            Seite::Apps => "apps",
             Seite::Agenten => "agenten",
             Seite::Protokoll => "protokoll",
         }
@@ -53,6 +56,7 @@ impl Seite {
         match self {
             Seite::Verbindung => "nav.verbindung",
             Seite::Tools => "nav.tools",
+            Seite::Apps => "nav.apps",
             Seite::Agenten => "nav.agenten",
             Seite::Protokoll => "nav.protokoll",
         }
@@ -63,6 +67,7 @@ impl Seite {
         match self {
             Seite::Verbindung => Icon::Stecker,
             Seite::Tools => Icon::Paket,
+            Seite::Apps => Icon::Apps,
             Seite::Agenten => Icon::Agent,
             Seite::Protokoll => Icon::Protokoll,
         }
@@ -412,6 +417,24 @@ pub struct Sicht {
     /// Der weggeklickte Fehlerbericht des Updates. Er steht nur im Speicher:
     /// ein Fehler überlebt den Neustart ohnehin nicht.
     pub geschlossener_update_fehler: Option<String>,
+    /// Die installierten Quiver-Apps – gelesen vom Fenster (Ablage der Apps),
+    /// nie von der Ansicht.
+    pub apps: Vec<AppKarte>,
+}
+
+/// Eine installierte Quiver-App, wie die Seite „Apps“ sie zeigt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppKarte {
+    pub id: String,
+    pub name: String,
+    pub beschreibung: String,
+    /// Lucide-Name des App-Icons.
+    pub icon: String,
+    pub tools: Vec<String>,
+    pub ordner: PathBuf,
+    pub im_startmenue: bool,
+    /// Gerade als eigenes Fenster offen?
+    pub offen: bool,
 }
 
 impl Sicht {
@@ -485,6 +508,7 @@ impl Sicht {
             fortschritt_seit: None,
             geschlossene_update_version: einstellungen.dismissed_update_version.clone(),
             geschlossener_update_fehler: None,
+            apps: Vec::new(),
         }
     }
 

@@ -17,6 +17,9 @@ quiver-client.workspace = true
 quiver-domain.workspace = true
 quiver-protocol.workspace = true
 quiver-oberflaeche.workspace = true
+# Quiver-Apps (A2UI): Renderer und Laufzeit, die Apps öffnen als eigene
+# Fenster im Client (siehe `src/apps.rs`).
+quiver-app.workspace = true
 # `clipboard` ist zusätzlich zu den in der Aufgabe genannten Merkmalen dabei:
 # ohne es landet „Kopieren" (Endpunkt, Token, Schnipsel) nicht in der
 # Zwischenablage des Systems.
