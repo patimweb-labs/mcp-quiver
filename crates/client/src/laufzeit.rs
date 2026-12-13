@@ -196,7 +196,7 @@ pub async fn schluessel_schreiben(
 /// Die Umgebungsvariablen, die ein Werkzeug erben darf. Alles andere – und
 /// damit jeder Fremdschlüssel, jedes Cloud-Token der Shell – bleibt draußen.
 /// Zusätzlich gelten Präfixe (siehe [`UMGEBUNG_PRAEFIXE`]).
-pub const UMGEBUNG_ERLAUBT: [&str; 24] = [
+pub const UMGEBUNG_ERLAUBT: [&str; 27] = [
     "PATH",
     "HOME",
     "USER",
@@ -221,6 +221,12 @@ pub const UMGEBUNG_ERLAUBT: [&str; 24] = [
     "no_proxy",
     "all_proxy",
     "SSL_CERT_FILE",
+    // Die Anzeige unter Linux: ohne sie kann ein Werkzeug kein Fenster
+    // öffnen – etwa den Browser beim Einrichten (quiver-browser) oder bei
+    // einer Anmeldung. Kein Geheimnis, nur Adressen der Sitzung.
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
 ];
 
 /// Präfixe, die ein Werkzeug erben darf: Sprache, XDG-Ordner und die
@@ -1102,6 +1108,10 @@ mod tests {
         assert!(umgebung_erlaubt("XDG_RUNTIME_DIR"));
         assert!(umgebung_erlaubt("HTTPS_PROXY"));
         assert!(umgebung_erlaubt("SystemRoot"));
+        // Die Anzeige: ein Werkzeug darf ein Fenster öffnen (Browser).
+        assert!(umgebung_erlaubt("DISPLAY"));
+        assert!(umgebung_erlaubt("WAYLAND_DISPLAY"));
+        assert!(umgebung_erlaubt("XAUTHORITY"));
         // Nicht dabei: was der User sonst in der Shell hat.
         assert!(umgebung_erlaubt_auf("Path", true));
         assert!(umgebung_erlaubt_auf("systemroot", true));
