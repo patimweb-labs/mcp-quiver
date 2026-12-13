@@ -8,6 +8,13 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.17.3](https://github.com/patimweb-labs/mcp-quiver/compare/v0.17.2...v0.17.3) (2026-12-13)
+
+
+### Behoben
+
+* **client:** Werkzeuge erben DISPLAY, WAYLAND_DISPLAY und XAUTHORITY ([#99](https://github.com/patimweb-labs/mcp-quiver/issues/99)) ([1e10a3f](https://github.com/patimweb-labs/mcp-quiver/commit/1e10a3f4e27e2a284219d06d2726c6b2df59a45c))
+
 ## [0.17.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.17.1...v0.17.2) (2026-12-12)
 
 

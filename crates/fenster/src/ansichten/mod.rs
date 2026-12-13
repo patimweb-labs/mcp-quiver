@@ -5,6 +5,7 @@
 //! das Modell, zeichnet und legt Aktionen ab — rechnen tut sie nicht.
 
 pub mod agenten;
+pub mod apps;
 pub mod dialog;
 pub mod kopf;
 pub mod protokoll;

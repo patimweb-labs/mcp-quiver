@@ -1,0 +1,1012 @@
+{
+  "quiverApp": 1,
+  "id": "mini-mail",
+  "name": "Mini-Mail",
+  "description": "Kleiner E-Mail-Client, nur über Quiver",
+  "icon": "mail",
+  "tools": [
+    {
+      "name": "email__email_list_mailboxes",
+      "mode": "read"
+    },
+    {
+      "name": "email__email_fetch",
+      "mode": "read"
+    },
+    {
+      "name": "email__email_search",
+      "mode": "read"
+    },
+    {
+      "name": "email__email_read",
+      "mode": "read"
+    },
+    {
+      "name": "email__email_send",
+      "mode": "act"
+    },
+    {
+      "name": "email__email_draft_reply",
+      "mode": "act"
+    }
+  ],
+  "onOpen": [
+    "ordner",
+    "liste"
+  ],
+  "actions": {
+    "ordner": [
+      {
+        "call": "email__email_list_mailboxes",
+        "into": "/mailboxes",
+        "extract": {
+          "regex": "(?m)^- (?P<name>.+?) \\((?P<attrs>[^()]*)\\)$",
+          "all": true
+        }
+      }
+    ],
+    "liste": [
+      {
+        "call": "email__email_fetch",
+        "args": {
+          "mailbox": {
+            "@path": "/mailbox"
+          },
+          "unseen": {
+            "@path": "/onlyUnread"
+          },
+          "limit": 50
+        },
+        "into": "/messages",
+        "extract": {
+          "regex": "(?m)^(?:\\[(?P<unread>ungelesen|gelesen)\\] )?\\[UID:(?P<uid>\\d+)\\] (?P<from>.*?) – „(?P<subject>.*)“ \\((?P<date>[^()]*)\\)$",
+          "all": true,
+          "types": {
+            "uid": "number",
+            "unread": {
+              "equals": "ungelesen"
+            }
+          }
+        }
+      }
+    ],
+    "ordnerWaehlen": [
+      {
+        "set": "/mailbox",
+        "value": {
+          "@context": "name"
+        }
+      },
+      {
+        "set": "/message",
+        "value": null
+      },
+      {
+        "set": "/selected",
+        "value": null
+      },
+      {
+        "run": "liste"
+      }
+    ],
+    "suchen": [
+      {
+        "call": "email__email_search",
+        "args": {
+          "mailbox": {
+            "@path": "/mailbox"
+          },
+          "subject": {
+            "@path": "/query"
+          },
+          "limit": 50
+        },
+        "into": "/messages",
+        "extract": {
+          "regex": "(?m)^(?:\\[(?P<unread>ungelesen|gelesen)\\] )?\\[UID:(?P<uid>\\d+)\\] (?P<from>.*?) – „(?P<subject>.*)“ \\((?P<date>[^()]*)\\)$",
+          "all": true,
+          "types": {
+            "uid": "number",
+            "unread": {
+              "equals": "ungelesen"
+            }
+          }
+        }
+      }
+    ],
+    "oeffnen": [
+      {
+        "set": "/selected",
+        "value": {
+          "@context": "uid"
+        }
+      },
+      {
+        "set": "/reply/open",
+        "value": false
+      },
+      {
+        "call": "email__email_read",
+        "args": {
+          "uid": {
+            "@context": "uid"
+          },
+          "mailbox": {
+            "@path": "/mailbox"
+          },
+          "max_chars": 0
+        },
+        "into": "/message",
+        "extract": {
+          "regex": "(?s)^UID: (?P<uid>\\d+)\\nVon: (?P<from>[^\\n]*)\\nAn: (?P<to>[^\\n]*)\\nCC: (?P<cc>[^\\n]*)\\nDatum: (?P<date>[^\\n]*)\\nBetreff: (?P<subject>[^\\n]*)\\n\\n(?:\\[Daten\\][^\\n]*\\n)?(?:--- Text ---\\n)?(?P<body>.*)$",
+          "types": {
+            "uid": "number"
+          }
+        }
+      }
+    ],
+    "neu": [
+      {
+        "set": "/compose",
+        "value": {
+          "open": true,
+          "to": "",
+          "cc": "",
+          "subject": "",
+          "body": ""
+        }
+      }
+    ],
+    "abbrechen": [
+      {
+        "set": "/compose/open",
+        "value": false
+      },
+      {
+        "set": "/reply/open",
+        "value": false
+      }
+    ],
+    "senden": [
+      {
+        "call": "email__email_send",
+        "args": {
+          "to": {
+            "@path": "/compose/to"
+          },
+          "cc": {
+            "@path": "/compose/cc"
+          },
+          "subject": {
+            "@path": "/compose/subject"
+          },
+          "body": {
+            "@path": "/compose/body"
+          }
+        },
+        "done": "Gesendet."
+      },
+      {
+        "set": "/compose/open",
+        "value": false
+      }
+    ],
+    "antworten": [
+      {
+        "set": "/reply",
+        "value": {
+          "open": true,
+          "body": ""
+        }
+      }
+    ],
+    "entwurfSpeichern": [
+      {
+        "call": "email__email_draft_reply",
+        "args": {
+          "uid": {
+            "@path": "/selected"
+          },
+          "mailbox": {
+            "@path": "/mailbox"
+          },
+          "body": {
+            "@path": "/reply/body"
+          }
+        },
+        "done": "Entwurf gespeichert."
+      },
+      {
+        "set": "/reply/open",
+        "value": false
+      }
+    ],
+    "aktualisieren": [
+      {
+        "run": "ordner"
+      },
+      {
+        "run": "liste"
+      }
+    ]
+  },
+  "surface": {
+    "surfaceId": "mini-mail",
+    "catalogId": "https://weppelmann.de/quiver/a2ui/v1/catalog.json",
+    "dataModel": {
+      "mailbox": "INBOX",
+      "onlyUnread": false,
+      "query": "",
+      "mailboxes": [],
+      "messages": [],
+      "compose": {
+        "open": false,
+        "to": "",
+        "cc": "",
+        "subject": "",
+        "body": ""
+      },
+      "reply": {
+        "open": false,
+        "body": ""
+      }
+    },
+    "components": [
+      {
+        "id": "root",
+        "component": "Column",
+        "gap": "md",
+        "children": [
+          "kopf",
+          "haupt"
+        ]
+      },
+      {
+        "id": "kopf",
+        "component": "Row",
+        "gap": "md",
+        "children": [
+          "logo",
+          "titel",
+          "suchfeld",
+          "ungelesen",
+          "aktualisieren",
+          "neuKnopf"
+        ]
+      },
+      {
+        "id": "logo",
+        "component": "Icon",
+        "name": "mail",
+        "tone": "accent",
+        "size": "xl"
+      },
+      {
+        "id": "titel",
+        "component": "Column",
+        "gap": "none",
+        "weight": 1,
+        "children": [
+          "titelText",
+          "titelOrdner"
+        ]
+      },
+      {
+        "id": "titelText",
+        "component": "Text",
+        "variant": "h3",
+        "text": "Mini-Mail"
+      },
+      {
+        "id": "titelOrdner",
+        "component": "Text",
+        "variant": "caption",
+        "text": {
+          "@call": "pick",
+          "args": {
+            "value": {
+              "@path": "/mailbox"
+            },
+            "map": {
+              "INBOX": "Posteingang"
+            },
+            "default": {
+              "@path": "/mailbox"
+            }
+          }
+        },
+        "maxLines": 1
+      },
+      {
+        "id": "suchfeld",
+        "component": "TextField",
+        "placeholder": "Betreff suchen …",
+        "icon": "search",
+        "width": "md",
+        "value": {
+          "@path": "/query"
+        },
+        "action": {
+          "event": {
+            "name": "suchen"
+          }
+        }
+      },
+      {
+        "id": "ungelesen",
+        "component": "CheckBox",
+        "variant": "switch",
+        "label": "Nur ungelesen",
+        "value": {
+          "@path": "/onlyUnread"
+        },
+        "action": {
+          "event": {
+            "name": "liste"
+          }
+        }
+      },
+      {
+        "id": "aktualisieren",
+        "component": "Button",
+        "variant": "borderless",
+        "icon": "refresh-cw",
+        "tooltip": "Aktualisieren",
+        "action": {
+          "event": {
+            "name": "aktualisieren"
+          }
+        }
+      },
+      {
+        "id": "neuKnopf",
+        "component": "Button",
+        "variant": "primary",
+        "icon": "pencil",
+        "label": "Neue Nachricht",
+        "action": {
+          "event": {
+            "name": "neu"
+          }
+        }
+      },
+      {
+        "id": "haupt",
+        "component": "Row",
+        "weight": 1,
+        "children": [
+          "ordnerBereich",
+          "listenBereich",
+          "ansicht"
+        ]
+      },
+      {
+        "id": "ordnerBereich",
+        "component": "Column",
+        "weight": 1,
+        "surface": "panel",
+        "gap": "xs",
+        "children": [
+          "ordnerTitel",
+          "ordnerListe"
+        ]
+      },
+      {
+        "id": "ordnerTitel",
+        "component": "Text",
+        "variant": "overline",
+        "text": "Postfächer"
+      },
+      {
+        "id": "ordnerListe",
+        "component": "List",
+        "gap": "none",
+        "emptyText": "Lade Postfächer …",
+        "emptyIcon": "folder",
+        "children": {
+          "path": "/mailboxes",
+          "componentId": "ordnerZeile"
+        }
+      },
+      {
+        "id": "ordnerZeile",
+        "component": "NavItem",
+        "label": {
+          "@call": "pick",
+          "args": {
+            "value": {
+              "@path": "name"
+            },
+            "map": {
+              "INBOX": "Posteingang",
+              "Drafts": "Entwürfe",
+              "Sent": "Gesendet",
+              "Sent Messages": "Gesendet",
+              "Trash": "Papierkorb",
+              "Deleted Messages": "Papierkorb",
+              "Archive": "Archiv",
+              "Archives": "Archiv",
+              "Junk": "Spam"
+            },
+            "default": {
+              "@path": "name"
+            }
+          }
+        },
+        "icon": {
+          "@call": "pick",
+          "args": {
+            "value": {
+              "@path": "name"
+            },
+            "map": {
+              "INBOX": "inbox",
+              "Sent": "send",
+              "Gesendet": "send",
+              "Sent Messages": "send",
+              "Drafts": "file-text",
+              "Entwürfe": "file-text",
+              "Trash": "trash-2",
+              "Papierkorb": "trash-2",
+              "Deleted Messages": "trash-2",
+              "Junk": "circle-alert",
+              "Spam": "circle-alert",
+              "Archive": "archive",
+              "Archiv": "archive"
+            },
+            "default": "folder"
+          }
+        },
+        "selected": {
+          "@call": "equals",
+          "args": {
+            "a": {
+              "@path": "name"
+            },
+            "b": {
+              "@path": "/mailbox"
+            }
+          }
+        },
+        "action": {
+          "event": {
+            "name": "ordnerWaehlen",
+            "context": {
+              "name": {
+                "@path": "name"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "listenBereich",
+        "component": "Column",
+        "weight": 2,
+        "gap": "none",
+        "children": [
+          "nachrichtenListe"
+        ]
+      },
+      {
+        "id": "nachrichtenListe",
+        "component": "List",
+        "gap": "none",
+        "divider": true,
+        "emptyText": "Keine Nachrichten in diesem Ordner.",
+        "emptyIcon": "inbox",
+        "children": {
+          "path": "/messages",
+          "componentId": "nachrichtZeile"
+        }
+      },
+      {
+        "id": "nachrichtZeile",
+        "component": "Button",
+        "variant": "borderless",
+        "child": "nachrichtInhalt",
+        "selected": {
+          "@call": "equals",
+          "args": {
+            "a": {
+              "@path": "uid"
+            },
+            "b": {
+              "@path": "/selected"
+            }
+          }
+        },
+        "action": {
+          "event": {
+            "name": "oeffnen",
+            "context": {
+              "uid": {
+                "@path": "uid"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nachrichtInhalt",
+        "component": "Row",
+        "gap": "md",
+        "align": "top",
+        "children": [
+          "nAvatar",
+          "nText",
+          "nPunkt"
+        ]
+      },
+      {
+        "id": "nAvatar",
+        "component": "Avatar",
+        "name": {
+          "@path": "from"
+        }
+      },
+      {
+        "id": "nText",
+        "component": "Column",
+        "gap": "none",
+        "weight": 1,
+        "children": [
+          "nVon",
+          "nBetreff",
+          "nDatum"
+        ]
+      },
+      {
+        "id": "nVon",
+        "component": "Text",
+        "maxLines": 1,
+        "strong": {
+          "@path": "unread"
+        },
+        "text": {
+          "@path": "from"
+        }
+      },
+      {
+        "id": "nBetreff",
+        "component": "Text",
+        "maxLines": 1,
+        "text": {
+          "@path": "subject"
+        },
+        "tone": {
+          "@call": "if",
+          "args": {
+            "condition": {
+              "@path": "unread"
+            },
+            "then": "default",
+            "else": "muted"
+          }
+        }
+      },
+      {
+        "id": "nDatum",
+        "component": "Text",
+        "variant": "caption",
+        "maxLines": 1,
+        "text": {
+          "@path": "date"
+        }
+      },
+      {
+        "id": "nPunkt",
+        "component": "Icon",
+        "name": "dot",
+        "tone": "accent",
+        "size": "2xl",
+        "visible": {
+          "@path": "unread"
+        }
+      },
+      {
+        "id": "ansicht",
+        "component": "Column",
+        "weight": 4,
+        "gap": "lg",
+        "children": [
+          "leer",
+          "nachricht",
+          "verfassen"
+        ]
+      },
+      {
+        "id": "leer",
+        "component": "Column",
+        "align": "center",
+        "padding": "xl",
+        "gap": "sm",
+        "children": [
+          "leerIcon",
+          "leerTitel",
+          "leerText"
+        ],
+        "visible": {
+          "@call": "and",
+          "args": {
+            "values": [
+              {
+                "@call": "not",
+                "args": {
+                  "value": {
+                    "@path": "/message"
+                  }
+                }
+              },
+              {
+                "@call": "not",
+                "args": {
+                  "value": {
+                    "@path": "/compose/open"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "leerIcon",
+        "component": "Icon",
+        "name": "mail-open",
+        "size": "2xl",
+        "tone": "faint"
+      },
+      {
+        "id": "leerTitel",
+        "component": "Text",
+        "variant": "h3",
+        "text": "Keine Nachricht gewählt"
+      },
+      {
+        "id": "leerText",
+        "component": "Text",
+        "variant": "caption",
+        "text": "Wähle links eine Nachricht, um sie hier zu lesen."
+      },
+      {
+        "id": "nachricht",
+        "component": "Column",
+        "gap": "lg",
+        "children": [
+          "mKopf",
+          "mTrenner",
+          "mText",
+          "antwort"
+        ],
+        "visible": {
+          "@call": "and",
+          "args": {
+            "values": [
+              {
+                "@path": "/message"
+              },
+              {
+                "@call": "not",
+                "args": {
+                  "value": {
+                    "@path": "/compose/open"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "mKopf",
+        "component": "Column",
+        "gap": "md",
+        "children": [
+          "mBetreff",
+          "mAbsender",
+          "mKnoepfe"
+        ]
+      },
+      {
+        "id": "mBetreff",
+        "component": "Text",
+        "variant": "h2",
+        "text": {
+          "@path": "/message/subject"
+        }
+      },
+      {
+        "id": "mAbsender",
+        "component": "Row",
+        "gap": "md",
+        "children": [
+          "mAvatar",
+          "mWer",
+          "mDatum"
+        ]
+      },
+      {
+        "id": "mAvatar",
+        "component": "Avatar",
+        "size": "lg",
+        "name": {
+          "@path": "/message/from"
+        }
+      },
+      {
+        "id": "mWer",
+        "component": "Column",
+        "gap": "none",
+        "weight": 1,
+        "children": [
+          "mVon",
+          "mAn"
+        ]
+      },
+      {
+        "id": "mVon",
+        "component": "Text",
+        "strong": true,
+        "maxLines": 1,
+        "text": {
+          "@path": "/message/from"
+        }
+      },
+      {
+        "id": "mAn",
+        "component": "Text",
+        "variant": "caption",
+        "maxLines": 1,
+        "text": {
+          "@call": "formatString",
+          "args": {
+            "value": "an ${/message/to}"
+          }
+        }
+      },
+      {
+        "id": "mDatum",
+        "component": "Text",
+        "variant": "caption",
+        "text": {
+          "@path": "/message/date"
+        }
+      },
+      {
+        "id": "mKnoepfe",
+        "component": "Row",
+        "gap": "sm",
+        "children": [
+          "antwortenKnopf"
+        ]
+      },
+      {
+        "id": "antwortenKnopf",
+        "component": "Button",
+        "icon": "reply",
+        "label": "Antwort entwerfen",
+        "action": {
+          "event": {
+            "name": "antworten"
+          }
+        }
+      },
+      {
+        "id": "mTrenner",
+        "component": "Divider"
+      },
+      {
+        "id": "mText",
+        "component": "Text",
+        "text": {
+          "@path": "/message/body"
+        }
+      },
+      {
+        "id": "antwort",
+        "component": "Card",
+        "variant": "accent",
+        "icon": "reply",
+        "title": "Antwort",
+        "subtitle": "Wird als Entwurf im Postfach gespeichert, nicht gesendet.",
+        "child": "aInhalt",
+        "visible": {
+          "@path": "/reply/open"
+        }
+      },
+      {
+        "id": "aInhalt",
+        "component": "Column",
+        "children": [
+          "aText",
+          "aKnoepfe"
+        ]
+      },
+      {
+        "id": "aText",
+        "component": "TextField",
+        "variant": "longText",
+        "width": "full",
+        "placeholder": "Deine Antwort …",
+        "value": {
+          "@path": "/reply/body"
+        }
+      },
+      {
+        "id": "aKnoepfe",
+        "component": "Row",
+        "justify": "end",
+        "children": [
+          "aAbbrechen",
+          "aSpeichern"
+        ]
+      },
+      {
+        "id": "aAbbrechen",
+        "component": "Button",
+        "variant": "borderless",
+        "label": "Verwerfen",
+        "action": {
+          "event": {
+            "name": "abbrechen"
+          }
+        }
+      },
+      {
+        "id": "aSpeichern",
+        "component": "Button",
+        "variant": "primary",
+        "icon": "file-text",
+        "label": "Als Entwurf speichern",
+        "checks": [
+          {
+            "@call": "not",
+            "args": {
+              "value": {
+                "@call": "isEmpty",
+                "args": {
+                  "value": {
+                    "@path": "/reply/body"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "action": {
+          "event": {
+            "name": "entwurfSpeichern"
+          }
+        }
+      },
+      {
+        "id": "verfassen",
+        "component": "Card",
+        "icon": "pencil",
+        "title": "Neue Nachricht",
+        "child": "vInhalt",
+        "visible": {
+          "@path": "/compose/open"
+        }
+      },
+      {
+        "id": "vInhalt",
+        "component": "Column",
+        "children": [
+          "vAn",
+          "vCc",
+          "vBetreff",
+          "vText",
+          "vKnoepfe"
+        ]
+      },
+      {
+        "id": "vAn",
+        "component": "TextField",
+        "label": "An",
+        "icon": "user",
+        "width": "full",
+        "placeholder": "name@firma.de",
+        "value": {
+          "@path": "/compose/to"
+        },
+        "checks": [
+          {
+            "@call": "email",
+            "args": {
+              "value": {
+                "@path": "/compose/to"
+              }
+            }
+          }
+        ],
+        "errorText": "Bitte eine gültige Adresse eingeben."
+      },
+      {
+        "id": "vCc",
+        "component": "TextField",
+        "label": "CC",
+        "icon": "users",
+        "width": "full",
+        "value": {
+          "@path": "/compose/cc"
+        }
+      },
+      {
+        "id": "vBetreff",
+        "component": "TextField",
+        "label": "Betreff",
+        "width": "full",
+        "value": {
+          "@path": "/compose/subject"
+        }
+      },
+      {
+        "id": "vText",
+        "component": "TextField",
+        "label": "Nachricht",
+        "variant": "longText",
+        "width": "full",
+        "value": {
+          "@path": "/compose/body"
+        }
+      },
+      {
+        "id": "vKnoepfe",
+        "component": "Row",
+        "justify": "end",
+        "children": [
+          "vAbbrechen",
+          "vSenden"
+        ]
+      },
+      {
+        "id": "vAbbrechen",
+        "component": "Button",
+        "variant": "borderless",
+        "label": "Verwerfen",
+        "action": {
+          "event": {
+            "name": "abbrechen"
+          }
+        }
+      },
+      {
+        "id": "vSenden",
+        "component": "Button",
+        "variant": "primary",
+        "icon": "send",
+        "label": "Senden",
+        "checks": [
+          {
+            "@call": "email",
+            "args": {
+              "value": {
+                "@path": "/compose/to"
+              }
+            }
+          },
+          {
+            "@call": "not",
+            "args": {
+              "value": {
+                "@call": "isEmpty",
+                "args": {
+                  "value": {
+                    "@path": "/compose/subject"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "action": {
+          "event": {
+            "name": "senden"
+          }
+        }
+      }
+    ]
+  }
+}

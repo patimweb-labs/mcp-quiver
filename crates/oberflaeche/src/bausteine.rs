@@ -267,6 +267,7 @@ pub enum Icon {
     Ordner,
     Herunterladen,
     Extern,
+    Apps,
 }
 
 impl Icon {
@@ -306,6 +307,7 @@ impl Icon {
             Icon::Ordner => egui::include_image!("../icons/ordner.svg"),
             Icon::Herunterladen => egui::include_image!("../icons/herunterladen.svg"),
             Icon::Extern => egui::include_image!("../icons/external.svg"),
+            Icon::Apps => egui::include_image!("../icons/layout_grid.svg"),
         }
     }
 

@@ -5191,6 +5191,27 @@ impl Kern {
         Ok(token)
     }
 
+    /// Zugang für eine Quiver-App, die der Client selbst öffnet: ein Agent
+    /// „App · <Name>“, bei jedem Öffnen mit frischem Token. Das Token lebt nur
+    /// im Speicher des Fensters – gespeichert wird wie immer nur der Hash, und
+    /// in der Agentenliste steht sichtbar, welche App Zugang hat.
+    pub async fn app_zugang(&self, app_name: &str) -> anyhow::Result<String> {
+        let name = format!("App · {}", app_name.trim());
+        let vorhanden = {
+            let stand = self.innen.stand();
+            let schluessel = name.trim().to_lowercase();
+            stand
+                .agenten
+                .iter()
+                .find(|agent| agent.name.trim().to_lowercase() == schluessel)
+                .map(|agent| agent.id.clone())
+        };
+        match vorhanden {
+            Some(id) => self.agent_token_erneuern(&id).await,
+            None => self.agent_koppeln(&name).await,
+        }
+    }
+
     /// Einem Agenten den Zugang nehmen.
     pub async fn agent_entfernen(&self, id: &str) -> anyhow::Result<()> {
         {

@@ -101,7 +101,7 @@ pub fn sitzung_aus(lesen: impl Fn(&str) -> Option<String>) -> (bool, bool) {
 }
 
 /// Was das Fenster tun soll.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Befehl {
     /// Fenster zeigen und in den Vordergrund holen.
     Zeigen,
@@ -112,6 +112,9 @@ pub enum Befehl {
     /// Sofort beim Server nachfragen, ob es neue Programme gibt (Nachtrag zu
     /// Aufgabe 37).
     ToolsAktualisieren,
+    /// Eine installierte Quiver-App öffnen (`quiver --app <id>`, auch über
+    /// die zweite Instanz). Die Kennung ist geprüft.
+    AppOeffnen(String),
 }
 
 /// Was das Tray-Menü zeigt und wohin seine Klicks gehen. Geteilt zwischen

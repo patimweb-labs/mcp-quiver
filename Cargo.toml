@@ -8,10 +8,11 @@ members = [
     "crates/client",
     "crates/oberflaeche",
     "crates/fenster",
+    "crates/app",
 ]
 
 [workspace.package]
-version = "0.17.2"
+version = "0.17.3"
 edition = "2021"
 license = "MIT"
 # Diese Kisten sind eine Anwendung, keine Bibliothek für crates.io: sie werden
@@ -26,6 +27,7 @@ quiver-bibliothek = { path = "crates/bibliothek" }
 quiver-protocol = { path = "crates/protocol" }
 quiver-client = { path = "crates/client" }
 quiver-oberflaeche = { path = "crates/oberflaeche" }
+quiver-app = { path = "crates/app", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 # `preserve_order`: die Reihenfolge der Schlüssel bleibt, wie sie entsteht.

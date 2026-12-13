@@ -648,6 +648,38 @@ async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
     p.kern.beenden().await;
 }
 
+/// Eine App, die der Client öffnet, bekommt einen sichtbaren Agenten
+/// „App · <Name>“ – beim zweiten Öffnen derselbe, mit neuem Token.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn eine_app_bekommt_einen_eigenen_agenten_mit_frischem_token() {
+    let p = Pruefung::neu().await;
+    let erstes = p.kern.app_zugang("Mini-Mail").await.expect("Zugang");
+    let zweites = p.kern.app_zugang(" Mini-Mail ").await.expect("wieder");
+    assert_ne!(erstes, zweites, "jedes Öffnen bringt ein neues Token");
+    let agenten = p.kern.modell().borrow().agenten.clone();
+    assert_eq!(agenten.len(), 1, "kein zweiter Agent für dieselbe App");
+    assert_eq!(agenten[0].name, "App · Mini-Mail");
+
+    let endpunkt = p.endpunkt();
+    let status = |token: String| {
+        let http = p.http.clone();
+        let endpunkt = endpunkt.clone();
+        async move {
+            http.post(&endpunkt)
+                .bearer_auth(token)
+                .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+                .send()
+                .await
+                .expect("Endpunkt erreichbar")
+                .status()
+        }
+    };
+    assert_eq!(status(erstes).await, reqwest::StatusCode::UNAUTHORIZED);
+    assert_ne!(status(zweites).await, reqwest::StatusCode::UNAUTHORIZED);
+
+    p.kern.beenden().await;
+}
+
 /// Teil A: jeder Agent nur einmal, aber ein neues Token auf Wunsch.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn agent_nur_einmal_koppeln_und_token_erneuern() {

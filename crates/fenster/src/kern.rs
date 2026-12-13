@@ -127,6 +127,15 @@ impl KernZugang for EchterKern {
         self.kern.tools_aktualisieren()
     }
 
+    fn app_zugang(&self, app_name: &str) -> anyhow::Result<String> {
+        // Kurz: Hash bilden und den Stand speichern. Der Aufruf kommt aus dem
+        // Fenster-Faden, nicht aus der Laufzeit des Kerns.
+        let kern = self.kern.clone();
+        let name = app_name.to_string();
+        self.laufzeit
+            .block_on(async move { kern.app_zugang(&name).await })
+    }
+
     fn ausfuehren(&self, aktion: Aktion) {
         let kern = self.kern.clone();
         let meldungen = self.meldungen.clone();
@@ -250,6 +259,12 @@ impl KernZugang for EchterKern {
                 // Den Browser öffnet, weglegen und beenden tut das Fenster
                 // selbst (siehe `Fenster::bild`): hier gibt es nichts zu tun.
                 Aktion::LinkOeffnen(_) | Aktion::InDenTray | Aktion::Beenden => Ok(()),
+                // Apps verwaltet das Fenster selbst (`Fenster::app_aktion`).
+                Aktion::AppOeffnen { .. }
+                | Aktion::AppHinzufuegen
+                | Aktion::AppInsStartmenue { .. }
+                | Aktion::AppOrdnerOeffnen { .. }
+                | Aktion::AppEntfernen { .. } => Ok(()),
                 // Protokoll (Aufgabe 17).
                 Aktion::ProtokollLeeren => kern.protokoll_leeren().map(|()| {
                     meldungen

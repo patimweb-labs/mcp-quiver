@@ -1334,5 +1334,69 @@
   "verbindung.anfrage_erneut": {
     "de": "Erneut anfragen",
     "en": "Ask again"
+  },
+  "nav.apps": {
+    "de": "Apps",
+    "en": "Apps"
+  },
+  "apps.sub": {
+    "de": "Kleine Programme, die ein Agent für dich gebaut hat. Sie laufen als eigene Fenster und nutzen nur Quiver – Zugangsdaten bleiben hier.",
+    "en": "Small programs an agent built for you. They run in their own windows and use only Quiver – credentials stay here."
+  },
+  "apps.hinzufuegen": {
+    "de": "App hinzufügen",
+    "en": "Add app"
+  },
+  "apps.oeffnen": {
+    "de": "Öffnen",
+    "en": "Open"
+  },
+  "apps.startmenue": {
+    "de": "Ins Startmenü",
+    "en": "Add to menu"
+  },
+  "apps.im_startmenue": {
+    "de": "im Startmenü",
+    "en": "in menu"
+  },
+  "apps.ordner": {
+    "de": "Ordner",
+    "en": "Folder"
+  },
+  "apps.entfernen": {
+    "de": "Entfernen",
+    "en": "Remove"
+  },
+  "apps.tools": {
+    "de": "{} Tools",
+    "en": "{} tools"
+  },
+  "apps.leer": {
+    "de": "Noch keine Apps",
+    "en": "No apps yet"
+  },
+  "apps.leer_text": {
+    "de": "Bitte einen Agenten, dir eine App zu bauen – er findet die Anleitung über das Tool quiver__programm_anleitung. Oder füge eine App-Datei (app.json) hinzu.",
+    "en": "Ask an agent to build you an app – it finds the guide via the tool quiver__programm_anleitung. Or add an app file (app.json)."
+  },
+  "apps.datei_waehlen": {
+    "de": "App-Datei wählen",
+    "en": "Choose app file"
+  },
+  "apps.hinzugefuegt": {
+    "de": "„{}“ ist installiert.",
+    "en": "“{}” is installed."
+  },
+  "apps.entfernt": {
+    "de": "„{}“ ist entfernt.",
+    "en": "“{}” was removed."
+  },
+  "apps.verknuepft": {
+    "de": "„{}“ steht im Startmenü.",
+    "en": "“{}” is in the menu."
+  },
+  "apps.offen": {
+    "de": "offen",
+    "en": "open"
   }
 }

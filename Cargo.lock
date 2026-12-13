@@ -4896,8 +4896,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "quiver-app"
+version = "0.17.3"
+dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
+ "eframe",
+ "egui_extras",
+ "egui_kittest",
+ "quiver-oberflaeche",
+ "regex",
+ "resvg",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows",
+]
+
+[[package]]
 name = "quiver-bibliothek"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "quiver-domain",
  "serde",
@@ -4907,7 +4928,7 @@ dependencies = [
 
 [[package]]
 name = "quiver-client"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "anyhow",
  "argon2",
@@ -4923,6 +4944,7 @@ dependencies = [
  "jsonwebtoken",
  "keyring",
  "open",
+ "quiver-app",
  "quiver-domain",
  "quiver-protocol",
  "quiver-server",
@@ -4945,7 +4967,7 @@ dependencies = [
 
 [[package]]
 name = "quiver-domain"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "hex",
  "serde",
@@ -4956,7 +4978,7 @@ dependencies = [
 
 [[package]]
 name = "quiver-fenster"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "anyhow",
  "eframe",
@@ -4964,6 +4986,7 @@ dependencies = [
  "ksni",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "quiver-app",
  "quiver-client",
  "quiver-domain",
  "quiver-oberflaeche",
@@ -4981,7 +5004,7 @@ dependencies = [
 
 [[package]]
 name = "quiver-oberflaeche"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "egui",
  "egui_extras",
@@ -4992,7 +5015,7 @@ dependencies = [
 
 [[package]]
 name = "quiver-protocol"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "quiver-domain",
  "serde",
@@ -5001,7 +5024,7 @@ dependencies = [
 
 [[package]]
 name = "quiver-server"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "anyhow",
  "argon2",

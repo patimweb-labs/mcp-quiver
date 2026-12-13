@@ -7,6 +7,8 @@
 //! * `--background` (weiter auch `--hintergrund`): nur Tray und Kern; das
 //!   Fenster öffnet sich auf Wunsch
 //! * `--headless`: nur der Kern, ohne Fenster und ohne Tray, bis Strg+C
+//! * `--app <id>`: eine installierte Quiver-App als eigenes Fenster öffnen –
+//!   in der laufenden Instanz, sonst startet quiver weggelegt und öffnet sie
 //! * `--autostart-an`, `--autostart-aus`, `--autostart-stand`: den Autostart
 //!   setzen bzw. melden und enden, ohne Fenster und ohne Kern (Skripte, CI,
 //!   Fehlersuche)
@@ -55,12 +57,28 @@ fn main() -> anyhow::Result<()> {
     if let Some(auftrag) = argumente.autostart {
         return autostart_auftrag(auftrag);
     }
+    // Der Prozess einer Quiver-App: kein Kern, keine Profilsperre – nur das
+    // Fenster der App, mit dem Zugang aus stdin.
+    if let Some(id) = &argumente.app_fenster {
+        return app_fenster(&konfig.profil, id);
+    }
     // Nur eine Instanz je Profil (Paket 3): Läuft schon eine, zeigt sie ihr
     // Fenster und dieser Start endet. Erkannt wird sie an der Sperrdatei im
     // Profil; der Port darin ist nur zum Zeigen da. Geprüft wird **vor** dem
     // Umzug der Namen – eine laufende alte Fassung hält noch die alten
     // Sperrdateien.
-    if !argumente.kopflos && instanz::zeigen_anfordern(&konfig.profil).is_ok() {
+    // `--app <id>`: läuft quiver schon, öffnet die App dort. Sonst startet
+    // quiver weggelegt (nur Tray) und öffnet die App selbst.
+    let app = argumente
+        .app
+        .clone()
+        .filter(|id| quiver_app::verknuepfung::gueltige_id(id));
+    if let Some(id) = &app {
+        if instanz::app_anfordern(&konfig.profil, id).is_ok() {
+            EndeGrund::ZweiteInstanz.protokollieren();
+            return Ok(());
+        }
+    } else if !argumente.kopflos && instanz::zeigen_anfordern(&konfig.profil).is_ok() {
         EndeGrund::ZweiteInstanz.protokollieren();
         return Ok(());
     }
@@ -83,12 +101,40 @@ fn main() -> anyhow::Result<()> {
     let (profil, eigen) = {
         let profil = konfig.profil.clone();
         let eigen = konfig.aufstellung.programm.clone();
-        fenster(konfig, argumente.hintergrund)?;
+        fenster(konfig, argumente.hintergrund || app.is_some(), app)?;
         (profil, eigen)
     };
     if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&profil, &eigen) {
         neustart_starten(&programm, &eigen);
     }
+    Ok(())
+}
+
+/// Eine Quiver-App als eigener Prozess (`--app-fenster <id>`, gestartet vom
+/// Client). Je App läuft höchstens einer: die Sperre liegt im App-Ordner.
+fn app_fenster(profil: &std::path::Path, id: &str) -> anyhow::Result<()> {
+    use quiver_app::verknuepfung;
+    let app = verknuepfung::lesen(id).map_err(anyhow::Error::msg)?;
+    let ordner = verknuepfung::ordner(id).ok_or_else(|| anyhow::anyhow!("kein Datenordner"))?;
+    let sperre = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(ordner.join("fenster.lock"))?;
+    if sperre.try_lock().is_err() {
+        tracing::info!("{id} ist schon offen");
+        return Ok(());
+    }
+    let (url, token) = quiver_fenster::apps::zugang_lesen(std::io::stdin().lock());
+    if url.is_empty() {
+        anyhow::bail!("kein Zugang: Apps öffnet der Quiver-Client (quiver --app {id})");
+    }
+    verknuepfung::prozess_kennung_setzen(id);
+    // Das Theme folgt der Einstellung im Quiver-Fenster.
+    let thema = Einstellungen::laden(profil).thema();
+    quiver_app::sitzung::fenster_zeigen(app, url, token, Some(thema))
+        .map_err(anyhow::Error::msg)?;
+    drop(sperre);
     Ok(())
 }
 
@@ -229,7 +275,7 @@ fn kopflos(konfig: KernKonfig) -> anyhow::Result<()> {
 /// Fenster, Kern und Tray. Das Fenster ist auch mit `--hintergrund` da, nur
 /// weggelegt: `tray-icon` braucht unter macOS und Windows eine laufende
 /// Ereignisschleife, und „Fenster öffnen" soll sie nicht erst starten müssen.
-fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
+fn fenster(konfig: KernKonfig, hintergrund: bool, app: Option<String>) -> anyhow::Result<()> {
     let einstellungen = Einstellungen::laden(&konfig.profil);
     let profil = konfig.profil.clone();
 
@@ -237,6 +283,9 @@ fn fenster(konfig: KernKonfig, hintergrund: bool) -> anyhow::Result<()> {
     // einer zweiten Instanz, das Fenster zu zeigen.
     let (befehl_sender, befehl_empfaenger) = mpsc::channel();
     let zustand = TrayZustand::neu(befehl_sender);
+    if let Some(id) = app {
+        zustand.senden(tray::Befehl::AppOeffnen(id));
+    }
     let waechter = match instanz::Waechter::belegen(&konfig.profil, zustand.clone()) {
         Ok(waechter) => Some(waechter),
         Err(fehler) => {
