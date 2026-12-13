@@ -518,6 +518,8 @@ Sperrdatei — ist `0600`. Das gilt
 beim Anlegen (atomar: eine Zwischendatei neben dem Ziel, dann umbenennen, damit
 nie etwas halb geschrieben ist und ein Symlink am Ziel ersetzt statt verfolgt
 wird) und wieder bei jedem Start, der von Hand verstellte Rechte nachzieht.
+Eine Datei, die schon ausführbar war, behält das x-Bit und wird `0700` (ein
+Werkzeug wie rea legt seine Laufzeit in seinen Datenordner).
 Unter Windows gibt es diese Modusbits nicht; dort hält die Vererbung der ACL des
 Benutzerprofils andere Konten heraus, deshalb liegt das Profil im eigenen
 `%APPDATA%` des Benutzers.

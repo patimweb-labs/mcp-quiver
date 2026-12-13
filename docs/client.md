@@ -506,7 +506,8 @@ is `0600`. That holds when the
 files are created (atomic write: a temporary file next to the target, then a
 rename, so nothing is ever half written and a symlink at the target is replaced
 rather than followed) and again at every start, which corrects files that were
-changed by hand. On Windows these mode bits do not exist; there the ACL
+changed by hand. A file that was already executable keeps that bit and becomes
+`0700` instead (a tool such as rea keeps its runtime in its data folder). On Windows these mode bits do not exist; there the ACL
 inheritance of the user profile is what keeps other accounts out, so the profile
 lives in the user's own `%APPDATA%`.
 
