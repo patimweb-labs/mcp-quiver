@@ -116,6 +116,20 @@ impl App {
 }
 
 /// Liest und prüft eine App-Datei. Jeder Fehler ist ein Satz für den Nutzer.
+/// Sammelt alle `@call`-Namen in einem Wert.
+fn funktionen_sammeln(wert: &Value, funde: &mut Vec<String>) {
+    match wert {
+        Value::Object(m) => {
+            if let Some(Value::String(n)) = m.get("@call") {
+                funde.push(n.clone());
+            }
+            m.values().for_each(|v| funktionen_sammeln(v, funde));
+        }
+        Value::Array(l) => l.iter().for_each(|v| funktionen_sammeln(v, funde)),
+        _ => {}
+    }
+}
+
 pub fn lesen(roh: &str) -> Result<App, String> {
     let datei: AppDatei = serde_json::from_str(roh).map_err(|e| format!("App-Datei: {e}"))?;
     if datei.quiver_app != FORMAT {
@@ -137,6 +151,48 @@ pub fn lesen(roh: &str) -> Result<App, String> {
         ));
     }
     let oberflaeche = a2ui::erstellen(&datei.surface).map_err(|e| e.to_string())?;
+    // Unbekannte Funktionen und Icons früh melden: Ein Agent soll beim
+    // Prüfen erfahren, was nicht geht, nicht erst beim Zeichnen.
+    let mut funde = Vec::new();
+    funktionen_sammeln(&datei.surface, &mut funde);
+    for schritte in datei.actions.values() {
+        for schritt in schritte {
+            if let Schritt::Aufruf { args, .. } = schritt {
+                funktionen_sammeln(&Value::Object(args.clone()), &mut funde);
+            }
+        }
+    }
+    if let Some(name) = funde
+        .iter()
+        .find(|n| !a2ui::FUNKTIONEN.contains(&n.as_str()))
+    {
+        return Err(format!(
+            "Funktion „{name}“ gibt es nicht (siehe `quiver-app katalog`)"
+        ));
+    }
+    if !datei.icon.is_empty() && crate::stil::icon_svg(&datei.icon).is_none() {
+        return Err(format!(
+            "Icon „{}“ gibt es nicht (siehe `quiver-app icons`)",
+            datei.icon
+        ));
+    }
+    for b in oberflaeche.bausteine.values() {
+        let felder: &[&str] = match b.art.as_str() {
+            "Icon" => &["name"],
+            "Avatar" => &[],
+            _ => &["icon", "emptyIcon"],
+        };
+        for feld in felder {
+            if let Some(Value::String(n)) = b.eigenschaft(feld) {
+                if crate::stil::icon_svg(n).is_none() {
+                    return Err(format!(
+                        "Baustein „{}“: Icon „{n}“ gibt es nicht (siehe `quiver-app icons`)",
+                        b.id
+                    ));
+                }
+            }
+        }
+    }
     for name in &datei.on_open {
         if !datei.actions.contains_key(name) {
             return Err(format!(
@@ -333,6 +389,16 @@ mod tests {
             Value::Object(aus),
             json!({"mailbox": "INBOX", "uid": 7, "unseen": true, "limit": 50})
         );
+    }
+
+    #[test]
+    fn unbekannte_funktionen_und_icons_werden_abgelehnt() {
+        let mut a: Value = serde_json::from_str(include_str!("../beispiele/galerie.json")).unwrap();
+        let mut b = a.clone();
+        a["surface"]["components"][0]["visible"] = json!({"@call": "gibtsNicht", "args": {}});
+        assert!(lesen(&a.to_string()).unwrap_err().contains("gibtsNicht"));
+        b["icon"] = json!("einhorn");
+        assert!(lesen(&b.to_string()).unwrap_err().contains("einhorn"));
     }
 
     #[test]

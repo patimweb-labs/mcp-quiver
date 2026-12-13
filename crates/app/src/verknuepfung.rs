@@ -36,10 +36,10 @@ pub fn ordner(app: &str) -> Option<PathBuf> {
 
 /// Das Lucide-Zeichen zu einem Namen; Unbekanntes wird `package`.
 fn zeichen(name: &str) -> &'static str {
-    match name {
-        "mail" => include_str!("../icons/mail.svg"),
-        _ => include_str!("../../oberflaeche/icons/package.svg"),
-    }
+    crate::stil::icon_svg(name)
+        .or_else(|| crate::stil::icon_svg("package"))
+        .and_then(|svg| std::str::from_utf8(svg).ok())
+        .unwrap_or_default()
 }
 
 fn hex(c: Color32) -> String {

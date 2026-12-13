@@ -1,3 +1,4 @@
-Icons aus [Lucide](https://lucide.dev) (ISC), wie in `crates/oberflaeche/icons`.
-Die Farbe `#ffffff` ist ein Platzhalter: `quiver-app` ersetzt sie beim Rastern
-durch `text_on_accent` aus den Tokens.
+Icons aus [Lucide](https://lucide.dev) (ISC, siehe `LUCIDE-LICENSE.txt`),
+erzeugt mit `erzeugen.py` aus `lucide-vue-next`. Die Strichfarbe `#ffffff` ist
+ein Platzhalter: der Renderer färbt mit den Tokens. Neue Icons: Namen in
+`erzeugen.py` ergänzen und das Skript laufen lassen.

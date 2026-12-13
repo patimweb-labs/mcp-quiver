@@ -1,0 +1,199 @@
+{
+  "quiverApp": 1,
+  "id": "galerie",
+  "name": "Quiver-Galerie",
+  "description": "Alle Bausteine einer Quiver-App auf einen Blick",
+  "icon": "layout-grid",
+  "tools": [],
+  "actions": {
+    "speichern": [
+      { "set": "/app/status", "value": "Gespeichert (Beispiel, ohne Tool)." },
+      { "set": "/_ui/dialog/open", "value": false }
+    ],
+    "produktWaehlen": [
+      { "set": "/gewaehlt", "value": { "@context": "sku" } }
+    ]
+  },
+  "surface": {
+    "surfaceId": "galerie",
+    "catalogId": "https://weppelmann.de/quiver/a2ui/v1/catalog.json",
+    "dataModel": {
+      "monate": [
+        { "monat": "Jul", "umsatz": 182000, "ziel": 170000 },
+        { "monat": "Aug", "umsatz": 164500, "ziel": 175000 },
+        { "monat": "Sep", "umsatz": 201300, "ziel": 180000 },
+        { "monat": "Okt", "umsatz": 219800, "ziel": 190000 },
+        { "monat": "Nov", "umsatz": 243100, "ziel": 205000 },
+        { "monat": "Dez", "umsatz": 268400, "ziel": 230000 }
+      ],
+      "regionen": [
+        { "region": "Nord", "anteil": 412000 },
+        { "region": "Süd", "anteil": 356000 },
+        { "region": "West", "anteil": 298000 },
+        { "region": "Ost", "anteil": 213000 }
+      ],
+      "produkte": [
+        { "sku": "P-1001", "name": "Akkuschrauber X2", "kategorie": "Werkzeug", "bestand": 142, "preis": 129.9, "status": "verfügbar", "ton": "success", "quote": 0.82 },
+        { "sku": "P-1002", "name": "Laserentfernungsmesser", "kategorie": "Messtechnik", "bestand": 12, "preis": 89.0, "status": "knapp", "ton": "warning", "quote": 0.35 },
+        { "sku": "P-1003", "name": "Werkbank Pro 180", "kategorie": "Werkstatt", "bestand": 0, "preis": 649.0, "status": "ausverkauft", "ton": "danger", "quote": 0.0 },
+        { "sku": "P-1004", "name": "Schleifset 120-teilig", "kategorie": "Zubehör", "bestand": 388, "preis": 24.5, "status": "verfügbar", "ton": "success", "quote": 0.94 },
+        { "sku": "P-1005", "name": "Kreissäge KS 66", "kategorie": "Werkzeug", "bestand": 57, "preis": 219.0, "status": "verfügbar", "ton": "success", "quote": 0.61 }
+      ],
+      "personen": [
+        { "name": "Anna Berg", "rolle": "Vertrieb Nord" },
+        { "name": "Jonas Weber", "rolle": "Einkauf" },
+        { "name": "Leyla Demir", "rolle": "Controlling" }
+      ],
+      "form": { "name": "", "email": "", "notiz": "", "menge": 25, "prioritaet": "normal", "kanaele": ["mail"], "newsletter": true, "agb": false, "termin": "2026-12-18", "uhrzeit": "2026-12-18T09:30", "passwort": "", "land": "de" },
+      "fortschritt": 0.68
+    },
+    "components": [
+      { "id": "root", "component": "Column", "gap": "lg", "padding": "lg", "children": ["kopf", "reiter"] },
+
+      { "id": "kopf", "component": "Row", "justify": "spaceBetween", "children": ["kopfLinks", "kopfRechts"] },
+      { "id": "trenner", "component": "Divider" },
+      { "id": "kopfLinks", "component": "Column", "gap": "none", "children": ["ueberzeile", "titel"] },
+      { "id": "ueberzeile", "component": "Text", "variant": "overline", "text": "Quiver · A2UI 1.0" },
+      { "id": "titel", "component": "Text", "variant": "h1", "text": "Galerie" },
+      { "id": "kopfRechts", "component": "Row", "children": ["teilenKnopf", "dialog"] },
+      { "id": "teilenKnopf", "component": "Button", "label": "Exportieren", "icon": "download", "action": { "event": { "name": "speichern" } } },
+
+      { "id": "dialog", "component": "Modal", "title": "Neuer Eintrag", "trigger": "dialogKnopf", "content": "dialogInhalt" },
+      { "id": "dialogKnopf", "component": "Button", "variant": "primary", "label": "Neuer Eintrag", "icon": "plus" },
+      { "id": "dialogInhalt", "component": "Column", "children": ["dName", "dMail", "dKnoepfe"] },
+      { "id": "dName", "component": "TextField", "label": "Name", "placeholder": "Vor- und Nachname", "value": { "@path": "/form/name" }, "width": "full" },
+      { "id": "dMail", "component": "TextField", "label": "E-Mail", "placeholder": "name@firma.de", "icon": "mail", "value": { "@path": "/form/email" }, "width": "full",
+        "checks": [{ "@call": "email", "args": { "value": { "@path": "/form/email" } } }], "errorText": "Bitte eine gültige Adresse eingeben." },
+      { "id": "dKnoepfe", "component": "Row", "justify": "end", "children": ["dSpeichern"] },
+      { "id": "dSpeichern", "component": "Button", "variant": "primary", "label": "Speichern", "icon": "check",
+        "checks": [{ "@call": "not", "args": { "value": { "@call": "isEmpty", "args": { "value": { "@path": "/form/name" } } } } }],
+        "action": { "event": { "name": "speichern" } } },
+
+      { "id": "reiter", "component": "Tabs", "tabs": [
+        { "title": "Übersicht", "icon": "chart-column", "child": "uebersicht" },
+        { "title": "Formulare", "icon": "pencil", "child": "formulare" },
+        { "title": "Inhalte", "icon": "layout-grid", "child": "inhalte" }
+      ] },
+
+      { "id": "uebersicht", "component": "Column", "gap": "lg", "children": ["kennzahlen", "diagramme", "tabelleKarte"] },
+      { "id": "kennzahlen", "component": "Row", "gap": "md", "children": ["k1", "k2", "k3", "k4"] },
+      { "id": "k1", "component": "Stat", "weight": 1, "label": "Umsatz Dezember", "icon": "euro", "format": "currency",
+        "value": { "@path": "/monate/5/umsatz" }, "delta": 0.104, "caption": "ggü. Vormonat" },
+      { "id": "k2", "component": "Stat", "weight": 1, "label": "Umsatz 6 Monate", "icon": "trending-up", "format": "compact",
+        "value": { "@call": "sum", "args": { "values": { "@path": "/monate" }, "field": "umsatz" } }, "delta": 0.087, "caption": "über Ziel" },
+      { "id": "k3", "component": "Stat", "weight": 1, "label": "Produkte", "icon": "package",
+        "value": { "@call": "count", "args": { "values": { "@path": "/produkte" } } }, "delta": "1 ausverkauft", "trend": "down" },
+      { "id": "k4", "component": "Stat", "weight": 1, "label": "Lagerbestand", "icon": "archive",
+        "value": { "@call": "sum", "args": { "values": { "@path": "/produkte" }, "field": "bestand" } }, "caption": "Stück" },
+
+      { "id": "diagramme", "component": "Row", "gap": "md", "children": ["umsatzKarte", "regionKarte"] },
+      { "id": "umsatzKarte", "component": "Card", "weight": 3, "title": "Umsatz und Ziel", "subtitle": "Juli bis Dezember", "icon": "chart-line", "child": "umsatzDiagramm" },
+      { "id": "umsatzDiagramm", "component": "Chart", "variant": "bar", "data": { "@path": "/monate" }, "label": "monat", "format": "currency",
+        "series": [{ "field": "umsatz", "label": "Umsatz" }, { "field": "ziel", "label": "Ziel", "tone": "muted" }] },
+      { "id": "regionKarte", "component": "Card", "weight": 2, "title": "Nach Region", "subtitle": "Gesamtjahr", "icon": "chart-pie", "child": "regionDiagramm" },
+      { "id": "regionDiagramm", "component": "Chart", "variant": "donut", "data": { "@path": "/regionen" }, "label": "region", "value": "anteil", "format": "compact" },
+
+      { "id": "tabelleKarte", "component": "Card", "title": "Produkte", "subtitle": "Klick auf eine Zeile wählt sie, Klick auf einen Kopf sortiert", "icon": "table", "child": "tabelle" },
+      { "id": "tabelle", "component": "Table", "rows": { "@path": "/produkte" },
+        "selected": { "@call": "equals", "args": { "a": { "@path": "sku" }, "b": { "@path": "/gewaehlt" } } },
+        "action": { "event": { "name": "produktWaehlen", "context": { "sku": { "@path": "sku" } } } },
+        "columns": [
+          { "header": "Produkt", "value": { "@path": "name" }, "weight": 3 },
+          { "header": "Kategorie", "value": { "@path": "kategorie" }, "weight": 2 },
+          { "header": "Status", "value": { "@path": "status" }, "display": "chip", "tone": { "@path": "ton" }, "weight": 2 },
+          { "header": "Abverkauf", "value": { "@path": "quote" }, "display": "bar", "weight": 2 },
+          { "header": "Bestand", "value": { "@path": "bestand" }, "format": "number", "weight": 1 },
+          { "header": "Preis", "value": { "@path": "preis" }, "format": "currency", "weight": 1 }
+        ] },
+
+      { "id": "formulare", "component": "Row", "gap": "lg", "align": "top", "children": ["formLinks", "formRechts"] },
+      { "id": "formLinks", "component": "Card", "weight": 1, "title": "Eingaben", "icon": "pencil", "child": "fl" },
+      { "id": "fl", "component": "Column", "children": ["fName", "fPasswort", "fNotiz", "fMenge", "fTermin", "fUhrzeit"] },
+      { "id": "fName", "component": "TextField", "label": "Name", "placeholder": "Vor- und Nachname", "icon": "user", "value": { "@path": "/form/name" } },
+      { "id": "fPasswort", "component": "TextField", "label": "Passwort", "variant": "obscured", "icon": "lock", "value": { "@path": "/form/passwort" } },
+      { "id": "fNotiz", "component": "TextField", "label": "Notiz", "variant": "longText", "placeholder": "Mehrzeiliger Text …", "value": { "@path": "/form/notiz" } },
+      { "id": "fMenge", "component": "Slider", "label": "Menge", "min": 0, "max": 100, "step": 5, "value": { "@path": "/form/menge" } },
+      { "id": "fTermin", "component": "DateTimeInput", "label": "Liefertermin", "value": { "@path": "/form/termin" } },
+      { "id": "fUhrzeit", "component": "DateTimeInput", "label": "Termin mit Uhrzeit", "enableTime": true, "value": { "@path": "/form/uhrzeit" } },
+
+      { "id": "formRechts", "component": "Card", "weight": 1, "title": "Auswahl", "icon": "check", "child": "fr" },
+      { "id": "fr", "component": "Column", "children": ["fPrio", "fKanaele", "fLand", "fRadio", "fNews", "fAgb", "fKnoepfe"] },
+      { "id": "fPrio", "component": "ChoicePicker", "label": "Priorität", "value": { "@path": "/form/prioritaet" },
+        "options": [{ "label": "Niedrig", "value": "niedrig" }, { "label": "Normal", "value": "normal" }, { "label": "Hoch", "value": "hoch" }] },
+      { "id": "fKanaele", "component": "ChoicePicker", "label": "Kanäle", "variant": "multipleSelection", "value": { "@path": "/form/kanaele" },
+        "options": [{ "label": "E-Mail", "value": "mail" }, { "label": "Telefon", "value": "telefon" }, { "label": "Teams", "value": "teams" }, { "label": "Brief", "value": "brief" }] },
+      { "id": "fLand", "component": "ChoicePicker", "label": "Land", "display": "dropdown", "value": { "@path": "/form/land" },
+        "options": [{ "label": "Deutschland", "value": "de" }, { "label": "Österreich", "value": "at" }, { "label": "Schweiz", "value": "ch" }, { "label": "Niederlande", "value": "nl" }, { "label": "Frankreich", "value": "fr" }] },
+      { "id": "fRadio", "component": "ChoicePicker", "label": "Versand", "display": "radio", "value": { "@path": "/form/versand" },
+        "options": [{ "label": "Standard (3–5 Tage)", "value": "standard" }, { "label": "Express (24 h)", "value": "express" }] },
+      { "id": "fNews", "component": "CheckBox", "variant": "switch", "label": "Newsletter abonnieren", "value": { "@path": "/form/newsletter" } },
+      { "id": "fAgb", "component": "CheckBox", "label": "Ich akzeptiere die Bedingungen", "value": { "@path": "/form/agb" } },
+      { "id": "fKnoepfe", "component": "Row", "wrap": true, "children": ["bPrimaer", "bNormal", "bOhne", "bGefahr", "bIcon"] },
+      { "id": "bPrimaer", "component": "Button", "variant": "primary", "label": "Absenden", "icon": "send",
+        "checks": [{ "@path": "/form/agb" }], "action": { "event": { "name": "speichern" } } },
+      { "id": "bNormal", "component": "Button", "label": "Entwurf", "icon": "file-text" },
+      { "id": "bOhne", "component": "Button", "variant": "borderless", "label": "Abbrechen" },
+      { "id": "bGefahr", "component": "Button", "variant": "danger", "label": "Löschen", "icon": "trash-2" },
+      { "id": "bIcon", "component": "Button", "variant": "borderless", "icon": "ellipsis", "tooltip": "Mehr" },
+
+      { "id": "inhalte", "component": "Row", "gap": "lg", "align": "top", "children": ["inLinks", "inRechts"] },
+      { "id": "inLinks", "component": "Column", "weight": 1, "gap": "lg", "children": ["typoKarte", "chipKarte", "medienKarte"] },
+      { "id": "typoKarte", "component": "Card", "title": "Typografie", "icon": "file-text", "child": "typo" },
+      { "id": "typo", "component": "Column", "gap": "sm", "children": ["t1", "t2", "t3", "t4", "t5", "t6", "t7"] },
+      { "id": "t1", "component": "Text", "variant": "h1", "text": "Überschrift 1" },
+      { "id": "t2", "component": "Text", "variant": "h2", "text": "Überschrift 2" },
+      { "id": "t3", "component": "Text", "variant": "h3", "text": "Überschrift 3" },
+      { "id": "t4", "component": "Text", "text": "Fließtext in IBM Plex Sans – ruhig, gut lesbar, mit ausreichend Zeilenabstand für längere Absätze." },
+      { "id": "t5", "component": "Text", "variant": "caption", "text": "Bildunterschrift oder Hinweis in leiser Farbe" },
+      { "id": "t6", "component": "Text", "variant": "overline", "text": "Überzeile" },
+      { "id": "t7", "component": "Text", "variant": "code", "text": "quiver-app pruefen app.json" },
+
+      { "id": "chipKarte", "component": "Card", "title": "Status und Fortschritt", "icon": "tag", "child": "chips" },
+      { "id": "chips", "component": "Column", "children": ["chipZeile", "chipZeile2", "f1", "f2"] },
+      { "id": "chipZeile", "component": "Row", "wrap": true, "gap": "xs", "children": ["c1", "c2", "c3", "c4", "c5"] },
+      { "id": "c1", "component": "Chip", "text": "Neu", "tone": "accent", "icon": "sparkles" },
+      { "id": "c2", "component": "Chip", "text": "Bezahlt", "tone": "success", "icon": "circle-check" },
+      { "id": "c3", "component": "Chip", "text": "Offen", "tone": "warning", "icon": "clock" },
+      { "id": "c4", "component": "Chip", "text": "Überfällig", "tone": "danger", "icon": "circle-alert" },
+      { "id": "c5", "component": "Chip", "text": "Entwurf", "tone": "muted" },
+      { "id": "chipZeile2", "component": "Row", "wrap": true, "gap": "xs", "children": ["c6", "c7"] },
+      { "id": "c6", "component": "Chip", "text": "Umriss", "variant": "outline", "tone": "accent" },
+      { "id": "c7", "component": "Chip", "text": "Gefüllt", "variant": "solid", "tone": "accent" },
+      { "id": "f1", "component": "Progress", "label": "Jahresziel", "value": { "@path": "/fortschritt" } },
+      { "id": "f2", "component": "Progress", "label": "Synchronisiere …", "tone": "signal" },
+
+      { "id": "medienKarte", "component": "Card", "title": "Medien", "icon": "image", "child": "medien" },
+      { "id": "medien", "component": "Column", "children": ["bild", "video", "audio", "icons"] },
+      { "id": "bild", "component": "Image", "url": "https://example.org/produkt.png", "alt": "Produktbild", "variant": "smallFeature" },
+      { "id": "video", "component": "Video", "url": "https://example.org/schulung.mp4", "title": "Schulung: Neue Kasse" },
+      { "id": "audio", "component": "AudioPlayer", "url": "https://example.org/podcast.mp3", "title": "Podcast: Quartalszahlen" },
+      { "id": "icons", "component": "Row", "gap": "md", "children": ["i1", "i2", "i3", "i4", "i5", "i6"] },
+      { "id": "i1", "component": "Icon", "name": "mail" },
+      { "id": "i2", "component": "Icon", "name": "calendar", "tone": "accent" },
+      { "id": "i3", "component": "Icon", "name": "circle-check", "tone": "success" },
+      { "id": "i4", "component": "Icon", "name": "triangle-alert", "tone": "warning" },
+      { "id": "i5", "component": "Icon", "name": "database", "size": "xl" },
+      { "id": "i6", "component": "Icon", "name": "sparkles", "tone": "signal", "size": "xl" },
+
+      { "id": "inRechts", "component": "Column", "weight": 1, "gap": "lg", "children": ["personenKarte", "hbarKarte", "linieKarte", "kartenVarianten"] },
+      { "id": "personenKarte", "component": "Card", "title": "Team", "icon": "users", "child": "personen" },
+      { "id": "personen", "component": "List", "divider": true, "children": { "path": "/personen", "componentId": "person" } },
+      { "id": "person", "component": "Row", "gap": "md", "children": ["pAvatar", "pText", "pMehr"] },
+      { "id": "pAvatar", "component": "Avatar", "name": { "@path": "name" } },
+      { "id": "pText", "component": "Column", "gap": "none", "weight": 1, "children": ["pName", "pRolle"] },
+      { "id": "pName", "component": "Text", "strong": true, "text": { "@path": "name" } },
+      { "id": "pRolle", "component": "Text", "variant": "caption", "text": { "@path": "rolle" } },
+      { "id": "pMehr", "component": "Button", "variant": "borderless", "icon": "mail", "tooltip": "Nachricht schreiben" },
+
+      { "id": "hbarKarte", "component": "Card", "title": "Bestand je Produkt", "icon": "chart-column", "child": "hbar" },
+      { "id": "hbar", "component": "Chart", "variant": "hbar", "data": { "@path": "/produkte" }, "label": "name", "value": "bestand", "format": "number" },
+      { "id": "linieKarte", "component": "Card", "title": "Verlauf", "icon": "chart-line", "child": "linie" },
+      { "id": "linie", "component": "Chart", "variant": "area", "height": "sm", "data": { "@path": "/monate" }, "label": "monat", "value": "umsatz", "format": "currency" },
+      { "id": "kartenVarianten", "component": "Row", "gap": "md", "children": ["kv1", "kv2"] },
+      { "id": "kv1", "component": "Card", "weight": 1, "variant": "accent", "padding": "lg", "child": "kv1t" },
+      { "id": "kv1t", "component": "Text", "text": "Karte mit Akzent" },
+      { "id": "kv2", "component": "Card", "weight": 1, "variant": "filled", "padding": "lg", "child": "kv2t" },
+      { "id": "kv2t", "component": "Text", "text": "Gefüllte Karte" }
+    ]
+  }
+}

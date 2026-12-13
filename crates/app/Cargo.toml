@@ -36,7 +36,14 @@ eframe = { version = "0.37", default-features = false, features = [
     "glow",
     "accesskit",
     "clipboard",
+    "links",
     "wayland",
     "x11",
 ] }
-egui_extras = { version = "0.37", default-features = false }
+egui_extras = { version = "0.37", default-features = false, features = ["image", "svg"] }
+# Liegt über den Client schon im Baum: Bilder als `data:`-Adresse.
+base64 = "0.22"
+
+[dev-dependencies]
+# Wie in `oberflaeche` und `fenster`: Bilder ohne Fenster (AGENTS.md §7).
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }

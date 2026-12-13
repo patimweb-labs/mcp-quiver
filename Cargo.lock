@@ -4899,9 +4899,11 @@ dependencies = [
 name = "quiver-app"
 version = "0.17.2"
 dependencies = [
+ "base64 0.22.1",
  "dirs 6.0.0",
  "eframe",
  "egui_extras",
+ "egui_kittest",
  "quiver-oberflaeche",
  "regex",
  "resvg",

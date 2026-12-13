@@ -18,18 +18,33 @@ pub const FASSUNG: &str = "1.0";
 /// Der Katalog dieses Renderers: ein Teil des Basis-Katalogs plus die
 /// Quiver-Erweiterungen (`visible`, `selected`, `action` an Eingaben).
 pub const KATALOG: &str = "https://weppelmann.de/quiver/a2ui/v1/catalog.json";
-/// Die Bausteine, die der Renderer zeichnet.
-pub const ARTEN: [&str; 10] = [
+/// Die Bausteine, die der Renderer zeichnet: der Basis-Katalog von A2UI und
+/// die Quiver-Erweiterungen (Table, Chart, Stat, Chip, Progress, Avatar).
+pub const ARTEN: [&str; 24] = [
     "Column",
     "Row",
     "List",
     "Card",
+    "Tabs",
+    "Modal",
+    "Divider",
     "Text",
+    "Icon",
+    "Image",
+    "Video",
+    "AudioPlayer",
+    "Button",
     "TextField",
     "CheckBox",
-    "Button",
-    "Divider",
-    "Icon",
+    "ChoicePicker",
+    "Slider",
+    "DateTimeInput",
+    "Table",
+    "Chart",
+    "Stat",
+    "Chip",
+    "Progress",
+    "Avatar",
 ];
 
 /// Ein Baustein: Kennung, Art und seine Eigenschaften (roh, mit Bindungen).
@@ -68,6 +83,39 @@ impl Baustein {
     /// Das eine Kind (`child`) von Card und Button.
     pub fn kind(&self) -> Option<&str> {
         self.eigenschaft("child")?.as_str()
+    }
+
+    /// Ein Verweis auf einen anderen Baustein unter diesem Namen.
+    pub fn verweis(&self, name: &str) -> Option<&str> {
+        self.eigenschaft(name)?.as_str()
+    }
+
+    /// Die Reiter von Tabs: Titel (roh, Bindung möglich), Icon und Kind.
+    pub fn reiter(&self) -> Vec<(Value, Option<String>, String)> {
+        let Some(Value::Array(liste)) = self.eigenschaft("tabs") else {
+            return Vec::new();
+        };
+        liste
+            .iter()
+            .filter_map(|r| {
+                Some((
+                    r.get("title").cloned().unwrap_or(Value::Null),
+                    r.get("icon").and_then(Value::as_str).map(str::to_string),
+                    r.get("child")?.as_str()?.to_string(),
+                ))
+            })
+            .collect()
+    }
+
+    /// Alle Bausteine, auf die dieser verweist.
+    pub fn verweise(&self) -> Vec<String> {
+        let mut aus = self.kinder();
+        aus.extend(self.vorlage().map(|(_, id)| id));
+        for name in ["child", "trigger", "content"] {
+            aus.extend(self.verweis(name).map(str::to_string));
+        }
+        aus.extend(self.reiter().into_iter().map(|(_, _, kind)| kind));
+        aus
     }
 }
 
@@ -225,10 +273,7 @@ fn pruefen(oberflaeche: &Oberflaeche) -> Result<(), Fehler> {
                 art: baustein.art.clone(),
             });
         }
-        let mut verweise = baustein.kinder();
-        verweise.extend(baustein.vorlage().map(|(_, id)| id));
-        verweise.extend(baustein.kind().map(str::to_string));
-        for kind in verweise {
+        for kind in baustein.verweise() {
             if !oberflaeche.bausteine.contains_key(&kind) {
                 return Err(Fehler::FehlendesKind {
                     von: baustein.id.clone(),
@@ -382,6 +427,30 @@ pub fn bindungspfad(wert: &Value, bereich: &str) -> Option<String> {
     Some(pfad_im_bereich(pfad, bereich))
 }
 
+/// Die Namen aller Funktionen (für Katalog und Prüfung).
+pub const FUNKTIONEN: [&str; 20] = [
+    "equals",
+    "not",
+    "and",
+    "or",
+    "isEmpty",
+    "required",
+    "email",
+    "length",
+    "numeric",
+    "regex",
+    "if",
+    "pick",
+    "formatString",
+    "formatNumber",
+    "formatDate",
+    "count",
+    "sum",
+    "avg",
+    "min",
+    "max",
+];
+
 /// Die Funktionen des Katalogs. Unbekannte liefern `null`.
 pub fn funktion(name: &str, args: &Map<String, Value>, daten: &Value, bereich: &str) -> Value {
     let arg = |n: &str| args.get(n).cloned().unwrap_or(Value::Null);
@@ -389,6 +458,52 @@ pub fn funktion(name: &str, args: &Map<String, Value>, daten: &Value, bereich: &
         "equals" => Value::Bool(arg("a") == arg("b")),
         "not" => Value::Bool(!wahr(&arg("value"))),
         "isEmpty" => Value::Bool(!wahr(&arg("value"))),
+        "if" => {
+            if wahr(&arg("condition")) {
+                arg("then")
+            } else {
+                arg("else")
+            }
+        }
+        "pick" => {
+            let schluessel = als_text(&arg("value"));
+            arg("map")
+                .get(&schluessel)
+                .cloned()
+                .unwrap_or_else(|| arg("default"))
+        }
+        "required" => Value::Bool(wahr(&arg("value"))),
+        "email" => {
+            let t = als_text(&arg("value"));
+            let gut = t.split_once('@').is_some_and(|(n, d)| {
+                !n.is_empty() && d.contains('.') && !d.starts_with('.') && !d.ends_with('.')
+            }) && !t.contains(char::is_whitespace);
+            Value::Bool(gut)
+        }
+        "length" => {
+            let n = match arg("value") {
+                Value::Array(l) => l.len(),
+                anderes => als_text(&anderes).chars().count(),
+            } as f64;
+            let min = arg("min").as_f64().unwrap_or(0.0);
+            let max = arg("max").as_f64().unwrap_or(f64::INFINITY);
+            Value::Bool(n >= min && n <= max)
+        }
+        "numeric" => {
+            let z = zahl(&arg("value"));
+            let min = arg("min").as_f64().unwrap_or(f64::NEG_INFINITY);
+            let max = arg("max").as_f64().unwrap_or(f64::INFINITY);
+            Value::Bool(z.is_some_and(|z| z >= min && z <= max))
+        }
+        "regex" => {
+            let muster = als_text(&arg("pattern"));
+            let gut = muster.len() <= 500
+                && regex::RegexBuilder::new(&muster)
+                    .size_limit(1 << 20)
+                    .build()
+                    .is_ok_and(|r| r.is_match(&als_text(&arg("value"))));
+            Value::Bool(gut)
+        }
         "and" => Value::Bool(arg("values").as_array().is_some_and(|l| l.iter().all(wahr))),
         "or" => Value::Bool(arg("values").as_array().is_some_and(|l| l.iter().any(wahr))),
         "formatString" => Value::String(formatieren(
@@ -396,7 +511,138 @@ pub fn funktion(name: &str, args: &Map<String, Value>, daten: &Value, bereich: &
             daten,
             bereich,
         )),
+        "count" => Value::from(arg("values").as_array().map_or(0, Vec::len)),
+        "sum" | "avg" | "min" | "max" => {
+            let liste = zahlen(&arg("values"), arg("field").as_str());
+            let ergebnis = match name {
+                "sum" => Some(liste.iter().sum()),
+                "avg" => {
+                    (!liste.is_empty()).then(|| liste.iter().sum::<f64>() / liste.len() as f64)
+                }
+                "min" => liste.iter().copied().reduce(f64::min),
+                _ => liste.iter().copied().reduce(f64::max),
+            };
+            ergebnis
+                .and_then(serde_json::Number::from_f64)
+                .map_or(Value::Null, Value::Number)
+        }
+        "formatNumber" => Value::String(zahl_formatieren(
+            &arg("value"),
+            arg("decimals").as_u64().map(|d| d.min(6) as usize),
+            arg("style").as_str().unwrap_or("decimal"),
+            arg("currency").as_str().unwrap_or("EUR"),
+        )),
+        "formatDate" => Value::String(datum_formatieren(
+            arg("value").as_str().unwrap_or(""),
+            arg("style").as_str().unwrap_or("date"),
+        )),
         _ => Value::Null,
+    }
+}
+
+/// Zahlen aus einer Liste (direkt oder aus einem Feld je Eintrag).
+pub fn zahlen(werte: &Value, feld: Option<&str>) -> Vec<f64> {
+    werte
+        .as_array()
+        .map(|liste| {
+            liste
+                .iter()
+                .filter_map(|w| zahl(feld.map_or(w, |f| w.get(f).unwrap_or(&Value::Null))))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Ein Wert als Zahl, auch aus Text („1.234,5“ und „1234.5“).
+pub fn zahl(wert: &Value) -> Option<f64> {
+    match wert {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => {
+            let s = s.trim();
+            s.parse::<f64>()
+                .ok()
+                .or_else(|| s.replace('.', "").replace(',', ".").parse::<f64>().ok())
+        }
+        _ => None,
+    }
+}
+
+/// Eine Zahl deutsch formatiert: `decimal`, `currency` (`EUR` → €), `percent`
+/// (0,25 → 25 %), `compact` (12.300 → 12,3 Tsd.).
+pub fn zahl_formatieren(
+    wert: &Value,
+    nachkomma: Option<usize>,
+    stil: &str,
+    waehrung: &str,
+) -> String {
+    let Some(mut z) = zahl(wert) else {
+        return als_text(wert);
+    };
+    let mut nachsatz = String::new();
+    let mut stellen = nachkomma;
+    match stil {
+        "currency" => {
+            stellen = stellen.or(Some(2));
+            nachsatz = format!(" {}", if waehrung == "EUR" { "€" } else { waehrung });
+        }
+        "percent" => {
+            z *= 100.0;
+            stellen = stellen.or(Some(0));
+            nachsatz = " %".into();
+        }
+        "compact" => {
+            for (grenze, name) in [(1e9, " Mrd."), (1e6, " Mio."), (1e3, " Tsd.")] {
+                if z.abs() >= grenze {
+                    z /= grenze;
+                    nachsatz = name.into();
+                    stellen = stellen.or(Some(1));
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+    let stellen = stellen.unwrap_or(if z.fract() == 0.0 { 0 } else { 2 });
+    let roh = format!("{:.*}", stellen, z.abs());
+    let (ganz, bruch) = roh.split_once('.').unwrap_or((&roh, ""));
+    let mut gruppiert = String::new();
+    for (i, c) in ganz.chars().enumerate() {
+        if i > 0 && (ganz.len() - i) % 3 == 0 {
+            gruppiert.push('.');
+        }
+        gruppiert.push(c);
+    }
+    let vorzeichen = if z < 0.0 && roh.chars().any(|c| c != '0' && c != '.') {
+        "−"
+    } else {
+        ""
+    };
+    let bruch = if bruch.is_empty() {
+        String::new()
+    } else {
+        format!(",{bruch}")
+    };
+    format!("{vorzeichen}{gruppiert}{bruch}{nachsatz}")
+}
+
+/// Ein ISO-Datum deutsch: `date` (13.12.2026), `time` (08:58), `datetime`,
+/// `short` (13.12.). Anderes bleibt, wie es ist.
+pub fn datum_formatieren(iso: &str, stil: &str) -> String {
+    let teile: Vec<&str> = iso.splitn(2, ['T', ' ']).collect();
+    let datum: Vec<&str> = teile[0].split('-').collect();
+    if datum.len() != 3 || datum.iter().any(|t| t.parse::<u32>().is_err()) {
+        return iso.to_string();
+    }
+    let zeit = teile
+        .get(1)
+        .map(|z| z.chars().take(5).collect::<String>())
+        .unwrap_or_default();
+    let tag = format!("{}.{}.{}", datum[2], datum[1], datum[0]);
+    match stil {
+        "time" => zeit,
+        "datetime" if !zeit.is_empty() => format!("{tag} {zeit}"),
+        "short" => format!("{}.{}.", datum[2], datum[1]),
+        _ => tag,
     }
 }
 
@@ -435,6 +681,11 @@ pub fn als_text(wert: &Value) -> String {
     match wert {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
+        // Ganze Zahlen ohne „.0“ (Summen sind immer f64).
+        Value::Number(n) => match n.as_f64() {
+            Some(z) if n.is_f64() && z.fract() == 0.0 && z.abs() < 1e15 => format!("{}", z as i64),
+            _ => n.to_string(),
+        },
         anderes => anderes.to_string(),
     }
 }
@@ -479,7 +730,7 @@ mod tests {
         assert!(matches!(erstellen(&v), Err(Fehler::Katalog(_))));
 
         let mut v = beispiel();
-        v["components"][1]["component"] = json!("Video");
+        v["components"][1]["component"] = json!("Map");
         assert!(matches!(erstellen(&v), Err(Fehler::Art { .. })));
 
         let mut v = beispiel();
@@ -524,6 +775,61 @@ mod tests {
         assert_eq!(aufloesen(&oder, &d, ""), json!(true));
         let text = json!({"@call": "formatString", "args": {"value": "${x} von ${/a/b}"}});
         assert_eq!(aufloesen(&text, &d, "/liste/0"), json!("eins von 1"));
+    }
+
+    #[test]
+    fn waehlen_und_pruefen() {
+        let d = json!({"ordner": "INBOX", "n": 3, "mail": "a@b.de"});
+        let wahl = json!({"@call": "pick", "args": {"value": {"@path": "/ordner"},
+            "map": {"INBOX": "inbox", "Sent": "send"}, "default": "folder"}});
+        assert_eq!(aufloesen(&wahl, &d, ""), json!("inbox"));
+        let wenn = json!({"@call": "if", "args": {"condition": {"@path": "/fehlt"}, "then": 1, "else": 2}});
+        assert_eq!(aufloesen(&wenn, &d, ""), json!(2));
+        let mail = json!({"@call": "email", "args": {"value": {"@path": "/mail"}}});
+        assert_eq!(aufloesen(&mail, &d, ""), json!(true));
+        let falsch = json!({"@call": "email", "args": {"value": "a@b"}});
+        assert_eq!(aufloesen(&falsch, &d, ""), json!(false));
+        let zahl =
+            json!({"@call": "numeric", "args": {"value": {"@path": "/n"}, "min": 1, "max": 5}});
+        assert_eq!(aufloesen(&zahl, &d, ""), json!(true));
+        let laenge = json!({"@call": "length", "args": {"value": "abc", "min": 4}});
+        assert_eq!(aufloesen(&laenge, &d, ""), json!(false));
+        let muster =
+            json!({"@call": "regex", "args": {"value": "P-1001", "pattern": "^P-\\d{4}$"}});
+        assert_eq!(aufloesen(&muster, &d, ""), json!(true));
+    }
+
+    #[test]
+    fn rechnen_und_formatieren() {
+        let d = json!({"z": [{"u": 1200.5}, {"u": "800"}, {"u": "x"}]});
+        let summe = json!({"@call": "sum", "args": {"values": {"@path": "/z"}, "field": "u"}});
+        assert_eq!(aufloesen(&summe, &d, ""), json!(2000.5));
+        let anzahl = json!({"@call": "count", "args": {"values": {"@path": "/z"}}});
+        assert_eq!(aufloesen(&anzahl, &d, ""), json!(3));
+        assert_eq!(
+            zahl_formatieren(&json!(1234567.891), None, "decimal", "EUR"),
+            "1.234.567,89"
+        );
+        assert_eq!(
+            zahl_formatieren(&json!(1234.5), None, "currency", "EUR"),
+            "1.234,50 €"
+        );
+        assert_eq!(
+            zahl_formatieren(&json!(0.256), None, "percent", "EUR"),
+            "26 %"
+        );
+        assert_eq!(
+            zahl_formatieren(&json!(-12300), None, "compact", "EUR"),
+            "−12,3 Tsd."
+        );
+        assert_eq!(zahl_formatieren(&json!(42), None, "decimal", "EUR"), "42");
+        assert_eq!(zahl(&json!("1.234,5")), Some(1234.5));
+        assert_eq!(
+            datum_formatieren("2026-12-13 08:58", "datetime"),
+            "13.12.2026 08:58"
+        );
+        assert_eq!(datum_formatieren("2026-12-13T07:54:55Z", "time"), "07:54");
+        assert_eq!(datum_formatieren("gestern", "date"), "gestern");
     }
 
     #[test]

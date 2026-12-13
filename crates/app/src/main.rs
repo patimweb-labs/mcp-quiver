@@ -8,6 +8,9 @@
 //! quiver-app pruefen <app.json>         App-Datei prüfen (für Agenten)
 //! quiver-app installieren <app.json>    Ablage, Icon, Startmenü; Token aus QUIVER_TOKEN
 //! quiver-app entfernen <id>             wieder weg
+//! quiver-app anleitung                  Anleitung für Agenten (Markdown)
+//! quiver-app katalog                    Bausteine und Funktionen (JSON)
+//! quiver-app icons                      alle Icon-Namen
 //! ```
 //!
 //! Umgebung: `QUIVER_URL` (Vorgabe `http://127.0.0.1:8741/mcp`),
@@ -107,20 +110,46 @@ impl eframe::App for Fenster {
                 a2ui::wahr(a2ui::holen(&d, laufzeit::BESCHAEFTIGT)),
             )
         };
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if beschaeftigt {
-                    ui.spinner();
-                    ctx.request_repaint_after(Duration::from_millis(100));
-                }
-                let ton = if status.starts_with("Fehler") {
-                    Ton::Fehler
-                } else {
-                    Ton::Leise
-                };
-                ui.label(bausteine::text(f, status, ton));
-            });
-        });
+        // Die Statuszeile gibt es nur, wenn sie etwas zu sagen hat.
+        if beschaeftigt || !status.is_empty() {
+            let fehler = status.starts_with("Fehler");
+            egui::Panel::bottom("status")
+                .frame(
+                    egui::Frame::new()
+                        .fill(f.bg_panel)
+                        .stroke(egui::Stroke::new(thema::SIZE_BORDER, f.border_subtle))
+                        .inner_margin(egui::Margin::symmetric(
+                            thema::SPACE_4 as i8,
+                            thema::SPACE_2 as i8,
+                        )),
+                )
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = thema::SPACE_2;
+                        if beschaeftigt {
+                            ui.add(
+                                egui::Spinner::new()
+                                    .size(thema::FONT_SIZE_MD)
+                                    .color(f.accent_default),
+                            );
+                            ctx.request_repaint_after(Duration::from_millis(100));
+                        } else {
+                            let (icon, farbe) = if fehler {
+                                ("circle-alert", f.status_error)
+                            } else {
+                                ("info", f.text_muted)
+                            };
+                            if let Some(bild) =
+                                quiver_app::stil::icon(icon, thema::FONT_SIZE_MD, farbe)
+                            {
+                                ui.add(bild);
+                            }
+                        }
+                        let ton = if fehler { Ton::Fehler } else { Ton::Leise };
+                        ui.label(bausteine::text(f, status, ton));
+                    });
+                });
+        }
 
         let ereignisse = egui::CentralPanel::default()
             .frame(
@@ -201,7 +230,8 @@ fn oeffnen(pfad: &str) -> Result<(), String> {
         .ok()
         .map(|n| Thema::aus_name(&n));
     let daten = Arc::new(Mutex::new(app.oberflaeche.daten.clone()));
-    if token.is_none() {
+    let braucht_token = !app.datei.tools.is_empty();
+    if token.is_none() && braucht_token {
         let mut d = daten.lock().unwrap_or_else(|v| v.into_inner());
         a2ui::setzen(
             &mut d,
@@ -236,6 +266,7 @@ fn oeffnen(pfad: &str) -> Result<(), String> {
         optionen,
         Box::new(move |cc| {
             thema::schriften(&cc.egui_ctx);
+            egui_extras::install_image_loaders(&cc.egui_ctx);
             let (senden, fragen) = mpsc::channel();
             let frager = Arc::new(Frager {
                 senden: Mutex::new(senden),
@@ -256,7 +287,7 @@ fn oeffnen(pfad: &str) -> Result<(), String> {
                 thema: None,
                 fest,
             };
-            if token.is_some() {
+            if token.is_some() || !braucht_token {
                 // Beim Öffnen: die Abläufe aus `onOpen` nacheinander.
                 let (app, daten, werkzeuge, frager, ctx) = (
                     fenster.app.clone(),
@@ -309,8 +340,22 @@ fn main() {
             Ok(())
         }),
         ["entfernen", id] => verknuepfung::entfernen(id),
+        ["anleitung"] => {
+            print!("{}", quiver_app::ANLEITUNG);
+            Ok(())
+        }
+        ["katalog"] => {
+            print!("{}", quiver_app::KATALOG_JSON);
+            Ok(())
+        }
+        ["icons"] => {
+            for (name, _) in quiver_app::stil::ICONS {
+                println!("{name}");
+            }
+            Ok(())
+        }
         [pfad] if !pfad.starts_with('-') => oeffnen(pfad),
-        _ => Err("Aufruf: quiver-app <app.json> | pruefen <app.json> | installieren <app.json> | entfernen <id>".into()),
+        _ => Err("Aufruf: quiver-app <app.json> | pruefen <app.json> | installieren <app.json> | entfernen <id> | anleitung | katalog | icons".into()),
     };
     if let Err(fehler) = ergebnis {
         eprintln!("quiver-app: {fehler}");
