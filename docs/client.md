@@ -522,6 +522,13 @@ Agents can read the protocol themselves through two read-only tools,
 `state.json`); error texts stay masked either way, and calls to these two
 tools never appear in the protocol themselves.
 
+**Your own programs.** On connecting, every agent learns that it can build
+small programs for the user that use Quiver as their only interface. The third
+built-in tool, `quiver__programm_anleitung`, returns the guide. Such a program
+gets its own token via *Agents* → *Pair agent*, knows nothing but the endpoint
+address and never sees credentials. Its calls appear under its own name in the
+protocol.
+
 **Older server.** The client speaks API v2 only. If the server answers a v2
 path with 404, it is older than the client: the window says “The server is older
 than this client – please update the server first (version 0.8 or newer)”,

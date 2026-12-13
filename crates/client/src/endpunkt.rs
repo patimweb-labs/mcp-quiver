@@ -9,9 +9,11 @@
 //! den Kindprozess bzw. den entfernten Server weitergereicht – Zugangsdaten
 //! fügt der Client vorher ein, der Agent sieht sie nie.
 //!
-//! Dazu kommen zwei eigene Werkzeuge mit dem Präfix `quiver__` (Aufgabe 17):
+//! Dazu kommen eigene Werkzeuge mit dem Präfix `quiver__` (Aufgabe 17):
 //! `quiver__protokoll` und `quiver__tool_log`. Beide lesen nur und liefern ohne
 //! den Schalter „Agenten dürfen Inhalte im Protokoll sehen“ bloß Metadaten.
+//! `quiver__programm_anleitung` erklärt, wie ein Programm Quiver als
+//! Schnittstelle nutzt; die `instructions` beim Verbinden weisen darauf hin.
 //!
 //! Jede Anfrage braucht `Authorization: Bearer <agent-token>`; geprüft wird
 //! der sha256-Hash in konstanter Zeit. Ohne gültiges Token: 401.
@@ -73,6 +75,17 @@ pub const EIGEN_PRAEFIX: &str = "quiver__";
 pub const TOOL_PROTOKOLL: &str = "quiver__protokoll";
 /// Die Prozesszeilen eines Eintrags, aus Agentensicht.
 pub const TOOL_LOG: &str = "quiver__tool_log";
+/// Die Anleitung für eigene Programme über Quiver.
+pub const TOOL_ANLEITUNG: &str = "quiver__programm_anleitung";
+/// Der Text von [`TOOL_ANLEITUNG`].
+pub const PROGRAMM_ANLEITUNG: &str = include_str!("programm_anleitung.md");
+/// Was ein Agent beim Verbinden erfährt (`instructions` in `initialize`).
+pub const ANWEISUNGEN: &str = "mcp-quiver stellt die Tools dieses Geräts bereit; \
+     Zugangsdaten bleiben im Quiver-Client. Möchte der Nutzer ein eigenes kleines \
+     Programm (Übersicht, Auswertung, Mini-Client, Skript), das Daten aus diesen \
+     Tools liest oder Aktionen auslöst, kann es Quiver als einzige Schnittstelle \
+     nutzen: es braucht nur die Adresse und ein eigenes Token, keine Zugangsdaten. \
+     Biete das an, wenn es passt; wie es geht, steht in quiver__programm_anleitung.";
 /// So viele Aufrufe liefert `quiver__protokoll` ohne Angabe.
 pub const PROTOKOLL_STANDARD: usize = 50;
 /// So viele höchstens.
@@ -398,6 +411,9 @@ impl Endpunkt {
                 schalter,
                 Some(agent_name.as_str()),
             )),
+            TOOL_ANLEITUNG => Some(CallToolResult::success(vec![ContentBlock::text(
+                PROGRAMM_ANLEITUNG,
+            )])),
             _ => None,
         }
     }
@@ -553,7 +569,7 @@ struct LogEingabe {
     anzahl: Option<usize>,
 }
 
-/// Die zwei eigenen Werkzeuge für `tools/list` (Aufgabe 17).
+/// Die eigenen Werkzeuge für `tools/list` (Aufgabe 17).
 fn eigene_werkzeuge() -> Vec<Tool> {
     let objekt = |eigenschaften: Value| {
         let schema = json!({
@@ -593,6 +609,15 @@ fn eigene_werkzeuge() -> Vec<Tool> {
              selbst benutzt hat – zum Fehlersuchen. Ohne den Schalter „Agenten \
              dürfen Inhalte im Protokoll sehen“ leer.",
             objekt(log),
+        )
+        .with_annotations(ToolAnnotations::new().read_only(true)),
+        Tool::new(
+            TOOL_ANLEITUNG,
+            "Anleitung: wie der Agent für den Nutzer ein eigenes kleines Programm \
+             (Übersicht, Auswertung, Mini-Client, Skript) baut, das Quiver als \
+             einzige Schnittstelle zu diesen Tools nutzt – mit eigenem Token, \
+             ohne Zugangsdaten. Lesen, bevor du so ein Programm baust.",
+            objekt(json!({})),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
     ]
@@ -679,6 +704,7 @@ impl ServerHandler for Endpunkt {
                 .build(),
         )
         .with_server_info(Implementation::new("mcp-quiver", CLIENT_VERSION))
+        .with_instructions(ANWEISUNGEN)
     }
 
     async fn initialize(
@@ -1035,10 +1061,10 @@ mod tests {
     }
 
     #[test]
-    fn beide_werkzeuge_sind_lesend_und_haben_ein_objektschema() {
+    fn alle_eigenen_werkzeuge_sind_lesend_und_haben_ein_objektschema() {
         let werkzeuge = eigene_werkzeuge();
         let namen: Vec<&str> = werkzeuge.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(namen, vec![TOOL_PROTOKOLL, TOOL_LOG]);
+        assert_eq!(namen, vec![TOOL_PROTOKOLL, TOOL_LOG, TOOL_ANLEITUNG]);
         for werkzeug in &werkzeuge {
             assert_eq!(
                 werkzeug.input_schema.get("type"),

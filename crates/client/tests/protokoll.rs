@@ -824,3 +824,48 @@ async fn die_abfrage_filtert_und_das_leeren_raeumt_auf() {
     let _ = agent.cancel().await;
     p.kern.beenden().await;
 }
+
+/// Ein Agent erfährt beim Verbinden, dass er Programme über Quiver bauen
+/// kann, und `quiver__programm_anleitung` liefert das Rezept – lesend und
+/// ohne Token im Text.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn agent_erfaehrt_von_programmen_und_bekommt_die_anleitung() {
+    let p = Pruefung::neu().await;
+    let agent = p.agent("test").await;
+
+    let info = agent.peer_info().expect("initialize-Antwort");
+    let anweisungen = info.instructions.clone().unwrap_or_default();
+    assert!(
+        anweisungen.contains("quiver__programm_anleitung"),
+        "{anweisungen}"
+    );
+
+    let liste = agent
+        .peer()
+        .list_tools(Some(PaginatedRequestParams::default()))
+        .await
+        .expect("tools/list");
+    let werkzeug = liste
+        .tools
+        .iter()
+        .find(|werkzeug| werkzeug.name == "quiver__programm_anleitung")
+        .expect("quiver__programm_anleitung fehlt in tools/list");
+    assert_eq!(
+        werkzeug.annotations.as_ref().and_then(|a| a.read_only_hint),
+        Some(true)
+    );
+
+    let antwort = aufrufen(agent.peer(), "quiver__programm_anleitung", json!({}))
+        .await
+        .expect("quiver__programm_anleitung");
+    let text = text_aus(&antwort);
+    for muss in [
+        "Mcp-Session-Id",
+        "Agent koppeln",
+        "127.0.0.1",
+        "textContent",
+    ] {
+        assert!(text.contains(muss), "„{muss}“ fehlt in der Anleitung");
+    }
+    assert!(!text.contains("Bearer ey"), "Anleitung enthält ein Token");
+}

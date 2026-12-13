@@ -845,6 +845,27 @@ Token; das Argument `agent` gibt es nicht), und `quiver__tool_log` gibt es nur
 für Einträge, die er selbst benutzt hat. Prozesszeilen tragen zusätzlich die
 Schlüsselwort-Maske (`token`, `passwort`, …).
 
+### Programme über Quiver
+
+**Festlegung:** Der Endpunkt schickt beim Verbinden `instructions`: Möchte der
+Nutzer ein eigenes kleines Programm (Übersicht, Auswertung, Mini-Client,
+Skript), kann es Quiver als einzige Schnittstelle nutzen. Das dritte eigene
+Werkzeug, `quiver__programm_anleitung` (lesend, ohne Argumente), liefert das
+Rezept: MCP über Streamable HTTP, ein **eigenes** Token je Programm aus
+„Agent koppeln“, nie das Token des Agenten, Token nie im Browser, nur
+Loopback mit Prüfung von `Host` und `Origin`, Inhalte der Tools nur als Text,
+nicht lesende Tools nur nach Bestätigung. Der Text liegt in
+`crates/client/src/programm_anleitung.md`.
+
+*Begründung:* Die Schnittstelle gibt es schon (Endpunkt und Agent-Tokens).
+Was fehlte, war, dass ein Agent davon weiß. Ohne Hinweis baut er Programme
+mit eigenen Zugangsdaten am Tresor vorbei.
+
+*Preis:* Jeder Agent liest die `instructions` bei jeder Verbindung, ein paar
+hundert Zeichen. Ein Programm-Token sieht noch alle Tools des Nutzers; eine
+Freigabeliste je Token ist ein späterer Schritt. Viele Tools liefern nur Text,
+den ein Programm zerlegen muss.
+
 ## 11. Härtung im Betrieb
 
 Diese Festlegungen gelten ohne Schalter; wer sie ändern will, ändert Code und

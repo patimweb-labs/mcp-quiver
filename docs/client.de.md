@@ -534,6 +534,13 @@ solange „Agenten dürfen Log-Inhalte sehen“ unter *Agenten* nicht eingeschal
 ist (steht in `state.json`); Fehlertexte bleiben so oder so maskiert, und
 Aufrufe dieser beiden Werkzeuge erscheinen selbst nie im Protokoll.
 
+**Eigene Programme.** Beim Verbinden erfährt jeder Agent, dass er für den
+Nutzer kleine Programme bauen kann, die Quiver als einzige Schnittstelle
+nutzen. Das dritte eingebaute Werkzeug, `quiver__programm_anleitung`, liefert
+die Anleitung dazu. Ein solches Programm bekommt ein eigenes Token über
+*Agenten* → *Agent koppeln*, kennt sonst nur die Adresse des Endpunkts und
+nie Zugangsdaten. Seine Aufrufe stehen unter seinem Namen im Protokoll.
+
 **Älterer Server.** Der Client spricht ausschließlich die API v2. Antwortet der
 Server auf einem v2-Weg mit 404, ist er älter als der Client: das Fenster sagt
 „Der Server ist älter als dieser Client – bitte zuerst den Server aktualisieren
