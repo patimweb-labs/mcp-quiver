@@ -127,9 +127,6 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
       Fenster-Ende bzw. SIGTERM). Der Signal-Faden ist nicht als
       Integrationstest gegen ein echtes Signal geprüft; die Fahne und die
       Texte sind getestet.
-- [ ] Cmd+Q wird im Fenster abgefangen und in den Tray gelegt. Auf Plattformen
-      ohne Tray ist das Fenster der einzige Weg; dann bleibt Cmd+Q ein
-      Weglege-Befehl ohne sichtbares Symbol.
 - [ ] Schnipsel für OpenCode, GitHub Copilot und die Header-Form von Hermes sind nicht gegen die CLI geprüft (nur Doku bzw. Quelltext).
 - [ ] Ein-Instanz-Port liest die Zeile ohne Längengrenze (nur lokal erreichbar).
 - [ ] Ungetestet: Prozess stirbt → `Fehler` + Neustart mit Backoff; `Remote`-Einträge; Start ohne Server nach Neustart.

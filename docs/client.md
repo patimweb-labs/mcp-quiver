@@ -19,13 +19,17 @@ After the first start the client sits in the tray; agents reach the tools at
 `http://127.0.0.1:8741/mcp`.
 
 Closing the window does not stop quiver: the core, the MCP endpoint and the
-sync keep running, and the tray icon stays. **Quit** lives in the tray menu.
-Cmd+Q is not a quit either — it puts the window into the tray like closing.
-Ctrl+C and SIGTERM stop the core in order. Every end and every "left in the
-tray" is written to the log **with its cause** (tray, window, Cmd+Q, Ctrl+C,
-SIGTERM, second instance, system logout); only the tray really quits. A second
+sync keep running, and the tray icon stays. The **first** time, a dialog says
+so ("quiver keeps running in the tray") and offers **Keep in tray** or **Quit
+quiver**; after that, closing puts the window away without asking (remembered
+in `ui.json` as `closeHintShown`). To **quit**, use the tray menu or
+**Ctrl+Q** (Cmd+Q on a Mac). Ctrl+C and SIGTERM stop the core in order. Every
+end and every "left in the tray" is written to the log **with its cause**
+(tray, Ctrl+Q/Cmd+Q, window, Ctrl+C, SIGTERM, second instance, system logout). A second
 start (double click while quiver sits in the tray) shows the window of the
 running instance and ends itself — one instance per device.
+
+![The close dialog](bilder/fenster-dark-schliessen-560-en.png)
 
 The tray menu shows the state (`Verbunden · 4 Tools · 1 Agent`), opens the
 window, toggles **Start at login** and quits. The same switch sits on the
@@ -506,7 +510,8 @@ is `0600`. That holds when the
 files are created (atomic write: a temporary file next to the target, then a
 rename, so nothing is ever half written and a symlink at the target is replaced
 rather than followed) and again at every start, which corrects files that were
-changed by hand. On Windows these mode bits do not exist; there the ACL
+changed by hand. A file that was already executable keeps that bit and becomes
+`0700` instead (a tool such as rea keeps its runtime in its data folder). On Windows these mode bits do not exist; there the ACL
 inheritance of the user profile is what keeps other accounts out, so the profile
 lives in the user's own `%APPDATA%`.
 

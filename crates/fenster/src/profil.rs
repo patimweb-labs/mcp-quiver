@@ -39,6 +39,10 @@ pub struct Einstellungen {
         skip_serializing_if = "Option::is_none"
     )]
     pub dismissed_update_version: Option<String>,
+    /// Hat der User den Dialog „quiver läuft im Tray weiter“ schon gesehen
+    /// (#96)? Danach legt das Schließen das Fenster ohne Rückfrage weg.
+    #[serde(rename = "closeHintShown", default)]
+    pub close_hint_shown: bool,
 }
 
 impl Einstellungen {
@@ -48,6 +52,7 @@ impl Einstellungen {
             thema: thema.name().to_string(),
             sprache: sprache.code().to_string(),
             dismissed_update_version: None,
+            close_hint_shown: false,
         }
     }
 
@@ -161,6 +166,27 @@ mod tests {
         assert_eq!(e.thema(), Thema::Hell);
         assert_eq!(e.sprache(), Sprache::En);
         assert!(e.dismissed_update_version.is_none());
+        assert!(
+            !e.close_hint_shown,
+            "der Schließen-Dialog kommt noch einmal"
+        );
+        std::fs::remove_dir_all(&ordner).ok();
+    }
+
+    /// #96: Wer den Schließen-Dialog gesehen hat, sieht ihn nach einem
+    /// Neustart nicht wieder.
+    #[test]
+    fn der_schliessen_hinweis_ueberlebt_den_neustart() {
+        let ordner = ordner();
+        let mut e = Einstellungen::neu(Thema::Hell, Sprache::De);
+        e.close_hint_shown = true;
+        e.speichern(&ordner).expect("schreibbar");
+        let roh = std::fs::read_to_string(pfad(&ordner)).expect("gelesen");
+        assert!(
+            roh.contains("\"closeHintShown\""),
+            "englischer Schlüssel: {roh}"
+        );
+        assert!(Einstellungen::laden(&ordner).close_hint_shown);
         std::fs::remove_dir_all(&ordner).ok();
     }
 }

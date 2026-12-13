@@ -126,7 +126,12 @@ pub(crate) fn zwischenpfad(ziel: &Path) -> PathBuf {
     ziel.with_file_name(name)
 }
 
-/// Eine vorhandene Datei auf 0600 bringen; Symlinks bleiben unangetastet.
+/// Eine vorhandene Datei auf 0600 bringen – oder auf 0700, wenn sie
+/// ausführbar war; Symlinks bleiben unangetastet.
+///
+/// Das x-Bit bleibt, damit ein Werkzeug, das ein Programm in seinen
+/// Datenordner legt (rea: `data/rea/runtime/<fassung>/node`), danach noch
+/// startet (mcp-quiver #97). Gruppe und andere verlieren alles wie bisher.
 pub fn datei_schuetzen(pfad: &Path) {
     let Ok(meta) = std::fs::symlink_metadata(pfad) else {
         return;
@@ -141,13 +146,18 @@ pub fn datei_schuetzen(pfad: &Path) {
     if !meta.file_type().is_file() {
         return;
     }
+    let modus = if ist_ausfuehrbar(&meta) {
+        PROGRAMM
+    } else {
+        DATEI
+    };
     if zu_offen(&meta) {
         tracing::warn!(
-            "{} war für Gruppe oder alle zugänglich; Rechte auf 0600 gesetzt",
+            "{} war für Gruppe oder alle zugänglich; Rechte auf {modus:o} gesetzt",
             pfad.display()
         );
     }
-    setze_rechte(pfad, DATEI);
+    setze_rechte(pfad, modus);
 }
 
 /// Beim Start: Profilordner 0700, alle Dateien darin 0600.
@@ -322,6 +332,18 @@ pub fn reste_entfernen(ordner: &Path, jetzt: std::time::SystemTime) -> usize {
 fn zu_offen(meta: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     meta.permissions().mode() & 0o077 != 0
+}
+
+/// Darf irgendwer die Datei ausführen? Dann ist sie ein Programm.
+#[cfg(unix)]
+fn ist_ausfuehrbar(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn ist_ausfuehrbar(_meta: &std::fs::Metadata) -> bool {
+    false
 }
 
 #[cfg(not(unix))]
@@ -782,6 +804,35 @@ mod tests {
         std::fs::set_permissions(&zustand, std::fs::Permissions::from_mode(0o644)).expect("Rechte");
         profil_pruefen(&profil).expect("Rechte");
         assert_eq!(modus(&zustand), DATEI);
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    /// mcp-quiver #97: Ein Programm im Datenordner eines Werkzeugs (rea legt
+    /// die Node-Laufzeit dort ab) bleibt ausführbar; gewöhnliche Dateien
+    /// werden 0600 wie bisher.
+    #[cfg(unix)]
+    #[test]
+    fn programme_im_datenordner_bleiben_ausfuehrbar() {
+        use std::os::unix::fs::PermissionsExt;
+        let ordner = ordner();
+        let daten = ordner.join("data");
+        let laufzeit = daten.join("rea/runtime/0.13.0-abc");
+        std::fs::create_dir_all(&laufzeit).expect("Ordner");
+        let node = laufzeit.join("node");
+        let paket = laufzeit.join("package.json");
+        std::fs::write(&node, b"#!/bin/sh\n").expect("Programm");
+        std::fs::write(&paket, b"{}").expect("Datei");
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).expect("Rechte");
+        std::fs::set_permissions(&paket, std::fs::Permissions::from_mode(0o644)).expect("Rechte");
+
+        // Zweimal: auch der zweite Werkzeugstart darf das x-Bit nicht nehmen.
+        daten_pruefen(&daten).expect("Rechte");
+        daten_pruefen(&daten).expect("Rechte");
+
+        let modus =
+            |pfad: &Path| std::fs::metadata(pfad).expect("Datei").permissions().mode() & 0o777;
+        assert_eq!(modus(&node), PROGRAMM, "node bleibt ausführbar");
+        assert_eq!(modus(&paket), DATEI, "gewöhnliche Dateien werden 0600");
         let _ = std::fs::remove_dir_all(&ordner);
     }
 

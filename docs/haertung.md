@@ -77,6 +77,7 @@ den Exit-Code nach `docker stop` (0, nicht 137), und räumt ihn wieder ab.
 | Beim Start | von Hand verstellte Rechte werden nachgezogen | `Kern::starten` → `rechte::profil_pruefen` |
 | Windows | eine DACL nur für den aktuellen Benutzer, Vererbung aus (`SetNamedSecurityInfoW`, kein `icacls`); beim Start geprüft, bei fremden Schreibrechten ein Hinweis im Fenster | `rechte.rs` |
 | Programme | `tools/<name>/<sha256>/<programm>`: Ordner 0700, Datei 0700; Herkunft vor dem Laden und vor jedem Start gegen die Programmliste des offiziellen Releases (oder eine Bestätigung im Fenster) | `werkzeuge.rs`, `freigabe.rs` |
+| Werkzeug-Daten | `data/<eintrag>/**`: Ordner 0700, Dateien 0600; eine Datei, die schon ausführbar war (rea: `runtime/<fassung>/node`), wird 0700 und behält ihr x-Bit (#97) | `rechte::daten_pruefen` |
 | Bestätigungen | `releases/<fassung>.json` und `trust.json`, 0600, atomar; nur das Fenster schreibt sie, nie Server oder MCP-Endpunkt | `freigabe.rs` |
 | Fremde Befehle | Fingerabdruck aus Programm, Argumentliste und Variablennamen; die Karte zeigt den vollständigen Befehl | `freigabe.rs`, `ansichten/tools.rs` |
 | Laden eines Programms | Netzweg außerhalb der Sperre, Frist 120 s, Abbruch nach 30 s ohne Byte, `select!` auf den Abbruch des Eintrags und das Ende des Clients | `werkzeuge.rs`, `lib.rs` |

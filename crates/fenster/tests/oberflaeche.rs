@@ -5973,6 +5973,74 @@ fn ein_geaenderter_formularwert_blendet_das_ergebnis_aus() {
     );
 }
 
+/// #96: Der Schließen-Dialog bietet „In den Tray legen“ und „quiver beenden“,
+/// beide mit Hand-Cursor. Weglegen lässt den Kern laufen, Beenden hält ihn an.
+#[test]
+fn der_schliessen_dialog_legt_weg_oder_beendet() {
+    for (knopf, beendet) in [("In den Tray legen", false), ("quiver beenden", true)] {
+        let mut h = fenster(
+            modell(verbunden(), eintraege()),
+            None,
+            Thema::Dunkel,
+            gross(),
+        );
+        h.run();
+        assert!(!h.state_mut().0.sicht.schliessen_anfragen());
+        zur_ruhe(&mut h);
+        h.get_by_label("quiver läuft im Tray weiter");
+        let ziel = h.get_by_role_and_label(Role::Button, knopf);
+        ziel.hover();
+        h.run();
+        assert_eq!(
+            h.output().platform_output.cursor_icon,
+            CursorIcon::PointingHand,
+            "kein Hand-Cursor auf „{knopf}“"
+        );
+        h.get_by_role_and_label(Role::Button, knopf).click();
+        zur_ruhe(&mut h);
+        assert_eq!(h.state().0.sicht.dialog, Dialog::Keiner);
+        assert_eq!(h.state().1.beendet.get(), beendet, "nach „{knopf}“");
+        assert!(
+            h.state().1.aktionen.borrow().is_empty(),
+            "Weglegen und Beenden gehen nicht an den Kern"
+        );
+    }
+}
+
+/// #96: Der Schließen-Dialog in allen drei Themes und beiden Sprachen beim
+/// kleinsten Fenster: nichts ragt heraus, beide Knöpfe sind da. Mit
+/// `QUIVER_IMAGES` entsteht das Bild in `dark` und `light`.
+#[test]
+fn der_schliessen_dialog_in_allen_themes() {
+    use quiver_fenster::texte::Sprache;
+    let ziel = bilder_ordner();
+    if let Some(ziel) = &ziel {
+        std::fs::create_dir_all(ziel).expect("Bilderordner");
+    }
+    let klein = GROESSEN[0];
+    for thema in Thema::ALLE {
+        for (sprache, knoepfe) in [
+            (Sprache::De, ["In den Tray legen", "quiver beenden"]),
+            (Sprache::En, ["Keep in tray", "Quit quiver"]),
+        ] {
+            let mut h = fenster(modell(verbunden(), eintraege()), None, thema, klein.masse);
+            h.state_mut().0.sicht.sprache = sprache;
+            h.run();
+            assert!(!h.state_mut().0.sicht.schliessen_anfragen());
+            zur_ruhe(&mut h);
+            for knopf in knoepfe {
+                h.get_by_role_and_label(Role::Button, knopf);
+            }
+            nichts_ragt_heraus(&h, klein.masse.0, "Schließen-Dialog");
+            if let Some(ziel) = &ziel {
+                if BILDER_THEMEN.contains(&thema) {
+                    foto_in(&mut h, ziel, "schliessen", thema, klein.px, sprache);
+                }
+            }
+        }
+    }
+}
+
 /// Die Seite „Apps“: jede App mit Öffnen, Startmenü, Ordner, Entfernen –
 /// jeder Knopf mit Hand-Cursor, und „Öffnen“ wird zur Aktion.
 #[test]

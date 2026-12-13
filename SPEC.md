@@ -419,8 +419,11 @@ oder Gerät entfernt) → wie bisher neu einbinden, lokale Angaben bleiben.
 „Abmelden“ löscht das Gerät **am Server** (`POST /api/v1/geraet/abmelden`) und
 behält Adresse und Angaben; ist der Server nicht erreichbar, sagt der Client
 das, meldet lokal aber trotzdem ab. Jedes Ende des Clients steht mit Ursache im
-Log (Tray, Fenster, Cmd+Q, Strg+C, SIGTERM, zweite Instanz, Systemabmelden);
-Cmd+Q und das Schließen legen nur in den Tray, beendet wird über das Tray.
+Log (Tray, Strg+Q/Cmd+Q, Fenster, Strg+C, SIGTERM, zweite Instanz,
+Systemabmelden). Das Schließen legt nur in den Tray; beim ersten Mal erklärt ein
+Dialog das und bietet Beenden an (#96). Beendet wird über das Tray oder mit
+Strg+Q/Cmd+Q — der Weg, den Nutzer unter Linux und Windows erwarten; der Preis
+ist, dass ein versehentliches Strg+Q die Agenten vom Endpunkt trennt.
 Agenten können keine Anmeldung, kein Abmelden und kein Beenden auslösen.
 
 *Preis:* Die Anmeldung ist ein zusätzlicher Zustand im Client (Adresse,
