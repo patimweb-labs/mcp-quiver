@@ -4896,6 +4896,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "quiver-app"
+version = "0.17.2"
+dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
+ "eframe",
+ "egui_extras",
+ "egui_kittest",
+ "quiver-oberflaeche",
+ "regex",
+ "resvg",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows",
+]
+
+[[package]]
 name = "quiver-bibliothek"
 version = "0.17.2"
 dependencies = [
@@ -4923,6 +4944,7 @@ dependencies = [
  "jsonwebtoken",
  "keyring",
  "open",
+ "quiver-app",
  "quiver-domain",
  "quiver-protocol",
  "quiver-server",
@@ -4964,6 +4986,7 @@ dependencies = [
  "ksni",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "quiver-app",
  "quiver-client",
  "quiver-domain",
  "quiver-oberflaeche",

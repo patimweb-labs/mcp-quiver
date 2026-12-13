@@ -51,6 +51,8 @@ pub const ALTER_PORT: &str = quiver_client::migration::INSTANCE_PORT_ALT;
 
 /// Was die zweite Instanz schickt.
 const ANFORDERUNG: &str = "zeigen";
+/// Davor steht die Kennung einer App, die geöffnet werden soll.
+const APP_ANFORDERUNG: &str = "app ";
 
 /// Der Wächter der laufenden Instanz. Er lebt so lange wie das Programm; sein
 /// Faden horcht im Hintergrund auf Anfragen und schickt dann
@@ -119,10 +121,32 @@ impl Waechter {
 fn bedienen(strom: TcpStream, zustand: &TrayZustand) {
     let _ = strom.set_read_timeout(Some(ANNAHME_FRIST));
     let _ = strom.set_write_timeout(Some(ANNAHME_FRIST));
-    if anfrage_lesen(&strom).as_deref() == Some(ANFORDERUNG) {
-        zustand.senden(crate::tray::Befehl::Zeigen);
+    if let Some(befehl) = anfrage_lesen(&strom).as_deref().and_then(befehl_aus) {
+        zustand.senden(befehl);
         let _ = (&strom).write_all(b"ok\n");
     }
+}
+
+/// Was eine Zeile bedeutet: „zeigen“ oder „app <id>“ mit harmloser Kennung.
+/// Alles andere ist nichts.
+fn befehl_aus(zeile: &str) -> Option<crate::tray::Befehl> {
+    if zeile == ANFORDERUNG {
+        return Some(crate::tray::Befehl::Zeigen);
+    }
+    let id = zeile.strip_prefix(APP_ANFORDERUNG)?;
+    quiver_app::verknuepfung::gueltige_id(id)
+        .then(|| crate::tray::Befehl::AppOeffnen(id.to_string()))
+}
+
+/// Der laufenden Instanz sagen: „diese App öffnen“. Wie [`zeigen_anfordern`].
+pub fn app_anfordern(profil: &Path, id: &str) -> std::io::Result<()> {
+    if !quiver_app::verknuepfung::gueltige_id(id) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "keine gültige App-Kennung",
+        ));
+    }
+    anfordern_ueber(profil, SPERRE, PORT, &format!("{APP_ANFORDERUNG}{id}"))
 }
 
 /// Der laufenden Instanz sagen: „Fenster zeigen“. `Ok`, wenn sie antwortet;
@@ -141,6 +165,11 @@ pub fn zeigen_anfordern(profil: &Path) -> std::io::Result<()> {
 
 /// Wie [`zeigen_anfordern`], mit ausdrücklichen Dateinamen.
 fn zeigen_ueber(profil: &Path, sperre: &str, port: &str) -> std::io::Result<()> {
+    anfordern_ueber(profil, sperre, port, ANFORDERUNG)
+}
+
+/// Eine Zeile an die laufende Instanz, falls es eine gibt.
+fn anfordern_ueber(profil: &Path, sperre: &str, port: &str, zeile: &str) -> std::io::Result<()> {
     let pfad = profil.join(sperre);
     if !pfad.exists() {
         return Err(std::io::Error::new(
@@ -163,7 +192,7 @@ fn zeigen_ueber(profil: &Path, sperre: &str, port: &str) -> std::io::Result<()> 
         }
         Err(std::fs::TryLockError::WouldBlock) => {
             let port = port_aus_datei(&profil.join(port))?;
-            zeigen_an(port)
+            senden_an(port, zeile)
         }
         Err(std::fs::TryLockError::Error(fehler)) => Err(fehler),
     }
@@ -174,12 +203,12 @@ pub fn port_aus_sperre(profil: &Path) -> Option<u16> {
     port_aus_datei(&portpfad(profil)).ok()
 }
 
-fn zeigen_an(port: u16) -> std::io::Result<()> {
+fn senden_an(port: u16, zeile: &str) -> std::io::Result<()> {
     let adresse = SocketAddr::from(([127, 0, 0, 1], port));
     let mut strom = TcpStream::connect_timeout(&adresse, Duration::from_secs(2))?;
     strom.set_read_timeout(Some(Duration::from_secs(2)))?;
     strom.set_write_timeout(Some(Duration::from_secs(2)))?;
-    strom.write_all(format!("{ANFORDERUNG}\n").as_bytes())?;
+    strom.write_all(format!("{zeile}\n").as_bytes())?;
     strom.flush()?;
     // Die Antwort abwarten: erst dann hat die andere Instanz den Befehl.
     let mut antwort = String::new();
@@ -383,6 +412,26 @@ mod tests {
             empfaenger.recv_timeout(Duration::from_millis(300)).is_err(),
             "nur „zeigen“ öffnet das Fenster"
         );
+        std::fs::remove_dir_all(&profil).ok();
+    }
+
+    /// `quiver --app <id>` bei laufender Instanz: die App öffnet dort. Eine
+    /// Kennung mit Pfadzeichen kommt gar nicht erst an.
+    #[test]
+    fn eine_zweite_instanz_oeffnet_eine_app_in_der_ersten() {
+        let profil = ordner();
+        let (zustand, empfaenger) = zustand();
+        let _waechter = Waechter::belegen(&profil, zustand).expect("Sperre frei");
+        assert!(app_anfordern(&profil, "mini-mail").is_ok());
+        assert_eq!(
+            empfaenger
+                .recv_timeout(Duration::from_secs(2))
+                .expect("Befehl angekommen"),
+            Befehl::AppOeffnen("mini-mail".into())
+        );
+        assert!(app_anfordern(&profil, "../boese").is_err());
+        assert_eq!(befehl_aus("app ../boese"), None);
+        assert_eq!(befehl_aus("app "), None);
         std::fs::remove_dir_all(&profil).ok();
     }
 

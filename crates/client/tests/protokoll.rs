@@ -824,3 +824,101 @@ async fn die_abfrage_filtert_und_das_leeren_raeumt_auf() {
     let _ = agent.cancel().await;
     p.kern.beenden().await;
 }
+
+/// Ein Agent erfährt beim Verbinden, dass er Programme über Quiver bauen
+/// kann, und `quiver__programm_anleitung` liefert das Rezept – lesend und
+/// ohne Token im Text.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn agent_erfaehrt_von_programmen_und_bekommt_die_anleitung() {
+    let p = Pruefung::neu().await;
+    let agent = p.agent("test").await;
+
+    let info = agent.peer_info().expect("initialize-Antwort");
+    let anweisungen = info.instructions.clone().unwrap_or_default();
+    assert!(
+        anweisungen.contains("quiver__programm_anleitung"),
+        "{anweisungen}"
+    );
+
+    let liste = agent
+        .peer()
+        .list_tools(Some(PaginatedRequestParams::default()))
+        .await
+        .expect("tools/list");
+    let werkzeug = liste
+        .tools
+        .iter()
+        .find(|werkzeug| werkzeug.name == "quiver__programm_anleitung")
+        .expect("quiver__programm_anleitung fehlt in tools/list");
+    assert_eq!(
+        werkzeug.annotations.as_ref().and_then(|a| a.read_only_hint),
+        Some(true)
+    );
+
+    let antwort = aufrufen(agent.peer(), "quiver__programm_anleitung", json!({}))
+        .await
+        .expect("quiver__programm_anleitung");
+    let text = text_aus(&antwort);
+    for muss in [
+        "Mcp-Session-Id",
+        "Agent koppeln",
+        "127.0.0.1",
+        "textContent",
+    ] {
+        assert!(text.contains(muss), "„{muss}“ fehlt in der Anleitung");
+    }
+    assert!(!text.contains("Bearer ey"), "Anleitung enthält ein Token");
+}
+
+/// Ein Agent baut eine Quiver-App: er findet Anleitung und Katalog beim
+/// Endpunkt und lässt die Datei prüfen – ohne Rust, ohne Kommandozeile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn agent_baut_eine_quiver_app_mit_den_eingebauten_tools() {
+    let p = Pruefung::neu().await;
+    let agent = p.agent("test").await;
+
+    let anweisungen = agent
+        .peer_info()
+        .and_then(|info| info.instructions.clone())
+        .unwrap_or_default();
+    for muss in ["quiver__app_anleitung", "quiver__app_pruefen"] {
+        assert!(anweisungen.contains(muss), "{muss} fehlt: {anweisungen}");
+    }
+
+    let anleitung = aufrufen(agent.peer(), "quiver__app_anleitung", json!({}))
+        .await
+        .expect("quiver__app_anleitung");
+    assert!(text_aus(&anleitung).contains("A2UI"));
+
+    let katalog = aufrufen(agent.peer(), "quiver__app_katalog", json!({}))
+        .await
+        .expect("quiver__app_katalog");
+    let katalog: serde_json::Value = serde_json::from_str(&text_aus(&katalog)).expect("JSON");
+    assert!(katalog["components"]["NavItem"].is_object());
+    assert!(katalog["icons"].as_array().is_some_and(|l| !l.is_empty()));
+
+    let app: serde_json::Value =
+        serde_json::from_str(include_str!("../../app/beispiele/mini-mail.json")).unwrap();
+    let gut = aufrufen(agent.peer(), "quiver__app_pruefen", json!({ "app": app }))
+        .await
+        .expect("quiver__app_pruefen");
+    assert_ne!(gut.is_error, Some(true), "{}", text_aus(&gut));
+    let text = text_aus(&gut);
+    assert!(text.contains("ist gültig"), "{text}");
+    assert!(
+        text.contains("email__email_fetch"),
+        "die Mail-Tools fehlen hier – das sagt die Prüfung: {text}"
+    );
+
+    let kaputt = aufrufen(
+        agent.peer(),
+        "quiver__app_pruefen",
+        json!({ "app": { "quiverApp": 1, "id": "x" } }),
+    )
+    .await
+    .expect("Antwort");
+    assert_eq!(kaputt.is_error, Some(true));
+
+    let _ = agent.cancel().await;
+    p.kern.beenden().await;
+}

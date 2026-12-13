@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Patrick Weppelmann
+
+//! `quiver-app` – eine Quiver-App als eigenes Fenster (Spike).
+//!
+//! ```text
+//! quiver-app <app.json>                 App öffnen
+//! quiver-app pruefen <app.json>         App-Datei prüfen (für Agenten)
+//! quiver-app installieren <app.json>    Ablage, Icon, Startmenü; Token aus QUIVER_TOKEN
+//! quiver-app entfernen <id>             wieder weg
+//! quiver-app anleitung                  Anleitung für Agenten (Markdown)
+//! quiver-app katalog                    Bausteine und Funktionen (JSON)
+//! quiver-app icons                      alle Icon-Namen
+//! ```
+//!
+//! Umgebung: `QUIVER_URL` (Vorgabe `http://127.0.0.1:8741/mcp`),
+//! `QUIVER_TOKEN` (sonst die Datei `token` im Ordner der App),
+//! `QUIVER_THEMA` (`dark`, `light`, `mono`; sonst wie das System).
+
+use quiver_app::paket::{self, App};
+use quiver_app::sitzung;
+use quiver_app::verknuepfung;
+use quiver_oberflaeche::thema::Thema;
+
+const URL_VORGABE: &str = "http://127.0.0.1:8741/mcp";
+
+fn app_lesen(pfad: &str) -> Result<(App, String), String> {
+    let roh = std::fs::read_to_string(pfad).map_err(|e| format!("{pfad}: {e}"))?;
+    Ok((paket::lesen(&roh)?, roh))
+}
+
+fn token_fuer(app: &App) -> Option<String> {
+    std::env::var("QUIVER_TOKEN")
+        .ok()
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| {
+            let pfad = verknuepfung::ordner(&app.datei.id)?.join("token");
+            std::fs::read_to_string(pfad)
+                .ok()
+                .map(|t| t.trim().to_string())
+        })
+}
+
+fn oeffnen(pfad: &str) -> Result<(), String> {
+    let (app, _) = app_lesen(pfad)?;
+    let url = std::env::var("QUIVER_URL").unwrap_or_else(|_| URL_VORGABE.to_string());
+    let token = token_fuer(&app);
+    let thema = std::env::var("QUIVER_THEMA")
+        .ok()
+        .map(|n| Thema::aus_name(&n));
+    sitzung::fenster_zeigen(app, url, token, thema)
+}
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
+    let argumente: Vec<String> = std::env::args().skip(1).collect();
+    let ergebnis = match argumente.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["pruefen", pfad] => app_lesen(pfad)
+            .and_then(|(_, roh)| paket::pruefbericht(&roh, None))
+            .map(|bericht| println!("{bericht}")),
+        ["installieren", pfad] => app_lesen(pfad).and_then(|(_, roh)| {
+            let token = std::env::var("QUIVER_TOKEN").ok().filter(|t| !t.trim().is_empty());
+            let dateien = verknuepfung::installieren(
+                &roh,
+                token.as_deref(),
+                verknuepfung::Start::Eigenstaendig,
+            )?;
+            for datei in dateien {
+                println!("{}", datei.display());
+            }
+            Ok(())
+        }),
+        ["entfernen", id] => verknuepfung::entfernen(id),
+        ["anleitung"] => {
+            print!("{}", quiver_app::ANLEITUNG);
+            Ok(())
+        }
+        ["katalog"] => {
+            print!("{}", quiver_app::KATALOG_JSON);
+            Ok(())
+        }
+        ["icons"] => {
+            for (name, _) in quiver_app::stil::ICONS {
+                println!("{name}");
+            }
+            Ok(())
+        }
+        [pfad] if !pfad.starts_with('-') => oeffnen(pfad),
+        _ => Err("Aufruf: quiver-app <app.json> | pruefen <app.json> | installieren <app.json> | entfernen <id> | anleitung | katalog | icons".into()),
+    };
+    if let Err(fehler) = ergebnis {
+        eprintln!("quiver-app: {fehler}");
+        std::process::exit(1);
+    }
+}

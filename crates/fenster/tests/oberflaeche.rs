@@ -5972,3 +5972,52 @@ fn ein_geaenderter_formularwert_blendet_das_ergebnis_aus() {
         "und der Knopf heißt wieder „Verbindung testen“"
     );
 }
+
+/// Die Seite „Apps“: jede App mit Öffnen, Startmenü, Ordner, Entfernen –
+/// jeder Knopf mit Hand-Cursor, und „Öffnen“ wird zur Aktion.
+#[test]
+fn apps_seite_zeigt_apps_und_oeffnet_sie() {
+    let mut h = fenster(
+        modell(verbunden(), eintraege()),
+        Some(Seite::Apps),
+        Thema::Hell,
+        gross(),
+    );
+    h.state_mut().0.sicht.apps = vec![quiver_fenster::modell::AppKarte {
+        id: "mini-mail".into(),
+        name: "Mini-Mail".into(),
+        beschreibung: "Postfach lesen, suchen und schreiben.".into(),
+        icon: "mail".into(),
+        tools: vec!["email__email_fetch".into(), "email__email_send".into()],
+        ordner: std::path::PathBuf::from("/tmp/mini-mail"),
+        im_startmenue: false,
+        offen: false,
+    }];
+    zur_ruhe(&mut h);
+    assert!(h.query_by_label("Mini-Mail").is_some());
+    assert!(h.query_by_label("2 Tools").is_some());
+    for knopf in [
+        "Öffnen",
+        "Ins Startmenü",
+        "Ordner",
+        "Entfernen",
+        "App hinzufügen",
+    ] {
+        let ziel = h.get_by_label(knopf).rect().center();
+        h.hover_at(ziel);
+        h.run();
+        assert_eq!(
+            h.output().platform_output.cursor_icon,
+            egui::CursorIcon::PointingHand,
+            "{knopf} ohne Hand-Cursor"
+        );
+    }
+    h.get_by_label("Öffnen").click();
+    zur_ruhe(&mut h);
+    assert!(
+        h.state().1.aktionen.borrow().contains(&Aktion::AppOeffnen {
+            id: "mini-mail".into()
+        }),
+        "Öffnen wird zur Aktion"
+    );
+}

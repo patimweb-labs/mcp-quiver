@@ -30,6 +30,9 @@ path = "src/bin/quiver-key-stub.rs"
 open = "5"
 quiver-domain.workspace = true
 quiver-protocol.workspace = true
+# Nur der Kern der Quiver-Apps (Format, Prüfung, Katalog, Anleitung) – ohne
+# Oberfläche: die Tools quiver__app_* geben ihn an die Agenten weiter.
+quiver-app = { workspace = true, default-features = false }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

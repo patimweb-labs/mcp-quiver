@@ -18,6 +18,7 @@
 
 pub mod ansichten;
 pub mod app;
+pub mod apps;
 pub mod auftritt;
 pub mod autostart;
 pub mod datei;
