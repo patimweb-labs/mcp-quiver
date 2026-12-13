@@ -1,0 +1,186 @@
+{
+  "quiverApp": 1,
+  "id": "mini-mail",
+  "name": "Mini-Mail",
+  "description": "Kleiner E-Mail-Client, nur über Quiver",
+  "icon": "mail",
+  "tools": [
+    { "name": "email__email_list_mailboxes", "mode": "read" },
+    { "name": "email__email_fetch", "mode": "read" },
+    { "name": "email__email_search", "mode": "read" },
+    { "name": "email__email_read", "mode": "read" },
+    { "name": "email__email_send", "mode": "act" },
+    { "name": "email__email_draft_reply", "mode": "act" }
+  ],
+  "onOpen": ["ordner", "liste"],
+  "actions": {
+    "ordner": [
+      {
+        "call": "email__email_list_mailboxes",
+        "into": "/mailboxes",
+        "extract": { "regex": "(?m)^- (?P<name>.+?) \\((?P<attrs>[^()]*)\\)$", "all": true }
+      }
+    ],
+    "liste": [
+      {
+        "call": "email__email_fetch",
+        "args": { "mailbox": { "@path": "/mailbox" }, "unseen": { "@path": "/onlyUnread" }, "limit": 50 },
+        "into": "/messages",
+        "extract": {
+          "regex": "(?m)^(?:\\[(?P<unread>ungelesen|gelesen)\\] )?\\[UID:(?P<uid>\\d+)\\] (?P<from>.*?) – „(?P<subject>.*)“ \\((?P<date>[^()]*)\\)$",
+          "all": true,
+          "types": { "uid": "number", "unread": { "equals": "ungelesen" } }
+        }
+      }
+    ],
+    "ordnerWaehlen": [
+      { "set": "/mailbox", "value": { "@context": "name" } },
+      { "set": "/message", "value": null },
+      { "set": "/selected", "value": null },
+      { "run": "liste" }
+    ],
+    "suchen": [
+      {
+        "call": "email__email_search",
+        "args": { "mailbox": { "@path": "/mailbox" }, "subject": { "@path": "/query" }, "limit": 50 },
+        "into": "/messages",
+        "extract": {
+          "regex": "(?m)^(?:\\[(?P<unread>ungelesen|gelesen)\\] )?\\[UID:(?P<uid>\\d+)\\] (?P<from>.*?) – „(?P<subject>.*)“ \\((?P<date>[^()]*)\\)$",
+          "all": true,
+          "types": { "uid": "number", "unread": { "equals": "ungelesen" } }
+        }
+      }
+    ],
+    "oeffnen": [
+      { "set": "/selected", "value": { "@context": "uid" } },
+      { "set": "/reply/open", "value": false },
+      {
+        "call": "email__email_read",
+        "args": { "uid": { "@context": "uid" }, "mailbox": { "@path": "/mailbox" }, "max_chars": 0 },
+        "into": "/message",
+        "extract": {
+          "regex": "(?s)^UID: (?P<uid>\\d+)\\nVon: (?P<from>[^\\n]*)\\nAn: (?P<to>[^\\n]*)\\nCC: (?P<cc>[^\\n]*)\\nDatum: (?P<date>[^\\n]*)\\nBetreff: (?P<subject>[^\\n]*)\\n\\n(?:\\[Daten\\][^\\n]*\\n)?(?:--- Text ---\\n)?(?P<body>.*)$",
+          "types": { "uid": "number" }
+        }
+      }
+    ],
+    "neu": [
+      { "set": "/compose", "value": { "open": true, "to": "", "cc": "", "subject": "", "body": "" } }
+    ],
+    "abbrechen": [
+      { "set": "/compose/open", "value": false },
+      { "set": "/reply/open", "value": false }
+    ],
+    "senden": [
+      {
+        "call": "email__email_send",
+        "args": {
+          "to": { "@path": "/compose/to" },
+          "cc": { "@path": "/compose/cc" },
+          "subject": { "@path": "/compose/subject" },
+          "body": { "@path": "/compose/body" }
+        },
+        "done": "Gesendet."
+      },
+      { "set": "/compose/open", "value": false }
+    ],
+    "antworten": [
+      { "set": "/reply", "value": { "open": true, "body": "" } }
+    ],
+    "entwurfSpeichern": [
+      {
+        "call": "email__email_draft_reply",
+        "args": { "uid": { "@path": "/selected" }, "mailbox": { "@path": "/mailbox" }, "body": { "@path": "/reply/body" } },
+        "done": "Entwurf gespeichert."
+      },
+      { "set": "/reply/open", "value": false }
+    ]
+  },
+  "surface": {
+    "surfaceId": "mini-mail",
+    "catalogId": "https://weppelmann.de/quiver/a2ui/v1/catalog.json",
+    "dataModel": {
+      "mailbox": "INBOX",
+      "onlyUnread": false,
+      "query": "",
+      "mailboxes": [],
+      "messages": [],
+      "compose": { "open": false },
+      "reply": { "open": false, "body": "" }
+    },
+    "components": [
+      { "id": "root", "component": "Column", "children": ["kopf", "trenner", "haupt"] },
+
+      { "id": "kopf", "component": "Row", "children": ["suchfeld", "suchenKnopf", "ungelesen", "neuKnopf"] },
+      { "id": "suchfeld", "component": "TextField", "label": "Betreff suchen", "value": { "@path": "/query" }, "weight": 1,
+        "action": { "event": { "name": "suchen" } } },
+      { "id": "suchenKnopf", "component": "Button", "child": "suchenText", "action": { "event": { "name": "suchen" } } },
+      { "id": "suchenText", "component": "Text", "text": "Suchen" },
+      { "id": "ungelesen", "component": "CheckBox", "label": "nur ungelesen", "value": { "@path": "/onlyUnread" },
+        "action": { "event": { "name": "liste" } } },
+      { "id": "neuKnopf", "component": "Button", "variant": "primary", "child": "neuText", "action": { "event": { "name": "neu" } } },
+      { "id": "neuText", "component": "Text", "text": "Neue Nachricht" },
+
+      { "id": "trenner", "component": "Divider" },
+
+      { "id": "haupt", "component": "Row", "weight": 1, "children": ["ordnerListe", "nachrichtenListe", "ansicht"] },
+
+      { "id": "ordnerListe", "component": "List", "weight": 1, "children": { "path": "/mailboxes", "componentId": "ordnerZeile" } },
+      { "id": "ordnerZeile", "component": "Button", "variant": "borderless", "child": "ordnerName",
+        "selected": { "@call": "equals", "args": { "a": { "@path": "name" }, "b": { "@path": "/mailbox" } } },
+        "action": { "event": { "name": "ordnerWaehlen", "context": { "name": { "@path": "name" } } } } },
+      { "id": "ordnerName", "component": "Text", "text": { "@path": "name" } },
+
+      { "id": "nachrichtenListe", "component": "List", "weight": 2, "children": { "path": "/messages", "componentId": "nachrichtZeile" } },
+      { "id": "nachrichtZeile", "component": "Button", "variant": "borderless", "child": "nachrichtSpalte",
+        "selected": { "@call": "equals", "args": { "a": { "@path": "uid" }, "b": { "@path": "/selected" } } },
+        "action": { "event": { "name": "oeffnen", "context": { "uid": { "@path": "uid" } } } } },
+      { "id": "nachrichtSpalte", "component": "Column", "children": ["nVon", "nBetreff", "nDatum"] },
+      { "id": "nVon", "component": "Text", "text": { "@path": "from" }, "strong": { "@path": "unread" } },
+      { "id": "nBetreff", "component": "Text", "text": { "@path": "subject" }, "variant": "caption" },
+      { "id": "nDatum", "component": "Text", "text": { "@path": "date" }, "variant": "caption" },
+
+      { "id": "ansicht", "component": "Column", "weight": 4, "children": ["leer", "nachricht", "verfassen"] },
+      { "id": "leer", "component": "Text", "variant": "caption", "text": "Eine Nachricht wählen.",
+        "visible": { "@call": "and", "args": { "values": [
+          { "@call": "not", "args": { "value": { "@path": "/message" } } },
+          { "@call": "not", "args": { "value": { "@path": "/compose/open" } } } ] } } },
+
+      { "id": "nachricht", "component": "Card", "child": "nInhalt",
+        "visible": { "@call": "and", "args": { "values": [
+          { "@path": "/message" },
+          { "@call": "not", "args": { "value": { "@path": "/compose/open" } } } ] } } },
+      { "id": "nInhalt", "component": "Column", "children": ["mBetreff", "mVon", "mAn", "mDatum", "mKnoepfe", "mTrenner", "mText", "antwort"] },
+      { "id": "mBetreff", "component": "Text", "variant": "h2", "text": { "@path": "/message/subject" } },
+      { "id": "mVon", "component": "Text", "variant": "caption", "text": { "@call": "formatString", "args": { "value": "Von: ${/message/from}" } } },
+      { "id": "mAn", "component": "Text", "variant": "caption", "text": { "@call": "formatString", "args": { "value": "An: ${/message/to}" } } },
+      { "id": "mDatum", "component": "Text", "variant": "caption", "text": { "@path": "/message/date" } },
+      { "id": "mKnoepfe", "component": "Row", "children": ["antwortenKnopf"] },
+      { "id": "antwortenKnopf", "component": "Button", "child": "antwortenText", "action": { "event": { "name": "antworten" } } },
+      { "id": "antwortenText", "component": "Text", "text": "Antwort als Entwurf" },
+      { "id": "mTrenner", "component": "Divider" },
+      { "id": "mText", "component": "Text", "text": { "@path": "/message/body" } },
+
+      { "id": "antwort", "component": "Column", "children": ["aTitel", "aText", "aKnoepfe"], "visible": { "@path": "/reply/open" } },
+      { "id": "aTitel", "component": "Text", "variant": "h3", "text": "Antwort – wird als Entwurf gespeichert, nicht gesendet" },
+      { "id": "aText", "component": "TextField", "label": "Text", "variant": "longText", "value": { "@path": "/reply/body" } },
+      { "id": "aKnoepfe", "component": "Row", "children": ["aSpeichern", "aAbbrechen"] },
+      { "id": "aSpeichern", "component": "Button", "variant": "primary", "child": "aSpeichernText", "action": { "event": { "name": "entwurfSpeichern" } } },
+      { "id": "aSpeichernText", "component": "Text", "text": "Entwurf speichern" },
+      { "id": "aAbbrechen", "component": "Button", "child": "abbrechenText", "action": { "event": { "name": "abbrechen" } } },
+      { "id": "abbrechenText", "component": "Text", "text": "Abbrechen" },
+
+      { "id": "verfassen", "component": "Card", "child": "vInhalt", "visible": { "@path": "/compose/open" } },
+      { "id": "vInhalt", "component": "Column", "children": ["vTitel", "vAn", "vCc", "vBetreff", "vText", "vKnoepfe"] },
+      { "id": "vTitel", "component": "Text", "variant": "h2", "text": "Neue Nachricht" },
+      { "id": "vAn", "component": "TextField", "label": "An", "value": { "@path": "/compose/to" } },
+      { "id": "vCc", "component": "TextField", "label": "CC", "value": { "@path": "/compose/cc" } },
+      { "id": "vBetreff", "component": "TextField", "label": "Betreff", "value": { "@path": "/compose/subject" } },
+      { "id": "vText", "component": "TextField", "label": "Text", "variant": "longText", "value": { "@path": "/compose/body" } },
+      { "id": "vKnoepfe", "component": "Row", "children": ["vSenden", "vAbbrechen"] },
+      { "id": "vSenden", "component": "Button", "variant": "primary", "child": "vSendenText", "action": { "event": { "name": "senden" } } },
+      { "id": "vSendenText", "component": "Text", "text": "Senden" },
+      { "id": "vAbbrechen", "component": "Button", "child": "abbrechenText", "action": { "event": { "name": "abbrechen" } } }
+    ]
+  }
+}
