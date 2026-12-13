@@ -8,6 +8,13 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.17.4](https://github.com/patimweb-labs/mcp-quiver/compare/v0.17.3...v0.17.4) (2026-12-13)
+
+
+### Behoben
+
+* x-Bit im Datenordner erhalten ([#97](https://github.com/patimweb-labs/mcp-quiver/issues/97)), Strg+Q beendet und erstes Schließen erklärt den Tray ([#96](https://github.com/patimweb-labs/mcp-quiver/issues/96)) ([#98](https://github.com/patimweb-labs/mcp-quiver/issues/98)) ([4890893](https://github.com/patimweb-labs/mcp-quiver/commit/489089389e15a7689b6b934bfd137379a9b61bcb))
+
 ## [0.17.3](https://github.com/patimweb-labs/mcp-quiver/compare/v0.17.2...v0.17.3) (2026-12-13)
 
 
