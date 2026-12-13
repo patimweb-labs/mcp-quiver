@@ -3,10 +3,17 @@
 
 //! Eine App wie ein eigenes Programm: Ablage, Icon, Eintrag im Startmenü.
 //!
-//! Ablage: `<daten>/mcp-quiver/apps/<id>/` mit `app.json`, `icon.png` und
-//! (Spike) `token`. Den Eintrag im Startmenü gibt es im Spike nur unter Linux
-//! (`~/.local/share/applications/<app-id>.desktop`); Windows (`.lnk`) und
-//! macOS (`.app`) folgen.
+//! Ablage: `<daten>/mcp-quiver/apps/<id>/` mit `app.json` und `icon.png`.
+//! Verknüpfung je System, alle mit derselben Kennung `system_id`:
+//!
+//! * Linux: `~/.local/share/applications/<system_id>.desktop`
+//!   (`StartupWMClass` = `app_id` des Fensters)
+//! * Windows: Startmenü `Quiver Apps\<Name>.lnk` mit Icon (`.ico`) und
+//!   AppUserModelID – dieselbe setzt der Prozess der App
+//! * macOS: `~/Applications/Quiver Apps/<Name>.app` mit Icon (`.icns`)
+//!
+//! Die Verknüpfung startet `quiver --app <id>`; die laufende Instanz öffnet
+//! die App als eigenen Prozess.
 
 use std::path::{Path, PathBuf};
 
@@ -173,7 +180,8 @@ pub fn liste() -> Vec<Installiert> {
             let ordner = e.path();
             let roh = std::fs::read_to_string(ordner.join("app.json")).ok()?;
             let app = crate::paket::lesen(&roh).ok()?;
-            let im_startmenue = startmenue(&app.datei.id).is_some_and(|p| p.exists());
+            let im_startmenue =
+                startmenue(&app.datei.id, &app.datei.name).is_some_and(|p| p.exists());
             Some(Installiert {
                 app,
                 ordner,
@@ -210,7 +218,8 @@ pub fn gueltige_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// Installiert eine App: Ablage, Icon, Token (falls übergeben), Startmenü.
+/// Installiert eine App: Ablage, Icon, Token (falls übergeben), Verknüpfung
+/// im Startmenü (Linux), Startmenü (Windows) oder `~/Applications` (macOS).
 pub fn installieren(roh: &str, token: Option<&str>, start: Start) -> Result<Vec<PathBuf>, String> {
     let app = crate::paket::lesen(roh)?;
     let d = &app.datei;
@@ -221,12 +230,19 @@ pub fn installieren(roh: &str, token: Option<&str>, start: Start) -> Result<Vec<
         ));
     }
     let ordner = ordner(&d.id).ok_or("kein Datenordner")?;
+    // Eine ältere Fassung kann einen anderen Namen (also eine andere
+    // Verknüpfung) haben: die alte zuerst weg.
+    if let Ok(alt) = lesen(&d.id) {
+        if alt.datei.name != d.name {
+            verknuepfung_entfernen(&d.id, &alt.datei.name);
+        }
+    }
     std::fs::create_dir_all(&ordner).map_err(|e| e.to_string())?;
     let app_datei = ordner.join("app.json");
     std::fs::write(&app_datei, roh).map_err(|e| e.to_string())?;
     let (_, png) = icon_raster(&d.icon)?;
     let icon = ordner.join("icon.png");
-    std::fs::write(&icon, png).map_err(|e| e.to_string())?;
+    std::fs::write(&icon, &png).map_err(|e| e.to_string())?;
     let mut geschrieben = vec![app_datei.clone(), icon.clone()];
     if let Some(token) = token {
         let pfad = ordner.join("token");
@@ -234,27 +250,27 @@ pub fn installieren(roh: &str, token: Option<&str>, start: Start) -> Result<Vec<
         geschrieben.push(pfad);
     }
     let programm = std::env::current_exe().map_err(|e| e.to_string())?;
-    if let Some(pfad) = startmenue(&d.id) {
-        if let Some(eltern) = pfad.parent() {
-            std::fs::create_dir_all(eltern).map_err(|e| e.to_string())?;
-        }
-        let id_pfad = PathBuf::from(&d.id);
-        let befehl: Vec<&Path> = match start {
-            Start::Eigenstaendig => vec![&programm, &app_datei],
-            Start::UeberClient => vec![&programm, Path::new("--app"), &id_pfad],
-        };
-        let eintrag = desktop_eintrag(&d.id, &d.name, &d.description, &befehl, &icon);
-        std::fs::write(&pfad, eintrag).map_err(|e| e.to_string())?;
+    let id_pfad = PathBuf::from(&d.id);
+    let befehl: Vec<&Path> = match start {
+        Start::Eigenstaendig => vec![&programm, &app_datei],
+        Start::UeberClient => vec![&programm, Path::new("--app"), &id_pfad],
+    };
+    if let Some(pfad) = startmenue(&d.id, &d.name) {
+        verknuepfung_schreiben(&pfad, &app, &befehl, &ordner, &png)?;
         geschrieben.push(pfad);
     }
     Ok(geschrieben)
 }
 
-/// Entfernt Ablage und Startmenü-Eintrag.
+/// Entfernt Ablage und Verknüpfung.
 pub fn entfernen(id: &str) -> Result<(), String> {
-    if let Some(pfad) = startmenue(id) {
-        let _ = std::fs::remove_file(pfad);
+    if !gueltige_id(id) {
+        return Err(format!("„{id}“ ist keine gültige App-Kennung"));
     }
+    let name = lesen(id)
+        .map(|app| app.datei.name)
+        .unwrap_or_else(|_| id.to_string());
+    verknuepfung_entfernen(id, &name);
     if let Some(ordner) = ordner(id) {
         if ordner.exists() {
             std::fs::remove_dir_all(ordner).map_err(|e| e.to_string())?;
@@ -263,19 +279,295 @@ pub fn entfernen(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-fn startmenue(id: &str) -> Option<PathBuf> {
-    Some(
-        dirs::data_dir()?
-            .join("applications")
-            .join(format!("{}.desktop", system_id(id))),
-    )
+fn verknuepfung_entfernen(id: &str, name: &str) {
+    if let Some(pfad) = startmenue(id, name) {
+        if pfad.is_dir() {
+            let _ = std::fs::remove_dir_all(&pfad);
+        } else {
+            let _ = std::fs::remove_file(&pfad);
+        }
+    }
 }
 
-#[cfg(not(target_os = "linux"))]
-fn startmenue(_id: &str) -> Option<PathBuf> {
-    // Spike: Windows (.lnk) und macOS (.app) folgen.
-    None
+/// Ein Name als Datei- oder Ordnername auf allen drei Systemen: ohne
+/// `<>:"/\|?*`, ohne Steuerzeichen, ohne Punkt oder Leerzeichen am Ende.
+pub fn dateiname(name: &str, ersatz: &str) -> String {
+    let sauber: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if "<>:\"/\\|?*".contains(c) { '-' } else { c })
+        .collect();
+    let sauber = sauber.trim().trim_end_matches(['.', ' ']).to_string();
+    if sauber.is_empty() {
+        ersatz.to_string()
+    } else {
+        sauber.chars().take(80).collect()
+    }
+}
+
+/// Wo die Verknüpfung einer App liegt.
+fn startmenue(id: &str, name: &str) -> Option<PathBuf> {
+    if cfg!(target_os = "windows") {
+        // %APPDATA%\Microsoft\Windows\Start Menu\Programs\Quiver Apps\<Name>.lnk
+        Some(
+            dirs::data_dir()?
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Quiver Apps")
+                .join(format!("{}.lnk", dateiname(name, id))),
+        )
+    } else if cfg!(target_os = "macos") {
+        Some(
+            dirs::home_dir()?
+                .join("Applications")
+                .join("Quiver Apps")
+                .join(format!("{}.app", dateiname(name, id))),
+        )
+    } else {
+        Some(
+            dirs::data_dir()?
+                .join("applications")
+                .join(format!("{}.desktop", system_id(id))),
+        )
+    }
+}
+
+fn verknuepfung_schreiben(
+    pfad: &Path,
+    app: &crate::paket::App,
+    befehl: &[&Path],
+    ordner: &Path,
+    png: &[u8],
+) -> Result<(), String> {
+    let d = &app.datei;
+    if let Some(eltern) = pfad.parent() {
+        std::fs::create_dir_all(eltern).map_err(|e| e.to_string())?;
+    }
+    if cfg!(target_os = "windows") {
+        let ico = ordner.join("icon.ico");
+        std::fs::write(&ico, ico_aus_png(png, ICON_PX)).map_err(|e| e.to_string())?;
+        windows_verknuepfung(pfad, &d.id, &d.description, befehl, &ico)
+    } else if cfg!(target_os = "macos") {
+        mac_buendel(pfad, &d.id, &d.name, befehl, png)
+    } else {
+        let eintrag = desktop_eintrag(
+            &d.id,
+            &d.name,
+            &d.description,
+            befehl,
+            &ordner.join("icon.png"),
+        );
+        std::fs::write(pfad, eintrag).map_err(|e| e.to_string())
+    }
+}
+
+/// Eine `.ico`-Datei mit einem PNG darin (seit Windows Vista erlaubt).
+pub fn ico_aus_png(png: &[u8], px: u32) -> Vec<u8> {
+    let seite = if px >= 256 { 0 } else { px as u8 };
+    let mut aus = Vec::with_capacity(22 + png.len());
+    aus.extend_from_slice(&[0, 0, 1, 0, 1, 0]); // ICONDIR: Typ 1, ein Bild
+    aus.extend_from_slice(&[seite, seite, 0, 0]); // Breite, Höhe, Farben, frei
+    aus.extend_from_slice(&1u16.to_le_bytes()); // Ebenen
+    aus.extend_from_slice(&32u16.to_le_bytes()); // Bit je Pixel
+    aus.extend_from_slice(&(png.len() as u32).to_le_bytes());
+    aus.extend_from_slice(&22u32.to_le_bytes()); // Beginn der Daten
+    aus.extend_from_slice(png);
+    aus
+}
+
+/// Eine `.icns`-Datei mit dem 256-px-PNG (`ic08`).
+pub fn icns_aus_png(png: &[u8]) -> Vec<u8> {
+    let eintrag = 8 + png.len() as u32;
+    let mut aus = Vec::with_capacity(16 + png.len());
+    aus.extend_from_slice(b"icns");
+    aus.extend_from_slice(&(8 + eintrag).to_be_bytes());
+    aus.extend_from_slice(b"ic08");
+    aus.extend_from_slice(&eintrag.to_be_bytes());
+    aus.extend_from_slice(png);
+    aus
+}
+
+fn xml(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Ein kleines macOS-Bündel: `Info.plist`, ein Startskript, das Icon. Das
+/// Skript ruft `quiver --app <id>`; das Fenster der App gehört dann zu einem
+/// eigenen Prozess mit eigenem Dock-Symbol.
+pub fn mac_buendel(
+    ziel: &Path,
+    id: &str,
+    name: &str,
+    befehl: &[&Path],
+    png: &[u8],
+) -> Result<(), String> {
+    let inhalt = ziel.join("Contents");
+    let macos = inhalt.join("MacOS");
+    let resources = inhalt.join("Resources");
+    for ordner in [&macos, &resources] {
+        std::fs::create_dir_all(ordner).map_err(|e| e.to_string())?;
+    }
+    let plist = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+<plist version=\"1.0\">\n<dict>\n\
+  <key>CFBundleExecutable</key><string>start</string>\n\
+  <key>CFBundleIdentifier</key><string>{}</string>\n\
+  <key>CFBundleName</key><string>{}</string>\n\
+  <key>CFBundleDisplayName</key><string>{}</string>\n\
+  <key>CFBundleIconFile</key><string>icon</string>\n\
+  <key>CFBundlePackageType</key><string>APPL</string>\n\
+  <key>CFBundleShortVersionString</key><string>1.0</string>\n\
+  <key>LSUIElement</key><true/>\n\
+</dict>\n</plist>\n",
+        xml(&system_id(id)),
+        xml(name),
+        xml(name),
+    );
+    std::fs::write(inhalt.join("Info.plist"), plist).map_err(|e| e.to_string())?;
+    let teile: Vec<String> = befehl.iter().map(|t| shell_wert(t)).collect();
+    let skript = format!("#!/bin/sh\nexec {}\n", teile.join(" "));
+    let start = macos.join("start");
+    std::fs::write(&start, skript).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&start, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+    }
+    std::fs::write(resources.join("icon.icns"), icns_aus_png(png)).map_err(|e| e.to_string())
+}
+
+/// Ein Wert für `sh`: in einfachen Anführungszeichen, `'` maskiert.
+fn shell_wert(pfad: &Path) -> String {
+    format!("'{}'", pfad.to_string_lossy().replace('\'', "'\\''"))
+}
+
+#[cfg(target_os = "windows")]
+fn windows_verknuepfung(
+    pfad: &Path,
+    id: &str,
+    beschreibung: &str,
+    befehl: &[&Path],
+    ico: &Path,
+) -> Result<(), String> {
+    windows_lnk::schreiben(pfad, &system_id(id), beschreibung, befehl, ico)
+        .map_err(|e| format!("Verknüpfung nicht schreibbar: {e}"))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn windows_verknuepfung(
+    _pfad: &Path,
+    _id: &str,
+    _beschreibung: &str,
+    _befehl: &[&Path],
+    _ico: &Path,
+) -> Result<(), String> {
+    Err("nur unter Windows".into())
+}
+
+/// Die Kennung dieses Prozesses bei Windows (AppUserModelID): so bekommt die
+/// App eine eigene Gruppe in der Taskleiste – mit ihrem Icon, anheftbar über
+/// die Verknüpfung, die dieselbe Kennung trägt. Anderswo nichts zu tun:
+/// Wayland und X11 nehmen die `app_id` des Fensters, macOS den Prozess.
+pub fn prozess_kennung_setzen(id: &str) {
+    #[cfg(target_os = "windows")]
+    windows_lnk::prozess_kennung(&system_id(id));
+    #[cfg(not(target_os = "windows"))]
+    let _ = id;
+}
+
+#[cfg(target_os = "windows")]
+mod windows_lnk {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    use windows::core::{Interface, HSTRING, PCWSTR};
+    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+    use windows::Win32::UI::Shell::{
+        IShellLinkW, SetCurrentProcessExplicitAppUserModelID, ShellLink,
+    };
+
+    fn breit(text: &std::ffi::OsStr) -> Vec<u16> {
+        text.encode_wide().chain(Some(0)).collect()
+    }
+
+    /// Argumente nach den Regeln von `CommandLineToArgvW`.
+    fn argument(pfad: &Path) -> String {
+        let roh = pfad.to_string_lossy();
+        if !roh.is_empty() && !roh.contains([' ', '\t', '"']) {
+            return roh.into_owned();
+        }
+        let mut aus = String::from('"');
+        let mut schraeg = 0;
+        for c in roh.chars() {
+            match c {
+                '\\' => schraeg += 1,
+                '"' => {
+                    aus.push_str(&"\\".repeat(schraeg * 2 + 1));
+                    aus.push('"');
+                    schraeg = 0;
+                }
+                _ => {
+                    aus.push_str(&"\\".repeat(schraeg));
+                    aus.push(c);
+                    schraeg = 0;
+                }
+            }
+        }
+        aus.push_str(&"\\".repeat(schraeg * 2));
+        aus.push('"');
+        aus
+    }
+
+    pub fn schreiben(
+        pfad: &Path,
+        kennung: &str,
+        beschreibung: &str,
+        befehl: &[&Path],
+        ico: &Path,
+    ) -> windows::core::Result<()> {
+        let (programm, rest) = befehl.split_first().expect("Programm");
+        let argumente: Vec<String> = rest.iter().map(|a| argument(a)).collect();
+        unsafe {
+            // Schon initialisiert (eframe, OLE) ist kein Fehler.
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            let programm_w = breit(programm.as_os_str());
+            link.SetPath(PCWSTR(programm_w.as_ptr()))?;
+            link.SetArguments(&HSTRING::from(argumente.join(" ")))?;
+            link.SetDescription(&HSTRING::from(beschreibung))?;
+            let ico_w = breit(ico.as_os_str());
+            link.SetIconLocation(PCWSTR(ico_w.as_ptr()), 0)?;
+            let speicher: IPropertyStore = link.cast()?;
+            let wert = PROPVARIANT::from(kennung);
+            speicher.SetValue(&PKEY_AppUserModel_ID, &wert)?;
+            speicher.Commit()?;
+            let datei: IPersistFile = link.cast()?;
+            let pfad_w = breit(pfad.as_os_str());
+            datei.Save(PCWSTR(pfad_w.as_ptr()), true)?;
+        }
+        Ok(())
+    }
+
+    pub fn prozess_kennung(kennung: &str) {
+        unsafe {
+            if let Err(fehler) = SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(kennung)) {
+                tracing::warn!("AppUserModelID nicht setzbar: {fehler}");
+            }
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -359,5 +651,73 @@ mod tests {
         for falsch in ["", "../x", "Mini", "a b", "a/b", &"x".repeat(65)] {
             assert!(!gueltige_id(falsch), "{falsch}");
         }
+    }
+
+    #[test]
+    fn dateinamen_gehen_auf_allen_systemen() {
+        assert_eq!(dateiname("Mini-Mail", "x"), "Mini-Mail");
+        assert_eq!(dateiname("SAP: Umsatz/Q1?", "x"), "SAP- Umsatz-Q1-");
+        assert_eq!(dateiname("Bericht. ", "x"), "Bericht");
+        assert_eq!(dateiname(" \n ", "ersatz"), "ersatz");
+    }
+
+    #[test]
+    fn ico_und_icns_tragen_das_png() {
+        let png = b"\x89PNGdaten".to_vec();
+        let ico = ico_aus_png(&png, 256);
+        assert_eq!(&ico[..6], &[0, 0, 1, 0, 1, 0]);
+        assert_eq!(ico[6], 0, "256 px steht als 0");
+        assert_eq!(
+            u32::from_le_bytes(ico[14..18].try_into().unwrap()),
+            png.len() as u32
+        );
+        assert_eq!(u32::from_le_bytes(ico[18..22].try_into().unwrap()), 22);
+        assert!(ico.ends_with(&png));
+
+        let icns = icns_aus_png(&png);
+        assert_eq!(&icns[..4], b"icns");
+        assert_eq!(
+            u32::from_be_bytes(icns[4..8].try_into().unwrap()) as usize,
+            icns.len()
+        );
+        assert_eq!(&icns[8..12], b"ic08");
+        assert!(icns.ends_with(&png));
+    }
+
+    #[test]
+    fn das_mac_buendel_startet_quiver_mit_der_app() {
+        let ziel = std::env::temp_dir().join(format!("quiver-buendel-{}", std::process::id()));
+        let buendel = ziel.join("Mini & Mail.app");
+        mac_buendel(
+            &buendel,
+            "mini-mail",
+            "Mini & Mail",
+            &[
+                Path::new("/Applications/Quiver.app/Contents/MacOS/quiver"),
+                Path::new("--app"),
+                Path::new("mini-mail"),
+            ],
+            b"png",
+        )
+        .expect("Bündel");
+        let plist = std::fs::read_to_string(buendel.join("Contents/Info.plist")).unwrap();
+        assert!(plist.contains("<string>de.weppelmann.quiver.app.mini-mail</string>"));
+        assert!(plist.contains("<string>Mini &amp; Mail</string>"));
+        let skript = std::fs::read_to_string(buendel.join("Contents/MacOS/start")).unwrap();
+        assert_eq!(
+            skript,
+            "#!/bin/sh\nexec '/Applications/Quiver.app/Contents/MacOS/quiver' '--app' 'mini-mail'\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let modus = std::fs::metadata(buendel.join("Contents/MacOS/start"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(modus & 0o111, 0o111, "ausführbar");
+        }
+        assert!(buendel.join("Contents/Resources/icon.icns").exists());
+        std::fs::remove_dir_all(ziel).ok();
     }
 }

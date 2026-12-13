@@ -245,3 +245,65 @@ fn statuszeile(ui: &mut egui::Ui, f: &Farben, status: &str, beschaeftigt: bool) 
             });
         });
 }
+
+/// Eine App als eigenes Programmfenster: eigener Prozess, eigenes Symbol in
+/// Taskleiste und Dock (eframe setzt das Icon zur Laufzeit), `app_id` für
+/// Wayland und X11. Läuft, bis das Fenster zu ist.
+///
+/// `thema`: fest (aus den Einstellungen des Clients) oder `None` = wie das
+/// System.
+pub fn fenster_zeigen(
+    app: App,
+    url: String,
+    token: Option<String>,
+    thema: Option<thema::Thema>,
+) -> Result<(), String> {
+    struct Fenster {
+        sitzung: Sitzung,
+        _laufzeit: tokio::runtime::Runtime,
+        angewandt: Option<thema::Thema>,
+        fest: Option<thema::Thema>,
+    }
+    impl eframe::App for Fenster {
+        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            let gewuenscht = self.fest.unwrap_or(match ui.ctx().system_theme() {
+                Some(egui::Theme::Light) => thema::Thema::Hell,
+                _ => thema::Thema::Dunkel,
+            });
+            if self.angewandt != Some(gewuenscht) {
+                thema::anwenden(ui.ctx(), gewuenscht);
+                self.angewandt = Some(gewuenscht);
+            }
+            self.sitzung.zeichnen(ui, *gewuenscht.farben());
+        }
+    }
+
+    let optionen = eframe::NativeOptions {
+        viewport: crate::verknuepfung::viewport(&app),
+        ..Default::default()
+    };
+    let name = app.datei.name.clone();
+    eframe::run_native(
+        &name,
+        optionen,
+        Box::new(move |cc| {
+            // Nicht `einrichten`: dort fängt das Hauptfenster Cmd+Q ab. Eine
+            // App ist ein eigenes Programm, Cmd+Q / Strg+Q beendet sie.
+            thema::schriften(&cc.egui_ctx);
+            egui_extras::install_image_loaders(&cc.egui_ctx);
+            let laufzeit = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .thread_name("quiver-app")
+                .enable_all()
+                .build()?;
+            let sitzung = Sitzung::neu(app, url, token, laufzeit.handle().clone(), &cc.egui_ctx);
+            Ok(Box::new(Fenster {
+                sitzung,
+                _laufzeit: laufzeit,
+                angewandt: None,
+                fest: thema,
+            }))
+        }),
+    )
+    .map_err(|e| e.to_string())
+}

@@ -47,3 +47,17 @@ base64 = "0.22"
 [dev-dependencies]
 # Wie in `oberflaeche` und `fenster`: Bilder ohne Fenster (AGENTS.md §7).
 egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }
+
+# Startmenü-Verknüpfung (.lnk mit AppUserModelID) und die Kennung des
+# App-Prozesses. `windows` liegt über eframe/wgpu ohnehin im Baum; hier
+# kommen nur Merkmale dazu.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+] }

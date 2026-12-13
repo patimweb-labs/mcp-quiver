@@ -17,34 +17,12 @@
 //! `QUIVER_TOKEN` (sonst die Datei `token` im Ordner der App),
 //! `QUIVER_THEMA` (`dark`, `light`, `mono`; sonst wie das System).
 
-use eframe::egui;
 use quiver_app::paket::{self, App};
-use quiver_app::sitzung::Sitzung;
+use quiver_app::sitzung;
 use quiver_app::verknuepfung;
-use quiver_oberflaeche::thema::{self, Thema};
+use quiver_oberflaeche::thema::Thema;
 
 const URL_VORGABE: &str = "http://127.0.0.1:8741/mcp";
-
-struct Fenster {
-    sitzung: Sitzung,
-    _laufzeit: tokio::runtime::Runtime,
-    thema: Option<Thema>,
-    fest: Option<Thema>,
-}
-
-impl eframe::App for Fenster {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let gewuenscht = self.fest.unwrap_or(match ui.ctx().system_theme() {
-            Some(egui::Theme::Light) => Thema::Hell,
-            _ => Thema::Dunkel,
-        });
-        if self.thema != Some(gewuenscht) {
-            thema::anwenden(ui.ctx(), gewuenscht);
-            self.thema = Some(gewuenscht);
-        }
-        self.sitzung.zeichnen(ui, *gewuenscht.farben());
-    }
-}
 
 fn app_lesen(pfad: &str) -> Result<(App, String), String> {
     let roh = std::fs::read_to_string(pfad).map_err(|e| format!("{pfad}: {e}"))?;
@@ -67,35 +45,10 @@ fn oeffnen(pfad: &str) -> Result<(), String> {
     let (app, _) = app_lesen(pfad)?;
     let url = std::env::var("QUIVER_URL").unwrap_or_else(|_| URL_VORGABE.to_string());
     let token = token_fuer(&app);
-    let fest = std::env::var("QUIVER_THEMA")
+    let thema = std::env::var("QUIVER_THEMA")
         .ok()
         .map(|n| Thema::aus_name(&n));
-    let viewport = verknuepfung::viewport(&app);
-    let optionen = eframe::NativeOptions {
-        viewport,
-        ..Default::default()
-    };
-    let name = app.datei.name.clone();
-    eframe::run_native(
-        &name,
-        optionen,
-        Box::new(move |cc| {
-            thema::schriften(&cc.egui_ctx);
-            egui_extras::install_image_loaders(&cc.egui_ctx);
-            let laufzeit = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()?;
-            let sitzung = Sitzung::neu(app, url, token, laufzeit.handle().clone(), &cc.egui_ctx);
-            Ok(Box::new(Fenster {
-                sitzung,
-                _laufzeit: laufzeit,
-                thema: None,
-                fest,
-            }))
-        }),
-    )
-    .map_err(|e| e.to_string())
+    sitzung::fenster_zeigen(app, url, token, thema)
 }
 
 fn main() {

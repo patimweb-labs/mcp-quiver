@@ -57,6 +57,11 @@ fn main() -> anyhow::Result<()> {
     if let Some(auftrag) = argumente.autostart {
         return autostart_auftrag(auftrag);
     }
+    // Der Prozess einer Quiver-App: kein Kern, keine Profilsperre – nur das
+    // Fenster der App, mit dem Zugang aus stdin.
+    if let Some(id) = &argumente.app_fenster {
+        return app_fenster(&konfig.profil, id);
+    }
     // Nur eine Instanz je Profil (Paket 3): Läuft schon eine, zeigt sie ihr
     // Fenster und dieser Start endet. Erkannt wird sie an der Sperrdatei im
     // Profil; der Port darin ist nur zum Zeigen da. Geprüft wird **vor** dem
@@ -102,6 +107,34 @@ fn main() -> anyhow::Result<()> {
     if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&profil, &eigen) {
         neustart_starten(&programm, &eigen);
     }
+    Ok(())
+}
+
+/// Eine Quiver-App als eigener Prozess (`--app-fenster <id>`, gestartet vom
+/// Client). Je App läuft höchstens einer: die Sperre liegt im App-Ordner.
+fn app_fenster(profil: &std::path::Path, id: &str) -> anyhow::Result<()> {
+    use quiver_app::verknuepfung;
+    let app = verknuepfung::lesen(id).map_err(anyhow::Error::msg)?;
+    let ordner = verknuepfung::ordner(id).ok_or_else(|| anyhow::anyhow!("kein Datenordner"))?;
+    let sperre = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(ordner.join("fenster.lock"))?;
+    if sperre.try_lock().is_err() {
+        tracing::info!("{id} ist schon offen");
+        return Ok(());
+    }
+    let (url, token) = quiver_fenster::apps::zugang_lesen(std::io::stdin().lock());
+    if url.is_empty() {
+        anyhow::bail!("kein Zugang: Apps öffnet der Quiver-Client (quiver --app {id})");
+    }
+    verknuepfung::prozess_kennung_setzen(id);
+    // Das Theme folgt der Einstellung im Quiver-Fenster.
+    let thema = Einstellungen::laden(profil).thema();
+    quiver_app::sitzung::fenster_zeigen(app, url, token, Some(thema))
+        .map_err(anyhow::Error::msg)?;
+    drop(sperre);
     Ok(())
 }
 

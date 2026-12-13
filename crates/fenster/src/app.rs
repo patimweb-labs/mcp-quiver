@@ -681,11 +681,10 @@ impl<K: KernZugang> Fenster<K> {
         }
     }
 
-    /// Eine installierte App als eigenes Fenster öffnen: lesen, Zugang beim
-    /// Kern holen (frisches Token, nur im Speicher), Fenster auf.
-    fn app_oeffnen(&mut self, ctx: &egui::Context, id: &str) {
+    /// Eine installierte App öffnen: lesen, Zugang beim Kern holen (frisches
+    /// Token), eigenen Prozess starten und ihm den Zugang über stdin geben.
+    fn app_oeffnen(&mut self, _ctx: &egui::Context, id: &str) {
         if self.apps.ist_offen(id) {
-            self.apps.nach_vorn(ctx, id);
             return;
         }
         let ergebnis = quiver_app::verknuepfung::lesen(id).and_then(|app| {
@@ -698,12 +697,13 @@ impl<K: KernZugang> Fenster<K> {
                         .map_err(|e| format!("{e:#}"))?,
                 )
             };
-            let url = self.sicht.modell.endpunkt.clone();
-            self.apps.oeffnen(ctx, app, url, token)
+            self.apps
+                .starten(id, &self.sicht.modell.endpunkt, token.as_deref())
         });
         if let Err(fehler) = ergebnis {
             self.sicht.hinweis = Some(fehler);
         }
+        self.apps_veraltet = true;
     }
 
     /// Was die Seite Apps anstößt.
@@ -841,8 +841,6 @@ impl<K: KernZugang> eframe::App for Fenster<K> {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.verstecken_pflegen(ctx);
         self.befehle_ausfuehren(ctx);
-        // Die App-Fenster zeichnen sich mit – auch bei weggelegtem Fenster.
-        self.apps.zeichnen(ctx, self.sicht.thema);
         self.auftritt_pflegen();
         self.tray_pflegen();
     }

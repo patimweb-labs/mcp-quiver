@@ -8,10 +8,15 @@ Tools über den lokalen Quiver-Endpunkt. Die App enthält keinen Code und sieht 
 Zugangsdaten.
 
 **Im Quiver-Client:** Seite **Apps** → „App hinzufügen“ (die `app.json`
-wählen) → „Öffnen“. Die App öffnet als eigenes Fenster mit eigenem Titel und
-Icon; „Ins Startmenü“ legt einen Eintrag `quiver --app <id>` an. Die Anmeldung
+wählen) → „Öffnen“. Jede App läuft als **eigener Prozess** (`quiver
+--app-fenster <id>`, gestartet vom Client) mit eigenem Titel, Icon und
+Eintrag in Taskleiste oder Dock – unter Linux, Windows und macOS gleich. Die
+Verknüpfung (`quiver --app <id>`) liegt je System dort, wo man Programme sucht:
+Linux `~/.local/share/applications`, Windows Startmenü `Quiver Apps`, macOS
+`~/Applications/Quiver Apps`. Die Anmeldung
 übernimmt der Client: er koppelt beim Öffnen einen Agenten „App · <Name>“
-(sichtbar auf der Seite Agenten) mit frischem Token, das nur im Speicher liegt.
+(sichtbar auf der Seite Agenten) mit frischem Token und gibt es dem Prozess
+über stdin – nie als Argument, nie auf den Datenträger.
 `quiver --app <id>` öffnet die App in der laufenden Instanz oder startet
 quiver weggelegt und öffnet sie.
 
@@ -78,7 +83,9 @@ zieht `extract` (Regex mit benannten Gruppen, linear, begrenzt) Daten heraus.
   Datei im App-Ordner; im Client gibt es das nicht mehr.
 - Ein App-Agent darf alle Tools des Nutzers, nicht nur die Freigabeliste der
   App (die Laufzeit hält sich daran, der Endpunkt prüft es noch nicht).
-- Startmenü nur unter Linux (`.desktop`); Windows `.lnk` und macOS `.app` fehlen.
+- Windows und macOS sind gegen die APIs gebaut (Windows-Teil mit dem Ziel
+  `x86_64-pc-windows-msvc` geprüft), aber noch nicht auf echten Geräten
+  ausprobiert.
 - Apps liegen im Datenordner des Systems, nicht im Profil des Clients.
 - Texte des Programms nur deutsch, nicht aus `texte.json`.
 - Kein Vue-Gegenstück der Bausteine (die Admin-Oberfläche zeichnet keine Apps).

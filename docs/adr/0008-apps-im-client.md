@@ -19,18 +19,28 @@ Agenten koppeln und das Token hinterlegen, und ein Token lag auf der Platte.
 1. **Eine App ist eine JSON-Datei**: eine A2UI-Oberfläche (1.0), eine
    Freigabeliste von Tools (`read`/`act`) und Abläufe. Kein Code. Agenten lesen
    Format und Gestaltungsregeln aus `crates/app/ANLEITUNG.md` und dem Katalog.
-2. **Der Client zeichnet und führt aus.** `crates/app` ist eine Bibliothek
+2. **Der Client startet, die App zeichnet.** `crates/app` ist eine Bibliothek
    (Renderer mit den Quiver-Bausteinen, Laufzeit der Abläufe, Ablage), die
-   `crates/fenster` einbindet. Jede offene App ist ein egui-Viewport mit
-   eigenem Titel, Icon und `app_id` – für das System ein eigenes Programm.
+   `crates/fenster` einbindet. Jede offene App ist ein **eigener Prozess**
+   (`quiver --app-fenster <id>`): nur so hat sie unter Linux, Windows und
+   macOS gleichermaßen ein eigenes Symbol in Taskleiste und Dock (`app_id`
+   unter Wayland/X11, AppUserModelID unter Windows, eigener Prozess mit
+   Laufzeit-Icon unter macOS) und ihr eigenes Strg/Cmd+Q. Ein Fenster im
+   Prozess des Clients hinge unter Windows am Quiver-Symbol und verschwände
+   unter macOS mit dem weggelegten Client aus Dock und Cmd+Tab.
 3. **Die Anmeldung übernimmt der Client.** Beim Öffnen holt das Fenster beim
    Kern ein frisches Token für den Agenten „App · <Name>“
-   (`Kern::app_zugang`); gespeichert wird wie bei jedem Agenten nur der Hash,
-   das Token lebt im Speicher. Die App ruft Tools über den normalen
-   MCP-Endpunkt auf – mit Herkunftsprüfung, Protokoll und Fristen.
-4. **Start von außen**: `quiver --app <id>` öffnet die App in der laufenden
-   Instanz (Zeile `app <id>` am Instanz-Port, Kennung nur `a–z 0–9 -`) oder
-   startet quiver weggelegt und öffnet sie. Der Startmenü-Eintrag zeigt dorthin.
+   (`Kern::app_zugang`); gespeichert wird wie bei jedem Agenten nur der Hash.
+   Der Prozess der App bekommt Adresse und Token über **stdin** – nicht als
+   Argument und nicht in der Umgebung, die andere Prozesse lesen können. Die
+   App ruft Tools über den normalen MCP-Endpunkt auf – mit Herkunftsprüfung,
+   Protokoll und Fristen.
+4. **Start von außen**: `quiver --app <id>` bittet die laufende Instanz
+   (Zeile `app <id>` am Instanz-Port, Kennung nur `a–z 0–9 -`) oder startet
+   quiver weggelegt; der Client startet dann den Prozess der App. Der
+   Instanz-Port gibt nie ein Token heraus. Verknüpfungen: Linux `.desktop`,
+   Windows `.lnk` im Startmenü (mit `.ico` und AppUserModelID), macOS `.app`
+   in `~/Applications/Quiver Apps` (mit `.icns`).
 5. **Verwaltung** auf der Seite „Apps“: hinzufügen (Datei), öffnen, ins
    Startmenü, Ordner, entfernen.
 
@@ -41,7 +51,9 @@ Agenten koppeln und das Token hinterlegen, und ein Token lag auf der Platte.
 - `crates/fenster` hängt an `crates/app` und damit an einem zweiten
   MCP-Client (rmcp, über HTTP zum eigenen Endpunkt). Dafür bleibt der Weg der
   Aufrufe derselbe wie bei jedem Agenten.
-- Startmenü nur unter Linux; Windows (`.lnk`) und macOS (`.app`) folgen.
+- Je offener App ein Prozess (eigenes Fenster, eigener GPU-Kontext).
+- Windows und macOS sind gegen die APIs gebaut, aber noch nicht auf Geräten
+  ausprobiert.
 - Die Admin-Oberfläche zeichnet keine Apps; das Gebot „gleiches Aussehen“
   betrifft hier nur den Client.
 

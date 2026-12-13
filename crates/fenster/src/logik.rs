@@ -654,6 +654,9 @@ pub struct Argumente {
     /// `--app <id>`: eine installierte Quiver-App öffnen – in der laufenden
     /// Instanz, sonst startet quiver im Hintergrund und öffnet sie.
     pub app: Option<String>,
+    /// `--app-fenster <id>`: der Prozess einer App (startet nur der Client;
+    /// den Zugang liest er aus stdin).
+    pub app_fenster: Option<String>,
 }
 
 /// Was mit dem Autostart geschehen soll, bevor das Fenster aufgeht.
@@ -684,6 +687,7 @@ pub fn argumente<S: AsRef<str>>(argumente: impl IntoIterator<Item = S>) -> Argum
     while let Some(argument) = liste.next() {
         match argument.as_ref() {
             "--app" => werte.app = liste.next().map(|id| id.as_ref().to_string()),
+            "--app-fenster" => werte.app_fenster = liste.next().map(|id| id.as_ref().to_string()),
             "--background" | "--hintergrund" => werte.hintergrund = true,
             "--headless" => werte.kopflos = true,
             "--selbsttest" => werte.selbsttest = true,
@@ -3486,6 +3490,10 @@ mod tests {
         let beides = argumente(["--background", "--app", "x"]);
         assert!(beides.hintergrund);
         assert_eq!(beides.app.as_deref(), Some("x"));
+        assert_eq!(
+            argumente(["--app-fenster", "x"]).app_fenster.as_deref(),
+            Some("x")
+        );
     }
 
     #[test]
