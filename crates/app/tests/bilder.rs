@@ -125,7 +125,13 @@ fn galerie_hat_reiter_mit_namen() {
     let (app, daten) = galerie(0);
     let mut h = harness(app, daten, Thema::Hell);
     h.run();
-    for name in ["Übersicht", "Formulare", "Inhalte"] {
+    for name in [
+        "Übersicht",
+        "Diagramme",
+        "Bausteine",
+        "Formulare",
+        "Inhalte",
+    ] {
         assert!(
             h.query_by_role_and_label(Role::Tab, name).is_some(),
             "Reiter „{name}“ fehlt"
@@ -141,7 +147,16 @@ fn bilder_fuer_die_doku() {
     std::fs::create_dir_all(&ziel).expect("Bilderordner");
     for thema in Thema::ALLE {
         let mut faelle = vec![("mini-mail".to_string(), mini_mail())];
-        for (i, name) in ["uebersicht", "formulare", "inhalte"].iter().enumerate() {
+        for (i, name) in [
+            "uebersicht",
+            "diagramme",
+            "bausteine",
+            "formulare",
+            "inhalte",
+        ]
+        .iter()
+        .enumerate()
+        {
             faelle.push((format!("galerie-{name}"), galerie(i as u64)));
         }
         for (name, (app, daten)) in faelle {

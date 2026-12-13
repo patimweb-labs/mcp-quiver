@@ -269,6 +269,16 @@ impl Zeichner<'_> {
         };
         let hinweis = self.text_von(b, "caption", lage.bereich);
         let icon = self.text_von(b, "icon", lage.bereich);
+        // Verlauf als Sparkline: Zahlen oder Objekte mit Feld `trendField`.
+        let feld = self.wort(b, "trendField", lage.bereich, "value");
+        let verlauf: Vec<f64> = match self.wert(b, "trendData", lage.bereich) {
+            Value::Array(l) => l
+                .iter()
+                .filter_map(|e| a2ui::zahl(e.get(&feld).unwrap_or(e)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let anteil = super::diagramm::einblenden(ui, ui.scope_id().with(("stat", &b.id)));
         egui::Frame::new()
             .fill(f.bg_panel)
             .stroke(Stroke::new(thema::SIZE_BORDER, f.border_subtle))
@@ -322,6 +332,15 @@ impl Zeichner<'_> {
                             );
                         }
                     });
+                }
+                if verlauf.len() > 1 {
+                    ui.add_space(thema::SPACE_2);
+                    let farbe = match richtung.as_str() {
+                        "down" => f.status_error,
+                        "up" => f.accent_default,
+                        _ => f.text_muted,
+                    };
+                    super::diagramm::sparkline(ui, f, &verlauf, farbe, thema::SPACE_7, anteil);
                 }
             });
     }

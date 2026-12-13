@@ -37,7 +37,9 @@
       "description": "Karte mit optionalem Kopf.",
       "properties": {
         "child": "id des Inhalts",
-        "title": "Titel", "subtitle": "Untertitel", "icon": "Icon im Kopf (Akzentfarbe)",
+        "title": "Titel",
+        "subtitle": "Untertitel",
+        "icon": "Icon im Kopf (Akzentfarbe)",
         "variant": "outlined|filled|flat|accent (Akzentbalken links)",
         "padding": "none|xs|sm|md|lg|xl (Vorgabe xl)"
       }
@@ -51,32 +53,66 @@
     },
     "Modal": {
       "description": "Dialog: trigger öffnet, Schließen-Knopf und Escape schließen. Offen-Zustand in /_ui/<id>/open oder an open.",
-      "properties": { "trigger": "id (meist ein Button)", "content": "id", "title": "Titel", "open": "optional: Bindung" }
+      "properties": {
+        "trigger": "id (meist ein Button)",
+        "content": "id",
+        "title": "Titel",
+        "open": "optional: Bindung"
+      }
     },
-    "Divider": { "description": "Trennlinie.", "properties": { "axis": "horizontal|vertical" } },
+    "Divider": {
+      "description": "Trennlinie.",
+      "properties": {
+        "axis": "horizontal|vertical"
+      }
+    },
     "Text": {
       "description": "Text.",
       "properties": {
         "text": "Text oder Bindung",
         "variant": "h1|h2|h3|h4|h5|body|caption|overline|code",
-        "strong": "bool", "tone": "default|muted|faint|accent|success|warning|danger",
+        "strong": "bool",
+        "tone": "default|muted|faint|accent|success|warning|danger",
         "maxLines": "1 = einzeilig mit …"
       }
     },
     "Icon": {
       "description": "Lucide-Icon (Liste: quiver-app icons).",
-      "properties": { "name": "Icon-Name", "size": "xs|sm|md|lg|xl|2xl", "tone": "wie Text" }
+      "properties": {
+        "name": "Icon-Name",
+        "size": "xs|sm|md|lg|xl|2xl",
+        "tone": "wie Text"
+      }
     },
     "Image": {
       "description": "Bild aus data:-Adresse (PNG/SVG, base64) oder file://. https-Bilder lädt die App NICHT (kein Datenabfluss), sie zeigt einen Platzhalter, der die Adresse öffnet.",
-      "properties": { "url": "Adresse", "alt": "Alternativtext", "variant": "icon|avatar|smallFeature|mediumFeature|largeFeature|header", "fit": "contain|cover" }
+      "properties": {
+        "url": "Adresse",
+        "alt": "Alternativtext",
+        "variant": "icon|avatar|smallFeature|mediumFeature|largeFeature|header",
+        "fit": "contain|cover"
+      }
     },
-    "Video": { "description": "Karte mit „Abspielen“ – öffnet https-Adressen im Browser.", "properties": { "url": "https-Adresse", "title": "Titel" } },
-    "AudioPlayer": { "description": "Wie Video, für Audio.", "properties": { "url": "https-Adresse", "title": "Titel" } },
+    "Video": {
+      "description": "Karte mit „Abspielen“ – öffnet https-Adressen im Browser.",
+      "properties": {
+        "url": "https-Adresse",
+        "title": "Titel"
+      }
+    },
+    "AudioPlayer": {
+      "description": "Wie Video, für Audio.",
+      "properties": {
+        "url": "https-Adresse",
+        "title": "Titel"
+      }
+    },
     "Button": {
       "description": "Knopf. Entweder label (+ icon) oder nur icon (+ tooltip) oder child (beliebiger Inhalt → klickbare Fläche, z. B. Listenzeile).",
       "properties": {
-        "label": "Text", "icon": "Icon-Name", "tooltip": "Hinweis (bei nur Icon Pflicht)",
+        "label": "Text",
+        "icon": "Icon-Name",
+        "tooltip": "Hinweis (bei nur Icon Pflicht)",
         "child": "id – macht den Knopf zur Fläche",
         "variant": "primary|default|borderless|danger",
         "selected": "bool – gewählte Zeile (Akzentbalken)",
@@ -88,16 +124,24 @@
       "description": "Eingabefeld, an einen Pfad gebunden.",
       "properties": {
         "value": "{\"@path\": \"/feld\"} (Pflicht)",
-        "label": "Beschriftung", "placeholder": "Platzhalter", "icon": "Icon links",
+        "label": "Beschriftung",
+        "placeholder": "Platzhalter",
+        "icon": "Icon links",
         "variant": "shortText|longText|number|obscured",
         "width": "sm|md|lg|full (Vorgabe lg, mit weight: full)",
-        "checks": "[Bedingung, …]", "errorText": "Text, wenn checks nicht erfüllt",
+        "checks": "[Bedingung, …]",
+        "errorText": "Text, wenn checks nicht erfüllt",
         "action": "Ablauf bei Enter"
       }
     },
     "CheckBox": {
       "description": "Haken oder Schalter.",
-      "properties": { "value": "Bindung (bool)", "label": "Text", "variant": "checkbox|switch", "action": "Ablauf nach Änderung" }
+      "properties": {
+        "value": "Bindung (bool)",
+        "label": "Text",
+        "variant": "checkbox|switch",
+        "action": "Ablauf nach Änderung"
+      }
     },
     "ChoicePicker": {
       "description": "Auswahl.",
@@ -106,16 +150,30 @@
         "options": "[{\"label\": \"…\", \"value\": …}] oder Bindung",
         "variant": "mutuallyExclusive|multipleSelection",
         "display": "segmented|chips|dropdown|radio (Vorgabe: ≤4 segmented, sonst dropdown; mehrfach: chips)",
-        "label": "Beschriftung", "action": "Ablauf nach Änderung"
+        "label": "Beschriftung",
+        "action": "Ablauf nach Änderung"
       }
     },
     "Slider": {
       "description": "Regler.",
-      "properties": { "value": "Bindung (Zahl)", "min": "Zahl", "max": "Zahl", "step": "Zahl", "label": "Text", "action": "Ablauf nach Änderung" }
+      "properties": {
+        "value": "Bindung (Zahl)",
+        "min": "Zahl",
+        "max": "Zahl",
+        "step": "Zahl",
+        "label": "Text",
+        "action": "Ablauf nach Änderung"
+      }
     },
     "DateTimeInput": {
       "description": "Datum (Kalender) und/oder Uhrzeit. Wert ISO: 2026-12-18 oder 2026-12-18T09:30.",
-      "properties": { "value": "Bindung", "enableDate": "bool (Vorgabe true)", "enableTime": "bool", "label": "Text", "action": "Ablauf nach Änderung" }
+      "properties": {
+        "value": "Bindung",
+        "enableDate": "bool (Vorgabe true)",
+        "enableTime": "bool",
+        "label": "Text",
+        "action": "Ablauf nach Änderung"
+      }
     },
     "Table": {
       "description": "Tabelle, sortierbar (Klick auf Kopf), Zeilen klickbar.",
@@ -129,36 +187,150 @@
       }
     },
     "Chart": {
-      "description": "Diagramm. Werte beim Darüberfahren.",
+      "description": "Diagramm. Glatte Kurven ohne Überschwinger, Hinweisfeld mit allen Reihen beim Darüberfahren, wird beim ersten Zeigen eingeblendet.",
       "properties": {
         "data": "{\"@path\": \"/monate\"} – Liste von Objekten",
         "label": "Feld mit der Beschriftung (Vorgabe label)",
-        "value": "Feld mit dem Wert (eine Reihe)",
-        "series": "[{\"field\": \"umsatz\", \"label\": \"Umsatz\", \"tone\": \"muted\"}] (mehrere Reihen)",
-        "variant": "bar|hbar|line|area|donut",
+        "value": "Feld mit dem Wert (eine Reihe, Vorgabe value)",
+        "series": "[{\"field\": \"umsatz\", \"label\": \"Umsatz\", \"tone\": \"accent\"}] (mehrere Reihen, Legende erscheint selbst)",
+        "variant": "bar (Säulen) | hbar (Balken, Rangliste) | line | area | donut | pie | scatter (Punktwolke, x-Feld in x) | sparkline (kleine Linie ohne Achsen)",
+        "stacked": "true – Säulen gestapelt (mit series)",
+        "showValues": "true – Werte über den Säulen",
+        "x": "bei scatter: Feld mit dem x-Wert",
+        "tone": "Farbe der einzigen Reihe: accent|signal|success|warning|danger|muted",
         "format": "decimal|currency|percent|compact",
-        "height": "sm|md|lg", "emptyText": "Text ohne Daten"
+        "height": "xs|sm|md|lg",
+        "emptyText": "Text ohne Daten"
       }
     },
     "Stat": {
       "description": "Kennzahl-Kachel. Mehrere in einer Row mit weight 1 je Kachel.",
       "properties": {
-        "label": "Titel", "value": "Wert oder Bindung/Funktion", "format": "decimal|currency|percent|compact",
-        "delta": "Zahl (0.104 = +10,4 %) oder Text", "trend": "up|down|flat (sonst aus delta)",
-        "caption": "Zusatz", "icon": "Icon oben rechts"
+        "label": "Titel",
+        "value": "Wert oder Bindung/Funktion",
+        "format": "decimal|currency|percent|compact",
+        "delta": "Zahl (0.104 = +10,4 %) oder Text",
+        "trend": "up|down|flat (sonst aus delta)",
+        "caption": "Zusatz",
+        "icon": "Icon oben rechts",
+        "trendData": "Verlauf als kleine Linie unten: [12, 15, 14] oder Bindung auf Objekte",
+        "trendField": "Feld der Objekte in trendData (Vorgabe value)"
       }
     },
     "Chip": {
       "description": "Etikett/Status.",
-      "properties": { "text": "Text", "tone": "accent|success|warning|danger|muted|signal", "icon": "Icon", "variant": "soft|outline|solid", "action": "macht den Chip klickbar" }
+      "properties": {
+        "text": "Text",
+        "tone": "accent|success|warning|danger|muted|signal",
+        "icon": "Icon",
+        "variant": "soft|outline|solid",
+        "action": "macht den Chip klickbar"
+      }
     },
     "Progress": {
       "description": "Fortschritt; ohne value unbestimmt (läuft).",
-      "properties": { "value": "0..max", "max": "Vorgabe 1", "label": "Text", "tone": "accent|signal|success|warning|danger" }
+      "properties": {
+        "value": "0..max",
+        "max": "Vorgabe 1",
+        "label": "Text",
+        "tone": "accent|signal|success|warning|danger"
+      }
     },
     "Avatar": {
       "description": "Initialen auf getönter Fläche (Farbe aus dem Namen).",
-      "properties": { "name": "Name oder Adresse", "size": "sm|md|lg" }
+      "properties": {
+        "name": "Name oder Adresse",
+        "size": "sm|md|lg"
+      }
+    },
+    "Gauge": {
+      "description": "Ein Wert auf einem Dreiviertelring, optional mit Zielmarke – für Auslastung, Zielerreichung, Quote.",
+      "properties": {
+        "value": "Zahl oder Bindung",
+        "min": "Vorgabe 0",
+        "max": "Vorgabe 1",
+        "target": "Zielwert (Marke)",
+        "format": "percent|decimal|currency|compact (Vorgabe percent)",
+        "label": "Beschriftung unter dem Wert",
+        "tone": "accent|signal|success|warning|danger",
+        "size": "sm|md|lg"
+      }
+    },
+    "NavItem": {
+      "description": "Zeile einer Navigation im Stil der Quiver-Seitenleiste: flach, gewählt mit ruhiger Fläche und Akzentbalken. Für Ordner, Bereiche, Ansichten. Statt Button in Seitenleisten verwenden.",
+      "properties": {
+        "label": "Text",
+        "icon": "Icon-Name",
+        "selected": "Wahrheitswert oder Bindung, etwa {\"@call\":\"equals\",...}",
+        "badge": "Zahl oder kurzer Text rechts (0 oder leer = nichts)",
+        "action": "Aktion beim Klick"
+      }
+    },
+    "Badge": {
+      "description": "Kleine Zahl oder kurzes Wort, etwa „Neu“ oder „3“.",
+      "properties": {
+        "text": "Text",
+        "tone": "accent|signal|success|warning|danger|muted",
+        "variant": "solid|soft"
+      }
+    },
+    "Alert": {
+      "description": "Hinweis-Banner mit Ton, Icon, Titel, Text und optionaler Aktion.",
+      "properties": {
+        "tone": "info|success|warning|danger",
+        "title": "Titel",
+        "text": "Text",
+        "icon": "eigenes Icon (sonst passend zum Ton)",
+        "actionLabel": "Text des Knopfs",
+        "action": "Aktion des Knopfs"
+      }
+    },
+    "Accordion": {
+      "description": "Aufklappbarer Bereich mit Titel; Zustand in /_ui/<id>/open oder gebunden über open.",
+      "properties": {
+        "title": "Titel",
+        "subtitle": "Zusatz rechts vom Titel",
+        "icon": "Icon",
+        "child": "Inhalt (Kennung)",
+        "open": "Bindung für offen/zu",
+        "initiallyOpen": "true – anfangs offen"
+      }
+    },
+    "KeyValue": {
+      "description": "Beschriftung–Wert-Paare, etwa Details eines Datensatzes.",
+      "properties": {
+        "items": "[{\"label\": \"Kunde\", \"value\": {\"@path\": \"kunde\"}, \"format\": \"currency|date|…\", \"tone\": \"success\"}]",
+        "columns": "1–4 Spalten"
+      }
+    },
+    "Timeline": {
+      "description": "Verlauf mit Punkten und Linie: Ereignisse, Historie, Aktivität.",
+      "properties": {
+        "items": "Liste von {title, time, text, tone, icon} oder Bindung",
+        "emptyText": "Text ohne Einträge"
+      }
+    },
+    "Steps": {
+      "description": "Schritte eines Ablaufs: erledigt (Haken), aktuell (hervorgehoben), offen.",
+      "properties": {
+        "steps": "[\"Daten\", \"Prüfen\", \"Senden\"] oder [{\"title\": …}]",
+        "current": "Index des aktuellen Schritts (ab 0)"
+      }
+    },
+    "Link": {
+      "description": "Textlink. https-Adressen öffnen im Browser, sonst wird die Aktion ausgelöst.",
+      "properties": {
+        "text": "Text",
+        "url": "https-Adresse",
+        "action": "Aktion"
+      }
+    },
+    "Spacer": {
+      "description": "Leerer Platz; mit weight in einer Row schiebt er Folgendes nach rechts.",
+      "properties": {
+        "size": "xs|sm|md|lg|xl",
+        "weight": "in Row: nimmt den Rest"
+      }
     }
   },
   "functions": {

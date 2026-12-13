@@ -12,6 +12,7 @@ mod anzeige;
 mod diagramm;
 mod eingabe;
 mod layout;
+mod mehr;
 mod tabelle;
 
 use quiver_oberflaeche::egui;
@@ -175,6 +176,16 @@ impl Zeichner<'_> {
             "DateTimeInput" => self.datum(ui, &b, lage),
             "Table" => self.tabelle(ui, &b, lage),
             "Chart" => self.diagramm(ui, &b, lage),
+            "Gauge" => self.gauge(ui, &b, lage),
+            "NavItem" => self.nav_item(ui, &b, lage),
+            "Badge" => self.badge(ui, &b, lage),
+            "Alert" => self.alert(ui, &b, lage),
+            "Accordion" => self.accordion(ui, &b, lage),
+            "KeyValue" => self.key_value(ui, &b, lage),
+            "Timeline" => self.timeline(ui, &b, lage),
+            "Steps" => self.steps(ui, &b, lage),
+            "Link" => self.link(ui, &b, lage),
+            "Spacer" => self.spacer(ui, &b, lage),
             _ => {}
         });
     }

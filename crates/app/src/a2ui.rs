@@ -20,7 +20,7 @@ pub const FASSUNG: &str = "1.0";
 pub const KATALOG: &str = "https://weppelmann.de/quiver/a2ui/v1/catalog.json";
 /// Die Bausteine, die der Renderer zeichnet: der Basis-Katalog von A2UI und
 /// die Quiver-Erweiterungen (Table, Chart, Stat, Chip, Progress, Avatar).
-pub const ARTEN: [&str; 24] = [
+pub const ARTEN: [&str; 34] = [
     "Column",
     "Row",
     "List",
@@ -45,6 +45,16 @@ pub const ARTEN: [&str; 24] = [
     "Chip",
     "Progress",
     "Avatar",
+    "Gauge",
+    "NavItem",
+    "Badge",
+    "Alert",
+    "Accordion",
+    "KeyValue",
+    "Timeline",
+    "Steps",
+    "Link",
+    "Spacer",
 ];
 
 /// Ein Baustein: Kennung, Art und seine Eigenschaften (roh, mit Bindungen).
@@ -595,7 +605,9 @@ pub fn zahl_formatieren(
                 if z.abs() >= grenze {
                     z /= grenze;
                     nachsatz = name.into();
-                    stellen = stellen.or(Some(1));
+                    // 300 Tsd. statt 300,0 Tsd.; 1,3 Mio. bleibt.
+                    let rund = (z * 10.0).round() / 10.0;
+                    stellen = stellen.or(Some(if rund.fract() == 0.0 { 0 } else { 1 }));
                     break;
                 }
             }

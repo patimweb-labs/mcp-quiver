@@ -138,24 +138,53 @@ Akzentbalken). Farben, Abstände und Größen kommen aus den Tokens – du gibst
 `icon search`), Schalter, Icon-Knöpfe (`variant borderless`, `tooltip`) und
 **eine** primäre Aktion.
 
+**Navigation (Ordner, Bereiche, Ansichten):** immer `NavItem` – nie Buttons.
+Eine Column mit `gap: "none"` (oder List mit `gap none`) aus NavItems mit
+`icon`, `label`, `selected` (über `equals`) und optional `badge` (Anzahl
+Ungelesener). So sieht die Navigation aus wie die Seitenleiste von Quiver:
+flach, ruhig, die Wahl mit Akzentbalken. Abschnitte trennt ein `Spacer` oder
+eine `Text variant overline` als Überschrift.
+
 **Listenzeilen:** Button `variant borderless` mit `child` = Row(gap md):
 Avatar | Column(weight 1, gap none: Name strong + Untertitel `maxLines 1` +
-caption) | optional Chip/Icon. `selected` setzen, damit die gewählte Zeile
-den Akzentbalken bekommt. Ungelesenes/Wichtiges mit `strong` und einem
+caption) | optional Chip/Badge/Icon. `selected` setzen, damit die gewählte
+Zeile den Akzentbalken bekommt. Ungelesenes/Wichtiges mit `strong` und einem
 Akzent-Punkt (`Icon dot tone accent`).
 
 **Leerzustände:** Nie eine leere Fläche. `List.emptyText`/`emptyIcon`,
 `Table.emptyText`, oder eine zentrierte Column (Icon 2xl faint, h3, caption).
 
 **Kennzahlen:** `Stat` mit `format` (`currency`, `compact`), `delta` als Zahl
-(0.104 = +10,4 %) und `caption` („ggü. Vormonat“). Werte direkt aus den Daten
-rechnen: `sum`, `avg`, `count`.
+(0.104 = +10,4 %), `caption` („ggü. Vormonat“) und – wenn es einen Verlauf
+gibt – `trendData` (+ `trendField`): dann steht unten eine kleine Linie.
+Werte direkt aus den Daten rechnen: `sum`, `avg`, `count`. Eine Quote oder
+Auslastung zeigt `Gauge` (mit `target` als Zielmarke).
 
 **Tabellen:** Zahlen mit `format`, Status als `display: "chip"` mit
 gebundenem `tone`, Anteile als `display: "bar"`. Sortierbar ist sie von selbst.
 
-**Diagramme:** Zeitreihen `bar`/`line`/`area`, Anteile `donut` (≤ 6
-Teile), Ranglisten `hbar`. Vergleichsreihe mit `tone: "muted"`.
+**Diagramme** – immer in einer Card mit Titel, Untertitel (Zeitraum) und Icon:
+
+| Frage | Variante |
+|---|---|
+| Wie entwickelt sich ein Wert über die Zeit? | `area` (eine Reihe) oder `line` (2–4 Reihen) |
+| Wie verteilen sich Werte je Monat/Kategorie? | `bar`; mehrere Reihen gruppiert, Teile eines Ganzen mit `stacked: true` |
+| Wer liegt vorn? (Rangliste, lange Namen) | `hbar`, sortiert absteigend |
+| Wie teilt sich ein Ganzes auf? (≤ 6 Teile) | `donut` (Summe steht in der Mitte) oder `pie` |
+| Hängen zwei Zahlen zusammen? | `scatter` mit `x` und `value` |
+| Nur die Richtung, ganz klein | `sparkline` oder `Stat.trendData` |
+
+Vergleichsreihe (Ziel, Vorjahr) mit `tone: "muted"`, Kosten mit
+`tone: "danger"`. `format` passend setzen (`currency`, `percent`) – Achsen
+und Hinweisfeld kürzen dann selbst („300 Tsd. €“). Ein Dashboard hat oben
+Kennzahlen, darunter eine breite Karte (weight 2–3) mit dem Hauptdiagramm und
+daneben eine schmale (weight 1–2) mit Anteilen.
+
+**Hinweise und Details:** `Alert` für Meldungen (info, success, warning,
+danger – mit `actionLabel` für die passende Aktion), `KeyValue` für die
+Felder eines Datensatzes, `Timeline` für Verläufe, `Steps` für Abläufe,
+`Accordion` für Nebensächliches, `Badge` für Zahlen und Marken, `Link` für
+Adressen.
 
 **Texte:** Deutsch, kurz, Verben auf Knöpfen („Senden“, „Als Entwurf
 speichern“). Eine Hauptaktion je Bereich. Gefährliches mit `variant danger`.

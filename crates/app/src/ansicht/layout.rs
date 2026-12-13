@@ -369,46 +369,50 @@ impl Zeichner<'_> {
             .inner_margin(egui::Margin::same(polster as i8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width().max(0.0));
-                ui.spacing_mut().item_spacing.y = thema::SPACE_3;
-                if !titel.is_empty() {
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = thema::SPACE_2;
-                        // Das Icon steht mittig auf der ersten Zeile des Titels.
-                        if let Some(bild) = stil::icon(&icon, thema::FONT_SIZE_LG, f.accent_default)
-                        {
-                            let zeile = thema::FONT_SIZE_LG * thema::FONT_LINE_NORMAL;
-                            let (platz, _) = ui.allocate_exact_size(
-                                egui::vec2(thema::FONT_SIZE_LG, zeile),
-                                egui::Sense::hover(),
-                            );
-                            bild.paint_at(
-                                ui,
-                                egui::Rect::from_center_size(
-                                    platz.center(),
-                                    egui::Vec2::splat(thema::FONT_SIZE_LG),
-                                ),
-                            );
-                        }
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = thema::SPACE_0;
-                            ui.label(
-                                egui::RichText::new(&titel)
-                                    .font(stil::schrift(thema::FONT_SIZE_LG, true))
-                                    .color(f.text_default),
-                            );
-                            if !unter.is_empty() {
-                                ui.label(
-                                    egui::RichText::new(&unter)
-                                        .font(stil::schrift(thema::FONT_SIZE_SM, false))
-                                        .color(f.text_muted),
+                // In einer Row erbt die Karte sonst „nebeneinander“.
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = thema::SPACE_3;
+                    if !titel.is_empty() {
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = thema::SPACE_2;
+                            // Das Icon steht mittig auf der ersten Zeile des Titels.
+                            if let Some(bild) =
+                                stil::icon(&icon, thema::FONT_SIZE_LG, f.accent_default)
+                            {
+                                let zeile = thema::FONT_SIZE_LG * thema::FONT_LINE_NORMAL;
+                                let (platz, _) = ui.allocate_exact_size(
+                                    egui::vec2(thema::FONT_SIZE_LG, zeile),
+                                    egui::Sense::hover(),
+                                );
+                                bild.paint_at(
+                                    ui,
+                                    egui::Rect::from_center_size(
+                                        platz.center(),
+                                        egui::Vec2::splat(thema::FONT_SIZE_LG),
+                                    ),
                                 );
                             }
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = thema::SPACE_0;
+                                ui.label(
+                                    egui::RichText::new(&titel)
+                                        .font(stil::schrift(thema::FONT_SIZE_LG, true))
+                                        .color(f.text_default),
+                                );
+                                if !unter.is_empty() {
+                                    ui.label(
+                                        egui::RichText::new(&unter)
+                                            .font(stil::schrift(thema::FONT_SIZE_SM, false))
+                                            .color(f.text_muted),
+                                    );
+                                }
+                            });
                         });
-                    });
-                }
-                if let Some(kind) = b.kind() {
-                    self.baustein(ui, kind, lage.tiefer());
-                }
+                    }
+                    if let Some(kind) = b.kind() {
+                        self.baustein(ui, kind, lage.tiefer());
+                    }
+                });
             })
             .response;
         if variante == "accent" {

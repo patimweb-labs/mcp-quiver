@@ -385,7 +385,7 @@
         "component": "Column",
         "weight": 1,
         "surface": "panel",
-        "gap": "sm",
+        "gap": "xs",
         "children": [
           "ordnerTitel",
           "ordnerListe"
@@ -410,63 +410,30 @@
       },
       {
         "id": "ordnerZeile",
-        "component": "Button",
-        "variant": "borderless",
-        "child": "ordnerInhalt",
-        "selected": {
-          "@call": "equals",
+        "component": "NavItem",
+        "label": {
+          "@call": "pick",
           "args": {
-            "a": {
+            "value": {
               "@path": "name"
             },
-            "b": {
-              "@path": "/mailbox"
-            }
-          }
-        },
-        "action": {
-          "event": {
-            "name": "ordnerWaehlen",
-            "context": {
-              "name": {
-                "@path": "name"
-              }
-            }
-          }
-        }
-      },
-      {
-        "id": "ordnerInhalt",
-        "component": "Row",
-        "gap": "sm",
-        "children": [
-          "ordnerIcon",
-          "ordnerName"
-        ]
-      },
-      {
-        "id": "ordnerIcon",
-        "component": "Icon",
-        "size": "md",
-        "tone": {
-          "@call": "if",
-          "args": {
-            "condition": {
-              "@call": "equals",
-              "args": {
-                "a": {
-                  "@path": "name"
-                },
-                "b": {
-                  "@path": "/mailbox"
-                }
-              }
+            "map": {
+              "INBOX": "Posteingang",
+              "Drafts": "Entwürfe",
+              "Sent": "Gesendet",
+              "Sent Messages": "Gesendet",
+              "Trash": "Papierkorb",
+              "Deleted Messages": "Papierkorb",
+              "Archive": "Archiv",
+              "Archives": "Archiv",
+              "Junk": "Spam"
             },
-            "then": "accent",
-            "else": "muted"
+            "default": {
+              "@path": "name"
+            }
           }
         },
-        "name": {
+        "icon": {
           "@call": "pick",
           "args": {
             "value": {
@@ -489,31 +456,25 @@
             },
             "default": "folder"
           }
-        }
-      },
-      {
-        "id": "ordnerName",
-        "component": "Text",
-        "maxLines": 1,
-        "text": {
-          "@call": "pick",
+        },
+        "selected": {
+          "@call": "equals",
           "args": {
-            "value": {
+            "a": {
               "@path": "name"
             },
-            "map": {
-              "INBOX": "Posteingang",
-              "Drafts": "Entwürfe",
-              "Sent": "Gesendet",
-              "Sent Messages": "Gesendet",
-              "Trash": "Papierkorb",
-              "Deleted Messages": "Papierkorb",
-              "Archive": "Archiv",
-              "Archives": "Archiv",
-              "Junk": "Spam"
-            },
-            "default": {
-              "@path": "name"
+            "b": {
+              "@path": "/mailbox"
+            }
+          }
+        },
+        "action": {
+          "event": {
+            "name": "ordnerWaehlen",
+            "context": {
+              "name": {
+                "@path": "name"
+              }
             }
           }
         }
