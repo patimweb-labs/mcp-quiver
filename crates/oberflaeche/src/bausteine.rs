@@ -348,6 +348,47 @@ pub fn icon_knopf(
     antwort
 }
 
+/// Das Kreuz oben rechts an einer schwebenden Karte: ein festes Quadrat
+/// (`size.control-sm`) mit Rahmen und dem Kreuz genau in der Mitte. Beim
+/// Darüberfahren füllt sich die Fläche. `name` ist Hinweis **und** Name für den
+/// Screenreader.
+pub fn schliessen_knopf(ui: &mut egui::Ui, f: &Farben, name: &str) -> egui::Response {
+    let (rect, antwort) =
+        ui.allocate_exact_size(egui::Vec2::splat(thema::SIZE_CONTROL_SM), Sense::click());
+    let antwort = antwort
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(name);
+    if ui.is_rect_visible(rect) {
+        let (flaeche, farbe) = if antwort.is_pointer_button_down_on() {
+            (f.bg_selected, f.text_default)
+        } else if antwort.hovered() || antwort.has_focus() {
+            (f.bg_hover, f.text_default)
+        } else {
+            (egui::Color32::TRANSPARENT, f.text_muted)
+        };
+        let rahmen = if antwort.has_focus() {
+            f.accent_default
+        } else {
+            f.border_strong
+        };
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(thema::RADIUS_MD as u8),
+            flaeche,
+            Stroke::new(thema::SIZE_BORDER, rahmen),
+            egui::StrokeKind::Inside,
+        );
+        let zeichen =
+            egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(thema::FONT_SIZE_MD));
+        Icon::Schliessen
+            .bild(thema::FONT_SIZE_MD, farbe)
+            .paint_at(ui, zeichen);
+    }
+    let name = name.to_string();
+    antwort.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    antwort
+}
+
 /// Knopf mit Icon und Text (Reiter, Hauptaktionen).
 pub fn icon_text_knopf(
     ui: &mut egui::Ui,
@@ -800,11 +841,15 @@ pub struct NavEintrag<'a> {
 /// Akzentbalken links. Unter `breakpoint.schmal` stehen nur die Zeichen, der
 /// Name erscheint als Hinweis (Aufgabe 18). Gibt den Index des angeklickten
 /// Eintrags zurück.
+///
+/// `fuss` steht klein und leise ganz unten (die Version der App): lang
+/// („Version 1.2.3“) und, wo nur Zeichen stehen, kurz („1.2.3“).
 pub fn seitenleiste(
     ui: &mut egui::Ui,
     f: &Farben,
     titel: &str,
     eintraege: &[NavEintrag<'_>],
+    fuss: Option<(&str, &str)>,
 ) -> Option<usize> {
     let mut wahl = None;
     let nur_zeichen = schmal(ui);
@@ -832,8 +877,22 @@ pub fn seitenleiste(
                     wahl = Some(index);
                 }
             }
+            if let Some((lang, kurz)) = fuss {
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    ui.add_space(thema::SPACE_2);
+                    let text = if nur_zeichen { kurz } else { lang };
+                    ui.label(bausteine_text_xs(f, text));
+                });
+            }
         });
     wahl
+}
+
+/// Klein und leise, für Angaben am Rand (Version).
+fn bausteine_text_xs(f: &Farben, text: &str) -> RichText {
+    RichText::new(text)
+        .font(egui::FontId::proportional(thema::FONT_SIZE_XS))
+        .color(thema::ton(f, Ton::Blass))
 }
 
 /// Der Abschnittsname über der Liste: eine Zeile hoch wie ein Eintrag.

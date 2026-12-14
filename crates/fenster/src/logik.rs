@@ -252,6 +252,9 @@ pub fn update_toast(
             // anderes sagt als die Überschrift.
             let text = match angebot {
                 Angebot::Keins { grund } => Some(angebot_grund_text(sprache, *grund)),
+                // Das System fragt nach dem Passwort: das steht vorher da, damit
+                // der Dialog keine Überraschung ist.
+                Angebot::MitRechten { .. } => Some(t(sprache, "update.mit_rechten")),
                 Angebot::Bereit { .. } if *hinweis != titel => Some(hinweis.clone()),
                 Angebot::Bereit { .. } => None,
             };
@@ -261,7 +264,10 @@ pub fn update_toast(
                 ton: Ton::Leise,
                 dreht: false,
                 schliessen: true,
-                installieren: matches!(angebot, Angebot::Bereit { .. }),
+                installieren: matches!(
+                    angebot,
+                    Angebot::Bereit { .. } | Angebot::MitRechten { .. }
+                ),
                 aenderungen: aenderungen.clone(),
             }
         }

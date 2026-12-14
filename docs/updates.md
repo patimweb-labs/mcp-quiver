@@ -159,10 +159,29 @@ waits and asks again after five minutes. Each version is tried at most twice
 come up, the fallback restores the old one, and that one does not install it a
 third time. The button stays.
 
-Where it cannot work, only the notice remains: `.deb`/`.rpm` (needs root) and
-program folders without write access (e.g. a `.app` that device management
-placed as root; once it belongs to the user, the client swaps its `Contents`). Switch off: `UpdateAutomatic=false` (button
-only) or `UpdateOffer=false` (notice only).
+### With a password: the button, never the automation
+
+If the swap needs administrator rights, the "Update now" button stays and the
+**system** asks for the password. The automation never does this, otherwise a
+password dialog would pop up unasked.
+
+| System | When | How |
+| --- | --- | --- |
+| Linux | `.deb`/`.rpm` known to the package manager (`rpm -qf`/`dpkg -S`) | `pkexec` (Polkit dialog), then `apt-get install` or `dnf install` (fallback `rpm -U`) |
+| Windows | `.zip` in a folder without write access (not on managed devices) | User Account Control (UAC), PowerShell swaps the file |
+| macOS | bundle without write access (not on managed devices) | administrator dialog (`osascript`), then the bundle is swapped |
+
+The usual checks run first (size, SHA-256, checksum at GitHub, self-test where
+possible). The script with administrator rights copies the **package** into a folder only the administrator can write, checks the SHA-256 **once more** there and installs/extracts from there; paths and checksum are
+passed as arguments. If the user cancels the dialog nothing happens: the window shows the cancellation and "Check again" brings the offer back. There is no fallback (restoring `<name>.old`) because the old
+version then belongs to the administrator. The client restarts afterwards.
+
+**Not yet verified on real devices:** Windows (UAC) and macOS (administrator
+dialog) are only covered through tests of the script building blocks.
+
+Where even that does not work, only the notice remains (no package for this
+installation, unknown installation). Switch off: `UpdateAutomatic=false`
+(automation only) or `UpdateOffer=false` (notice only).
 
 ## Policies
 
@@ -205,3 +224,5 @@ moved only after it has been read successfully at the new location; the keyring
 The server keeps reading the old variable names; if the old name is set, it wins
 (see [betrieb.md](betrieb.md)). The image uses `/data` instead of `/daten`; a
 data folder that was set explicitly keeps its path.
+
+The decision is recorded in [ADR 0009](adr/0009-update-mit-passwort.md).

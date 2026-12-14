@@ -6089,3 +6089,58 @@ fn apps_seite_zeigt_apps_und_oeffnet_sie() {
         "Öffnen wird zur Aktion"
     );
 }
+
+/// Die laufende Version steht immer da — auch ohne Update (Seitenleiste).
+#[test]
+fn die_version_der_app_steht_immer_in_der_seitenleiste() {
+    let version = quiver_client::CLIENT_VERSION;
+    let m = modell(verbunden(), eintraege());
+    let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, gross());
+    h.run();
+    assert!(
+        h.query_all(By::new().label_contains(&format!("Version {version}")))
+            .count()
+            > 0,
+        "die Version fehlt"
+    );
+}
+
+/// Braucht der Tausch ein Passwort, bleibt der Knopf und der Toast sagt vorher,
+/// dass das System fragt (Linux `pkexec`, Windows UAC, macOS).
+#[test]
+fn mit_rechten_gibt_es_den_knopf_und_den_hinweis_aufs_passwort() {
+    let mut m = modell(verbunden(), eintraege());
+    m.update = update_verfuegbar(quiver_client::update::Angebot::MitRechten {
+        paket: update_paket(),
+    });
+    let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, gross());
+    h.run();
+    assert!(h.query_by_label_contains("Jetzt aktualisieren").is_some());
+    assert!(
+        h.query_all(By::new().label_contains("fragt das System nach deinem Passwort"))
+            .count()
+            > 0
+    );
+}
+
+/// Der Update-Toast mit Kreuz, Passwort-Hinweis und Knöpfen
+/// (`fenster-<thema>-update-<breite>.png`).
+#[test]
+fn bildschirmfoto_des_update_toasts() {
+    let Some(ziel) = bilder_ordner() else {
+        return;
+    };
+    std::fs::create_dir_all(&ziel).expect("Bilderordner");
+    for thema in BILDER_THEMEN {
+        let mut m = modell(verbunden(), eintraege());
+        m.update = update_verfuegbar_in(
+            "0.17.4",
+            quiver_client::update::Angebot::MitRechten {
+                paket: update_paket(),
+            },
+        );
+        let mut h = fenster(m, Some(Seite::Tools), thema, gross());
+        zur_ruhe(&mut h);
+        foto(&mut h, &ziel, "update", thema, gross().0 as u32);
+    }
+}

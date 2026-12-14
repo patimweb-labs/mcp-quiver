@@ -208,29 +208,60 @@ fn ohne_paket_fuer_diese_installation_gibt_es_keinen_knopf() {
 }
 
 #[test]
-fn ohne_schreibrecht_oder_mit_rootbedarf_gibt_es_nur_einen_hinweis() {
-    let mut ohne = aufstellung(Installationsart::Zip);
-    ohne.schreibbar = false;
-    for (art, grund) in [
-        (ohne, AngebotGrund::KeinSchreibrecht),
-        (
-            aufstellung(Installationsart::Deb),
-            AngebotGrund::BrauchtRechte,
-        ),
-        (
-            aufstellung(Installationsart::Rpm),
-            AngebotGrund::BrauchtRechte,
-        ),
-        (
-            aufstellung(Installationsart::Unbekannt),
-            AngebotGrund::Unbekannt,
-        ),
+fn ohne_schreibrecht_fragt_das_system_nach_dem_passwort() {
+    // Windows-ZIP im Systemordner, Bündel als root, deb und rpm: Knopf mit Rechten.
+    let mut zip = aufstellung(Installationsart::Zip);
+    zip.schreibbar = false;
+    let mut buendel = aufstellung(Installationsart::AppBundle);
+    buendel.schreibbar = false;
+    let mut deb = aufstellung(Installationsart::Deb);
+    deb.schreibbar = false;
+    let mut rpm = aufstellung(Installationsart::Rpm);
+    rpm.schreibbar = false;
+    for (aufst, paketart) in [
+        (zip, PaketArt::Zip),
+        (buendel, PaketArt::Dmg),
+        (deb, PaketArt::Deb),
+        (rpm, PaketArt::Rpm),
     ] {
-        let lage = lage_aus(&angebot(Some("0.3.0")), &Vorgaben::default(), "0.2.0", &art);
+        let mut mit_paket = angebot(Some("0.3.0"));
+        mit_paket.pakete = vec![paket(paketart, SHA)];
+        let lage = lage_aus(&mit_paket, &Vorgaben::default(), "0.2.0", &aufst);
+        let UpdateLage::Verfuegbar { angebot: knopf, .. } = lage else {
+            panic!("erwartet: verfügbar");
+        };
+        assert!(
+            matches!(knopf, Angebot::MitRechten { .. }),
+            "{:?}: {knopf:?}",
+            aufst.art
+        );
+        // Die Automatik fasst es nie an: sie spielt nur `Bereit` ein.
+        let lage = lage_aus(&mit_paket, &Vorgaben::default(), "0.2.0", &aufst);
+        assert_eq!(
+            auto_schritt(&lage, &Vorgaben::default(), true, 0),
+            AutoSchritt::Nichts,
+            "{:?}",
+            aufst.art
+        );
+    }
+}
+
+#[test]
+fn deb_ohne_passendes_paket_und_unbekannte_installation_bleiben_ein_hinweis() {
+    for (art, grund) in [
+        (Installationsart::Deb, AngebotGrund::KeinPaket),
+        (Installationsart::Unbekannt, AngebotGrund::Unbekannt),
+    ] {
+        let lage = lage_aus(
+            &angebot(Some("0.3.0")),
+            &Vorgaben::default(),
+            "0.2.0",
+            &aufstellung(art),
+        );
         let UpdateLage::Verfuegbar { angebot, .. } = lage else {
             panic!("erwartet: verfügbar");
         };
-        assert_eq!(angebot, Angebot::Keins { grund }, "{grund:?}");
+        assert_eq!(angebot, Angebot::Keins { grund }, "{art:?}");
     }
 }
 

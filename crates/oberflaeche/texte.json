@@ -127,6 +127,10 @@
     "de": "Mono",
     "en": "Mono"
   },
+  "nav.version": {
+    "de": "Version {}",
+    "en": "Version {}"
+  },
   "nav.titel": {
     "de": "Gerät",
     "en": "Device"
@@ -1214,6 +1218,10 @@
   "update.jetzt": {
     "de": "Jetzt aktualisieren",
     "en": "Update now"
+  },
+  "update.mit_rechten": {
+    "de": "Zum Einspielen fragt das System nach deinem Passwort.",
+    "en": "To install it, the system will ask for your password."
   },
   "update.titel": {
     "de": "Version {} ist verfügbar",

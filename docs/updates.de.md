@@ -89,7 +89,7 @@ nicht mehr hergibt), schwebt über der Seite — der Inhalt verschiebt sich nich
 und trägt oben rechts immer ein **Kreuz**. Damit lässt er sich in jedem Zustand
 wegklicken, auch wenn es kein Paket gibt und das Gerät über Intune versorgt
 wird: dann steht dort nur der Grund (vom Betreiber abgeschaltet, Ordner gehört
-dem System, `deb`/`rpm` brauchen root, kein Paket für diese Installation).
+dem System, `deb`/`rpm` fragen das Passwort, kein Paket für diese Installation).
 
 Geschlossen heißt **je Version**: die Version steht als `dismissedUpdateVersion`
 im Profil (`ui.json`), der Toast bleibt also auch nach einem Neustart weg — bis
@@ -169,11 +169,32 @@ fünf Minuten wieder. Jede Version wird höchstens zweimal versucht (Zählung in
 Rückfall die alte zurück, und die spielt sie nicht ein drittes Mal ein. Dann
 bleibt der Knopf.
 
-Wo es nicht geht, bleibt es beim Hinweis: `.deb`/`.rpm` (braucht root) und
-Programmordner ohne Schreibrecht (z. B. ein `.app`, das die Geräteverwaltung
-als root abgelegt hat; gehört es dem Benutzer, tauscht der Client sein
-`Contents`). Abschalten: `UpdateAutomatic=false`
-(nur der Knopf) oder `UpdateOffer=false` (nur der Hinweis).
+### Mit Passwort: der Knopf, nie die Automatik
+
+Braucht der Tausch Administratorrechte, bleibt der Knopf „Jetzt aktualisieren“
+— und das **System** fragt nach dem Passwort. Die Automatik spielt das nie
+ein, sonst ginge ungefragt ein Passwortdialog auf.
+
+| System | Wann | Weg |
+| --- | --- | --- |
+| Linux | `.deb`/`.rpm`, die die Paketverwaltung kennt (`rpm -qf`/`dpkg -S`) | `pkexec` (Polkit-Dialog), dann `apt-get install` bzw. `dnf install` (Rückfall `rpm -U`) |
+| Windows | `.zip` in einem Ordner ohne Schreibrecht (nicht auf verwalteten Geräten) | Benutzerkontensteuerung (UAC), PowerShell tauscht die Datei |
+| macOS | Bündel ohne Schreibrecht (nicht auf verwalteten Geräten) | Administrator-Dialog (`osascript`), dann Bündel tauschen |
+
+Vorher laufen dieselben Prüfungen wie sonst (Größe, SHA-256, Prüfsumme bei
+GitHub, Selbsttest, wo es geht). Das Skript mit Administratorrechten kopiert das
+**Paket** in einen Ordner, den nur der Administrator beschreibt, prüft dort die
+SHA-256 **noch einmal** und installiert bzw. entpackt von dort; Pfade und Prüfsumme kommen als Argumente. Bricht der
+Benutzer den Dialog ab, passiert nichts: das Fenster zeigt den Abbruch, "Erneut prüfen" bringt das Angebot zurück. Einen
+Rückfall (`<name>.old` zurückholen) gibt es hier nicht, weil die alte Fassung
+dann dem Administrator gehört. Nach der Installation startet der Client neu.
+
+**Noch nicht auf echten Geräten geprüft:** Windows (UAC) und macOS
+(Administrator-Dialog) sind bisher nur über die Skript-Bausteine getestet.
+
+Wo es auch so nicht geht, bleibt es beim Hinweis (kein Paket für diese
+Installation, unbekannte Installation). Abschalten: `UpdateAutomatic=false`
+(nur die Automatik) oder `UpdateOffer=false` (nur der Hinweis).
 
 ## Vorgaben
 
@@ -217,3 +238,5 @@ Schlüsselbund (`mcp-quiver`/`master-key`) und die HKDF-Infos bleiben unverände
 Der Server liest die alten Variablennamen weiter; ist der alte Name gesetzt,
 gewinnt er (siehe [betrieb.de.md](betrieb.de.md)). Das Abbild nutzt `/data`
 statt `/daten`; ein ausdrücklich gesetzter Datenordner behält seinen Pfad.
+
+Die Entscheidung steht in [ADR 0009](adr/0009-update-mit-passwort.md).

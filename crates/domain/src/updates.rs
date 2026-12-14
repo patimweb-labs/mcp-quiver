@@ -451,13 +451,23 @@ fn ist_loopback_host(host: &str) -> bool {
 
 /// Die Datei, die zu diesem System gehört? (System und Architektur stehen im
 /// Namen: `-windows-x86_64-`, `-macos-arm64.`, `-linux-x86_64.`, …)
+///
+/// Ausnahme `.deb` und `.rpm`: ihre Namen folgen den Regeln der Paketformate
+/// (`mcp-quiver_0.17.4_amd64.deb`, `mcp-quiver-0.17.4.x86_64.rpm`) und nennen
+/// das System nicht — beide gibt es nur für Linux.
 pub fn datei_passt(name: &str, system: &str, arch: &str) -> bool {
     let klein = name.to_ascii_lowercase();
-    if !klein.contains(&format!("-{system}-")) && !klein.contains(&format!("-{system}.")) {
+    let linux_paket = klein.ends_with(".deb") || klein.ends_with(".rpm");
+    let system_passt = if linux_paket {
+        system == "linux"
+    } else {
+        klein.contains(&format!("-{system}-")) || klein.contains(&format!("-{system}."))
+    };
+    if !system_passt {
         return false;
     }
     let arch = match arch {
-        "x64" => vec!["x86_64"],
+        "x64" => vec!["x86_64", "amd64"],
         "arm64" => vec!["arm64", "aarch64"],
         _ => return false,
     };

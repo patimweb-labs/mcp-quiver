@@ -296,3 +296,28 @@ fn die_dateien_der_veroeffentlichung_werden_gelesen() {
     assert_eq!(veroeffentlichung.dateien[0].groesse, 123);
     assert!(veroeffentlichung.pruefsummen_datei().is_some());
 }
+
+/// Die Namen, die `verteilung/linux/paket.sh` wirklich baut: `.deb` und `.rpm`
+/// nennen das System nicht, gehören aber zu Linux (sonst bekäme ein Gerät mit
+/// diesen Paketen nie einen Knopf).
+#[test]
+fn deb_und_rpm_gehoeren_zu_linux_mit_ihrer_eigenen_architekturschreibweise() {
+    for (name, arch, soll) in [
+        ("mcp-quiver_0.17.4_amd64.deb", "x64", true),
+        ("mcp-quiver_0.17.4_arm64.deb", "arm64", true),
+        ("mcp-quiver_0.17.4_arm64.deb", "x64", false),
+        ("mcp-quiver-0.17.4.x86_64.rpm", "x64", true),
+        ("mcp-quiver-0.17.4.aarch64.rpm", "arm64", true),
+        ("mcp-quiver-0.17.4.aarch64.rpm", "x64", false),
+    ] {
+        assert_eq!(datei_passt(name, "linux", arch), soll, "{name} {arch}");
+        assert!(
+            !datei_passt(name, "windows", arch),
+            "{name} gibt es nur für Linux"
+        );
+        assert!(
+            !datei_passt(name, "macos", arch),
+            "{name} gibt es nur für Linux"
+        );
+    }
+}

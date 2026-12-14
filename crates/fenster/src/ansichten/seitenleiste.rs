@@ -30,8 +30,16 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht) {
         })
         .collect();
     let titel = texte::t(sprache, "nav.titel");
+    // Die laufende Fassung steht immer da — auch wenn kein Update ansteht.
+    let version = texte::tf(sprache, "nav.version", &[&quiver_client::CLIENT_VERSION]);
 
-    if let Some(index) = bausteine::seitenleiste(ui, &f, &titel, &eintraege) {
+    if let Some(index) = bausteine::seitenleiste(
+        ui,
+        &f,
+        &titel,
+        &eintraege,
+        Some((&version, quiver_client::CLIENT_VERSION)),
+    ) {
         sicht.seite = Seite::ALLE[index];
     }
 }

@@ -92,7 +92,13 @@ impl Muster {
                 gewaehlt: index == self.seite,
             })
             .collect();
-        if let Some(index) = bausteine::seitenleiste(ui, &f, "Verwaltung", &eintraege) {
+        if let Some(index) = bausteine::seitenleiste(
+            ui,
+            &f,
+            "Verwaltung",
+            &eintraege,
+            Some(("Version 1.2.3", "1.2.3")),
+        ) {
             self.seite = index;
         }
 

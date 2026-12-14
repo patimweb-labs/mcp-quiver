@@ -61,7 +61,7 @@
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value == 'quiver-domain' || @.name.value == 'quiver-bibliothek' || @.name.value == 'quiver-protocol' || @.name.value == 'quiver-server' || @.name.value == 'quiver-client' || @.name.value == 'quiver-oberflaeche' || @.name.value == 'quiver-fenster')].version"
+          "jsonpath": "$.package[?(@.name.value == 'quiver-domain' || @.name.value == 'quiver-bibliothek' || @.name.value == 'quiver-protocol' || @.name.value == 'quiver-server' || @.name.value == 'quiver-client' || @.name.value == 'quiver-oberflaeche' || @.name.value == 'quiver-fenster' || @.name.value == 'quiver-app')].version"
         }
       ]
     }

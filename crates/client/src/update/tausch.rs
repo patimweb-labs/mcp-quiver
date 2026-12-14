@@ -366,6 +366,218 @@ pub fn installer_starten(paket: &Path) -> anyhow::Result<()> {
     }
 }
 
+/// Den Tausch mit Administratorrechten ausführen: das System zeigt seinen
+/// Passwortdialog (Linux `pkexec`, macOS Administrator-Dialog, Windows UAC).
+/// Wartet, bis alles fertig ist.
+///
+/// `sha256` ist die Prüfsumme des Pakets; jedes Skript prüft sie **als
+/// Administrator noch einmal** an einer Kopie, die der Benutzer nicht mehr
+/// ändern kann.
+/// Ein Abbruch im Dialog ist ein Fehler mit klarem Text; das Update bleibt
+/// dann angeboten. Eine Marke zum Zurückholen gibt es hier nicht: die alte
+/// Fassung bleibt als `.old` liegen, gehört aber dem Administrator.
+pub fn mit_rechten_einspielen(
+    art: Installationsart,
+    programm: &Path,
+    paket: &Path,
+    sha256: &str,
+) -> anyhow::Result<()> {
+    if !quiver_domain::updates::sha256_gueltig(sha256) {
+        anyhow::bail!("die Prüfsumme des Pakets ist unlesbar");
+    }
+    match art {
+        Installationsart::Deb | Installationsart::Rpm => linux_paket(art, paket, sha256),
+        Installationsart::AppBundle => mac_buendel(programm, paket, sha256),
+        Installationsart::Zip => windows_datei(programm, paket, sha256),
+        _ => anyhow::bail!("diese Installation lässt sich nicht mit Rechten einspielen"),
+    }
+}
+
+fn abgebrochen(status: std::process::ExitStatus, abbruch: &[i32]) -> anyhow::Error {
+    if status.code().is_some_and(|code| abbruch.contains(&code)) {
+        anyhow::anyhow!("Die Anmeldung wurde abgebrochen; es wurde nichts installiert.")
+    } else {
+        anyhow::anyhow!("Die Installation mit Administratorrechten ist fehlgeschlagen ({status}).")
+    }
+}
+
+/// Das Skript für `pkexec` (Linux): kopiert das Paket in einen Ordner, den nur
+/// root beschreibt, prüft es dort und installiert die Kopie. Pfad, Art und
+/// Prüfsumme kommen als Argumente, nie im Text.
+#[cfg(any(target_os = "linux", test))]
+const LINUX_SKRIPT: &str = r#"set -eu
+art="$1"; summe="$2"; quelle="$3"
+ordner=$(mktemp -d)
+trap 'rm -rf "$ordner"' EXIT
+chmod 700 "$ordner"
+ziel="$ordner/quiver.$art"
+cp -- "$quelle" "$ziel"
+echo "$summe  $ziel" | sha256sum -c - >/dev/null
+case "$art" in
+  deb) apt-get install -y "$ziel" ;;
+  rpm)
+    if command -v dnf >/dev/null 2>&1; then dnf install -y "$ziel"
+    else rpm -U --replacepkgs "$ziel"; fi ;;
+  *) exit 2 ;;
+esac
+"#;
+
+#[cfg(target_os = "linux")]
+fn linux_paket(art: Installationsart, paket: &Path, sha256: &str) -> anyhow::Result<()> {
+    let endung = if art == Installationsart::Deb {
+        "deb"
+    } else {
+        "rpm"
+    };
+    let status = std::process::Command::new("pkexec")
+        .args([
+            "/bin/sh",
+            "-c",
+            LINUX_SKRIPT,
+            "quiver-update",
+            endung,
+            sha256,
+        ])
+        .arg(paket)
+        .status()
+        .map_err(|fehler| {
+            anyhow::anyhow!(
+                "pkexec lässt sich nicht starten ({fehler}); bitte das Paket von Hand einspielen"
+            )
+        })?;
+    if status.success() {
+        Ok(())
+    } else {
+        // pkexec: 126 = nicht berechtigt oder Dialog abgebrochen, 127 = keine Anmeldung.
+        Err(abgebrochen(status, &[126, 127]))
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn linux_paket(_art: Installationsart, _paket: &Path, _sha256: &str) -> anyhow::Result<()> {
+    anyhow::bail!("deb und rpm gibt es nur unter Linux")
+}
+
+#[cfg(any(target_os = "macos", test))]
+/// In Einzelhochkommas für die `sh`.
+fn sh_text(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+#[cfg(any(target_os = "macos", test))]
+/// Das Skript für macOS: Kopie und Prüfsumme als root, dann das `.dmg`
+/// einhängen, das Bündel in einen root-eigenen Ordner kopieren und
+/// tauschen (die alte Fassung wird zu `<name>.old`).
+fn mac_skript(buendel: &Path, dmg: &Path, sha256: &str) -> String {
+    let ziel = sh_text(&buendel.to_string_lossy());
+    let alt = sh_text(&format!("{}.{SICHERUNG_ENDUNG}", buendel.to_string_lossy()));
+    let dmg = sh_text(&dmg.to_string_lossy());
+    format!(
+        "set -eu; d=$(mktemp -d); trap 'hdiutil detach \"$d/m\" >/dev/null 2>&1 || true; rm -rf \"$d\"' EXIT; \
+         chmod 700 \"$d\"; cp -- {dmg} \"$d/p.dmg\"; \
+         echo '{sha256}  '\"$d/p.dmg\" | shasum -a 256 -c - >/dev/null; \
+         mkdir \"$d/m\"; hdiutil attach -nobrowse -readonly -mountpoint \"$d/m\" \"$d/p.dmg\" >/dev/null; \
+         ditto \"$d\"/m/*.app \"$d/neu.app\"; \
+         rm -rf {alt}; mv {ziel} {alt}; mv \"$d/neu.app\" {ziel}"
+    )
+}
+
+#[cfg(any(target_os = "macos", test))]
+/// Text für ein AppleScript-Literal in Anführungszeichen.
+fn applescript_text(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(target_os = "macos")]
+fn mac_buendel(buendel: &Path, dmg: &Path, sha256: &str) -> anyhow::Result<()> {
+    let skript = format!(
+        "do shell script {} with administrator privileges",
+        applescript_text(&mac_skript(buendel, dmg, sha256))
+    );
+    let status = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(skript)
+        .status()
+        .map_err(|fehler| anyhow::anyhow!("osascript lässt sich nicht starten: {fehler}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        // osascript meldet „Abbrechen“ im Dialog mit Exit 1.
+        Err(abgebrochen(status, &[1]))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mac_buendel(_buendel: &Path, _dmg: &Path, _sha256: &str) -> anyhow::Result<()> {
+    anyhow::bail!("ein .dmg gibt es nur für macOS")
+}
+
+#[cfg(any(windows, test))]
+/// Das PowerShell-Skript für Windows: kopiert das **Paket** in einen Ordner
+/// unter `%windir%\Temp` (den ein Benutzerprozess nicht mehr ändern kann),
+/// prüft dort die Prüfsumme, entpackt es dort und tauscht die Datei (die alte
+/// wird zu `<name>.old`).
+fn windows_skript(programm: &Path, zip: &Path, sha256: &str) -> String {
+    let ps = |pfad: &Path| format!("'{}'", pfad.to_string_lossy().replace('\'', "''"));
+    let alt = format!("{}.{SICHERUNG_ENDUNG}", programm.to_string_lossy());
+    format!(
+        "$ErrorActionPreference='Stop'; \
+         $d = Join-Path $env:windir ('Temp\\quiver-' + [guid]::NewGuid()); \
+         New-Item -ItemType Directory -Path $d | Out-Null; \
+         try {{ \
+           Copy-Item -LiteralPath {zip} -Destination \"$d\\p.zip\"; \
+           if ((Get-FileHash -Algorithm SHA256 -LiteralPath \"$d\\p.zip\").Hash.ToLower() -ne '{sha256}') {{ throw 'Pruefsumme' }}; \
+           Expand-Archive -LiteralPath \"$d\\p.zip\" -DestinationPath \"$d\\x\"; \
+           $neu = Get-ChildItem -Path \"$d\\x\" -Recurse -Filter quiver.exe | Select-Object -First 1; \
+           if (-not $neu) {{ throw 'kein Programm im Paket' }}; \
+           Move-Item -Force -LiteralPath {programm} -Destination '{alt}'; \
+           Copy-Item -Force -LiteralPath $neu.FullName -Destination {programm} \
+         }} finally {{ Remove-Item -Recurse -Force -LiteralPath $d -ErrorAction SilentlyContinue }}",
+        zip = ps(zip),
+        programm = ps(programm),
+        alt = alt.replace('\'', "''"),
+    )
+}
+
+#[cfg(any(windows, test))]
+/// PowerShell nimmt `-EncodedCommand` als Base64 von UTF-16LE.
+fn windows_kodiert(skript: &str) -> String {
+    use base64::Engine as _;
+    let bytes: Vec<u8> = skript
+        .encode_utf16()
+        .flat_map(|einheit| einheit.to_le_bytes())
+        .collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+#[cfg(windows)]
+fn windows_datei(programm: &Path, zip: &Path, sha256: &str) -> anyhow::Result<()> {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let innen = windows_kodiert(&windows_skript(programm, zip, sha256));
+    // Der äußere Befehl startet den inneren erhöht (UAC) und gibt dessen Code weiter.
+    let aussen = format!(
+        "$p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden \
+         -ArgumentList '-NoProfile','-EncodedCommand','{innen}'; exit $p.ExitCode"
+    );
+    let status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-EncodedCommand", &windows_kodiert(&aussen)])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|fehler| anyhow::anyhow!("PowerShell lässt sich nicht starten: {fehler}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        // Bricht der Benutzer die UAC ab, wirft Start-Process: Exit 1.
+        Err(abgebrochen(status, &[1]))
+    }
+}
+
+#[cfg(not(windows))]
+fn windows_datei(_programm: &Path, _zip: &Path, _sha256: &str) -> anyhow::Result<()> {
+    anyhow::bail!("diese Installationsart gibt es nur unter Windows")
+}
+
 // --------------------------------------------------- Marke und Neustart
 
 /// Die Marke im Profil: „die neue Fassung ist getauscht und muss ihren Start
