@@ -572,5 +572,14 @@ fn mit_rechten_lehnt_unlesbare_summe_und_fremde_arten_ab() {
     let weg = Path::new("/nichts");
     assert!(mit_rechten_einspielen(Installationsart::Deb, weg, weg, "kaputt").is_err());
     assert!(mit_rechten_einspielen(Installationsart::TarGz, weg, weg, SUMME).is_err());
-    assert!(mit_rechten_einspielen(Installationsart::Zip, weg, weg, SUMME).is_err());
+    // Mit gültiger Summe und einer echten Art würde der Dialog des Systems
+    // aufgehen (unter Windows UAC) – das gehört nicht in einen Test.
+}
+
+#[test]
+fn das_linux_skript_prueft_die_summe_als_root_an_einer_kopie() {
+    assert!(LINUX_SKRIPT.contains("mktemp -d"));
+    assert!(LINUX_SKRIPT.contains("sha256sum -c"));
+    // Pfad, Art und Summe kommen nur als Argumente.
+    assert!(LINUX_SKRIPT.contains(r#"quelle="$3""#));
 }
