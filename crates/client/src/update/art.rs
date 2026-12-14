@@ -15,10 +15,11 @@
 //! | `….app/Contents/MacOS/quiver` | [`Installationsart::AppBundle`] | Bündel aus dem `.dmg` daneben, dann tauschen |
 //! | `…/quiver-….AppImage` | [`Installationsart::AppImage`] | Datei ersetzen |
 //! | `…/bin/quiver` (aus `.tar.gz`) | [`Installationsart::TarGz`] | Datei ersetzen |
-//! | `/usr/bin/quiver` aus `.deb`/`.rpm` | [`Installationsart::Deb`]/[`Installationsart::Rpm`] | nur Hinweis (braucht root) |
+//! | `/usr/bin/quiver` aus `.deb`/`.rpm` (die Paketverwaltung kennt die Datei) | [`Installationsart::Deb`]/[`Installationsart::Rpm`] | Knopf mit Passwort (`pkexec`, ADR 0009) |
 //!
-//! Liegt das Programm in einem Ordner ohne Schreibrecht (Installation für alle,
-//! Geräteverwaltung), gibt es ebenfalls nur einen Hinweis. Alles hier ist reine
+//! Liegt das Programm in einem Ordner ohne Schreibrecht (Installation für alle),
+//! fragt das System nach dem Passwort — außer auf einem verwalteten Gerät
+//! (Geräteverwaltung): dort gibt es nur einen Hinweis. Alles hier ist reine
 //! Rechnung über Pfade und ist darum ohne echtes System prüfbar.
 
 use std::path::{Path, PathBuf};
@@ -36,9 +37,9 @@ pub enum Installationsart {
     AppImage,
     /// Linux-Baum aus `.tar.gz`.
     TarGz,
-    /// Debian-Paket – braucht root, nur Hinweis.
+    /// Debian-Paket – braucht root: Knopf mit Passwort (`pkexec`), nie die Automatik.
     Deb,
-    /// RPM-Paket – braucht root, nur Hinweis.
+    /// RPM-Paket – braucht root: Knopf mit Passwort (`pkexec`), nie die Automatik.
     Rpm,
     /// Unbekannt: kein Tausch, nur Hinweis.
     Unbekannt,
@@ -104,7 +105,19 @@ impl Aufstellung {
     /// Die Aufstellung dieses Prozesses.
     pub fn dieses() -> Self {
         let programm = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("quiver"));
-        Self::aus(&programm, &Umgebung::dieses())
+        let mut aufstellung = Self::aus(&programm, &Umgebung::dieses());
+        // Unter `/usr` oder `/opt` heißt noch nicht „aus einem Paket“: ein
+        // entpackter Baum liegt auch dort. Nur was die Paketverwaltung kennt,
+        // wird über sie eingespielt – sonst käme nach `dnf install` dieselbe
+        // alte Datei zurück und das Angebot hörte nie auf.
+        if matches!(
+            aufstellung.art,
+            Installationsart::Deb | Installationsart::Rpm
+        ) && !paketverwaltet(&programm, aufstellung.art)
+        {
+            aufstellung.art = Installationsart::TarGz;
+        }
+        aufstellung
     }
 
     /// Eine Aufstellung, die nichts tauscht: für Tests und für den Fall, dass
@@ -131,6 +144,22 @@ impl Aufstellung {
             schreibbar,
         }
     }
+}
+
+/// Kennt die Paketverwaltung diese Datei (`dpkg -S` / `rpm -qf`)? Ohne
+/// Antwort (Werkzeug fehlt, Datei unbekannt) gilt sie als nicht verwaltet.
+fn paketverwaltet(programm: &Path, art: Installationsart) -> bool {
+    let (befehl, args): (&str, &[&str]) = match art {
+        Installationsart::Deb => ("dpkg", &["-S"]),
+        _ => ("rpm", &["-qf"]),
+    };
+    std::process::Command::new(befehl)
+        .args(args)
+        .arg(programm)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// Die Art der Installation aus dem Programmpfad erkennen.

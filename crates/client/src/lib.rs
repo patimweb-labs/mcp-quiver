@@ -5306,12 +5306,17 @@ impl std::fmt::Debug for Kern {
 /// Laden, prüfen, Selbsttest, tauschen (Aufgabe 39) – für den Knopf und für
 /// die Automatik (Aufgabe 44) derselbe Weg.
 pub(crate) async fn update_einspielen(innen: &Arc<Innen>) -> anyhow::Result<()> {
-    let (version, paket) = match innen.stand().update.clone() {
+    let (version, paket, mit_rechten) = match innen.stand().update.clone() {
         UpdateLage::Verfuegbar {
             version,
             angebot: update::Angebot::Bereit { paket },
             ..
-        } => (version, paket),
+        } => (version, paket, false),
+        UpdateLage::Verfuegbar {
+            version,
+            angebot: update::Angebot::MitRechten { paket },
+            ..
+        } => (version, paket, true),
         _ => anyhow::bail!("es steht kein Update zum Tauschen bereit"),
     };
     let (Some(server), Some(token)) = innen.zugang() else {
@@ -5320,11 +5325,19 @@ pub(crate) async fn update_einspielen(innen: &Arc<Innen>) -> anyhow::Result<()> 
     let profil = innen.konfig.profil.clone();
     let system = innen.system.clone();
     let aufstellung = innen.aufstellung.clone();
-    if !aufstellung.art.tauschbar() || !aufstellung.schreibbar {
+    if mit_rechten {
+        if aufstellung.art == update::Installationsart::Unbekannt {
+            anyhow::bail!("diese Installation lässt sich nicht mit Rechten einspielen");
+        }
+    } else if !aufstellung.art.tauschbar() || !aufstellung.schreibbar {
         anyhow::bail!("diese Installation tauscht sich nicht selbst aus");
     }
     // 1. Laufende Werkzeuge sauber beenden – kein Tausch mitten im Aufruf.
-    Innen::alle_tools_stoppen(innen).await;
+    //    Mit Passwort erst nicht: ein Abbruch im Dialog ist normal, dann
+    //    sollen die Werkzeuge weiterlaufen. Der Neustart beendet sie ohnehin.
+    if !mit_rechten {
+        Innen::alle_tools_stoppen(innen).await;
+    }
     innen.update_setzen(UpdateLage::Arbeit {
         schritt: update::UpdateSchritt::Laedt,
         anteil: Some(0),
@@ -5412,6 +5425,30 @@ pub(crate) async fn update_einspielen(innen: &Arc<Innen>) -> anyhow::Result<()> 
         schritt: update::UpdateSchritt::Tauscht,
         anteil: None,
     });
+    if mit_rechten {
+        // Das System fragt das Passwort; ein Skript mit Administratorrechten
+        // prüft die Prüfsumme noch einmal und tauscht (siehe `tausch`).
+        let sha = paket.sha256.clone();
+        let datei = paket_pfad.clone();
+        let ziel = programm.clone();
+        let fertig = tokio::task::spawn_blocking(move || {
+            update::tausch::mit_rechten_einspielen(art, &ziel, &datei, &sha)
+        })
+        .await
+        .map_err(|fehler| anyhow::anyhow!("die Installation ist abgebrochen: {fehler}"))
+        .and_then(|ergebnis| ergebnis);
+        if let Err(fehler) = fertig {
+            // Ein Abbruch ist kein Defekt: das Angebot bleibt stehen.
+            let text = format!("{fehler:#}");
+            innen.update_setzen(UpdateLage::Fehler { text });
+            return Err(fehler);
+        }
+        innen.update_setzen(UpdateLage::Getauscht {
+            version: version.clone(),
+        });
+        update::tausch::neustart_vormerken(&profil, &programm)?;
+        return Ok(());
+    }
     let profil_fuer_tausch = profil.clone();
     let programm_fuer_tausch = programm.clone();
     let ergebnis = tokio::task::spawn_blocking(move || {

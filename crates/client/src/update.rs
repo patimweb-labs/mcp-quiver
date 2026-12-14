@@ -116,6 +116,11 @@ impl UpdateLage {
 pub enum Angebot {
     /// Es gibt einen Knopf „Jetzt aktualisieren“.
     Bereit { paket: UpdatePaket },
+    /// Es gibt einen Knopf, aber der Tausch braucht Administratorrechte: das
+    /// System fragt nach dem Passwort (Linux `pkexec`, Windows UAC, macOS
+    /// Administrator-Dialog). Die Automatik fasst das nie an – sie spielt nur
+    /// [`Angebot::Bereit`] ein.
+    MitRechten { paket: UpdatePaket },
     /// Kein Knopf; `grund` kommt als Satz aus den Texten der Oberfläche.
     Keins { grund: AngebotGrund },
 }
@@ -233,7 +238,20 @@ pub fn angebot_waehlen(
             grund: AngebotGrund::Vorgabe,
         };
     }
-    if !aufstellung.art.tauschbar() {
+    // Wo der Benutzer nicht schreiben darf, fragt das System nach dem
+    // Passwort: `pkexec` (Linux, `deb`/`rpm` immer), die Benutzerkontensteuerung
+    // (Windows, `.zip` in einem Systemordner), der Administrator-Dialog
+    // (macOS, Bündel in `/Applications` als root).
+    let mit_rechten = match aufstellung.art {
+        Installationsart::Deb | Installationsart::Rpm => true,
+        // Auf einem verwalteten Gerät (Intune, MDM) gehört der Programmordner der
+        // Geräteverwaltung: dort kein Administrator-Dialog, sondern der Hinweis.
+        Installationsart::Zip | Installationsart::AppBundle => {
+            !aufstellung.schreibbar && !vorgaben.verwaltet()
+        }
+        _ => false,
+    };
+    if !aufstellung.art.tauschbar() && !mit_rechten {
         return Angebot::Keins {
             grund: match aufstellung.art {
                 Installationsart::Deb | Installationsart::Rpm => AngebotGrund::BrauchtRechte,
@@ -241,7 +259,7 @@ pub fn angebot_waehlen(
             },
         };
     }
-    if !aufstellung.schreibbar {
+    if !aufstellung.schreibbar && !mit_rechten {
         return Angebot::Keins {
             grund: AngebotGrund::KeinSchreibrecht,
         };
@@ -262,6 +280,9 @@ pub fn angebot_waehlen(
                 && ist_dateiname(&paket.name)
         });
     match paket {
+        Some(paket) if mit_rechten => Angebot::MitRechten {
+            paket: paket.clone(),
+        },
         Some(paket) => Angebot::Bereit {
             paket: paket.clone(),
         },

@@ -510,3 +510,67 @@ fn ein_buendel_ohne_schreibrecht_daneben_tauscht_seinen_inhalt() {
     std::fs::set_permissions(&programme, std::fs::Permissions::from_mode(0o755)).expect("Rechte");
     let _ = std::fs::remove_dir_all(&ordner);
 }
+
+// ------------------------------------- Tausch mit Administratorrechten
+
+const SUMME: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+#[test]
+fn das_mac_skript_prueft_die_summe_und_haelt_pfade_in_hochkommas() {
+    let skript = mac_skript(
+        Path::new("/Applications/it's quiver.app"),
+        Path::new("/tmp/x y/quiver.dmg"),
+        SUMME,
+    );
+    assert!(
+        skript.contains(SUMME),
+        "die Prüfsumme wird als root geprüft"
+    );
+    assert!(skript.contains("shasum -a 256 -c"));
+    // Das Hochkomma im Namen kann das Skript nicht aufbrechen.
+    assert!(
+        skript.contains(r"'/Applications/it'\''s quiver.app'"),
+        "{skript}"
+    );
+    assert!(skript.contains("quiver.app.old"), "die alte Fassung bleibt");
+}
+
+#[test]
+fn applescript_text_maskiert_anfuehrungszeichen_und_rueckstriche() {
+    assert_eq!(applescript_text(r#"a"b\c"#), r#""a\"b\\c""#);
+}
+
+#[test]
+fn das_windows_skript_prueft_die_datei_und_tauscht_sie() {
+    let skript = windows_skript(
+        Path::new(r"C:\Program Files\quiver\it's.exe"),
+        Path::new(r"C:\Temp\paket.zip"),
+        SUMME,
+    );
+    assert!(skript.contains("Get-FileHash"));
+    assert!(
+        skript.contains("Expand-Archive"),
+        "es wird als Administrator entpackt"
+    );
+    assert!(skript.contains("paket.zip"));
+    assert!(skript.contains(SUMME));
+    assert!(
+        skript.contains("it''s.exe"),
+        "Hochkomma wird verdoppelt: {skript}"
+    );
+    assert!(skript.contains(".exe.old"));
+}
+
+#[test]
+fn windows_kodiert_ist_base64_von_utf16le() {
+    // „A“ ist in UTF-16LE `41 00` – Base64 „QQA=“.
+    assert_eq!(windows_kodiert("A"), "QQA=");
+}
+
+#[test]
+fn mit_rechten_lehnt_unlesbare_summe_und_fremde_arten_ab() {
+    let weg = Path::new("/nichts");
+    assert!(mit_rechten_einspielen(Installationsart::Deb, weg, weg, "kaputt").is_err());
+    assert!(mit_rechten_einspielen(Installationsart::TarGz, weg, weg, SUMME).is_err());
+    assert!(mit_rechten_einspielen(Installationsart::Zip, weg, weg, SUMME).is_err());
+}
