@@ -127,6 +127,10 @@
     "de": "Mono",
     "en": "Mono"
   },
+  "nav.version": {
+    "de": "Version {}",
+    "en": "Version {}"
+  },
   "nav.titel": {
     "de": "Gerät",
     "en": "Device"

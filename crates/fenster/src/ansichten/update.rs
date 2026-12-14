@@ -113,9 +113,10 @@ fn laeuft(ui: &mut egui::Ui, f: &Farben, toast: &UpdateToast) {
     }
 }
 
-/// Die Kopfzeile: Zeichen, Titel und — oben rechts — das Kreuz.
+/// Die Kopfzeile: Zeichen, Titel und — ganz rechts — das Kreuz. Alles steht
+/// mittig auf einer Linie; das Kreuz ist ein festes Quadrat am rechten Rand.
 fn kopf(ui: &mut egui::Ui, f: &Farben, toast: &UpdateToast, sprache: Sprache, sicht: &mut Sicht) {
-    ui.horizontal_top(|ui| {
+    ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = thema::SPACE_2;
         let icon = match toast.ton {
             Ton::Fehler => Icon::Hinweis,
@@ -129,7 +130,7 @@ fn kopf(ui: &mut egui::Ui, f: &Farben, toast: &UpdateToast, sprache: Sprache, si
         } else {
             0.0
         };
-        let titel_breite = ui.available_width() - platz;
+        let titel_breite = (ui.available_width() - platz).max(0.0);
         ui.scope(|ui| {
             ui.set_max_width(titel_breite);
             ui.label(
@@ -139,13 +140,16 @@ fn kopf(ui: &mut egui::Ui, f: &Farben, toast: &UpdateToast, sprache: Sprache, si
             );
         });
         if toast.schliessen {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                // Der Name ist Hinweis **und** zugänglicher Name des Kreuzes.
-                let name = t(sprache, "update.schliessen");
-                if bausteine::icon_knopf(ui, f, Icon::Schliessen, &name, false).clicked() {
-                    sicht.update_toast_schliessen();
-                }
-            });
+            // Den Rest der Zeile freilassen, damit das Kreuz rechts sitzt.
+            let frei = ui.available_width() - thema::SIZE_CONTROL_SM;
+            if frei > 0.0 {
+                ui.add_space(frei);
+            }
+            // Der Name ist Hinweis **und** zugänglicher Name des Kreuzes.
+            let name = t(sprache, "update.schliessen");
+            if bausteine::schliessen_knopf(ui, f, &name).clicked() {
+                sicht.update_toast_schliessen();
+            }
         }
     });
 }
@@ -160,10 +164,16 @@ fn knoepfe(
     aktionen: &mut Vec<Aktion>,
 ) {
     bausteine::leiste(ui, |ui| {
+        // Die Hauptaktion zuerst und mit Akzent; der Link steht zuletzt, damit
+        // er allein umbricht statt einen Knopf zu verdrängen.
         if toast.installieren
-            && bausteine::knopf(ui, f, Icon::Herunterladen, &t(sprache, "update.jetzt")).clicked()
+            && bausteine::hauptknopf_mit(ui, f, Icon::Herunterladen, &t(sprache, "update.jetzt"))
+                .clicked()
         {
             aktionen.push(Aktion::UpdateInstallieren);
+        }
+        if bausteine::knopf(ui, f, Icon::Neuladen, &t(sprache, "update.pruefen")).clicked() {
+            aktionen.push(Aktion::UpdatePruefen);
         }
         // Der Link führt zur Veröffentlichung; geöffnet wird er vom System,
         // nicht von quiver.
@@ -172,9 +182,6 @@ fn knoepfe(
                 bausteine::text(f, t(sprache, "update.aenderungen"), Ton::Leise).small(),
                 link,
             ));
-        }
-        if bausteine::knopf(ui, f, Icon::Neuladen, &t(sprache, "update.pruefen")).clicked() {
-            aktionen.push(Aktion::UpdatePruefen);
         }
     });
 }

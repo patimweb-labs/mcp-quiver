@@ -6089,3 +6089,18 @@ fn apps_seite_zeigt_apps_und_oeffnet_sie() {
         "Öffnen wird zur Aktion"
     );
 }
+
+/// Die laufende Version steht immer da — auch ohne Update (Seitenleiste).
+#[test]
+fn die_version_der_app_steht_immer_in_der_seitenleiste() {
+    let version = quiver_client::CLIENT_VERSION;
+    let m = modell(verbunden(), eintraege());
+    let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, gross());
+    h.run();
+    assert!(
+        h.query_all(By::new().label_contains(&format!("Version {version}")))
+            .count()
+            > 0,
+        "die Version fehlt"
+    );
+}

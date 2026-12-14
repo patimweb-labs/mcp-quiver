@@ -66,7 +66,13 @@ fn hand_ueber_allem_klickbaren() {
             bausteine::haken(ui, &mut haken, "Merken");
             bausteine::auswahl(ui, f, &mut wahl, &optionen, "Auswählen");
             bausteine::segmentauswahl(ui, f, &mut thema, &farbschemen);
-            bausteine::seitenleiste(ui, f, "Verwaltung", &eintraege);
+            bausteine::seitenleiste(
+                ui,
+                f,
+                "Verwaltung",
+                &eintraege,
+                Some(("Version 1.2.3", "1.2.3")),
+            );
         });
 
     for name in [
