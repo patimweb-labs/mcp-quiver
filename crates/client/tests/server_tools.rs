@@ -585,8 +585,10 @@ async fn ein_programm_zwei_eintraege_werden_beide_getauscht() {
     welt.kern.beenden().await;
 }
 
-/// Der Server hat das Programm (kurz) nicht: die Karte sagt es. Kommt es
-/// später dazu, startet der Eintrag **von selbst** – ohne Neustart des Clients.
+/// Der Server hat das Programm (kurz) nicht und das Gerät auch nicht: die
+/// Karte sagt es. Kommt es später dazu, startet der Eintrag **von selbst** –
+/// ohne Neustart des Clients. (Hat das Gerät noch eine Fassung, bleibt sie:
+/// `ein_leerer_tools_ordner_auf_dem_server_loescht_nichts`.)
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ein_spaeter_bereitgelegtes_programm_startet_von_selbst() {
     let inhalt = attrappe("demo");
@@ -594,6 +596,13 @@ async fn ein_spaeter_bereitgelegtes_programm_startet_von_selbst() {
     let id = EintragId::neu("devops");
     welt.warte_auf_laeuft(&id).await;
 
+    // Erst entziehen (das Gerät löscht das Programm), dann ohne Programm auf
+    // dem Server wieder zuweisen.
+    welt.entziehen().await;
+    welt.warte_auf("das Programm ist gelöscht", |welt| {
+        !welt.programm_pfad(&welt.programm(&inhalt)).exists()
+    })
+    .await;
     welt.ablage_leeren();
     welt.anstossen().await;
     welt.warte_auf("der Eintrag läuft nicht mehr", |welt| {
@@ -648,6 +657,57 @@ async fn entzug_loescht_das_programm_und_behaelt_die_konfiguration() {
     welt.anstossen().await;
     let laeuft = welt.warte_auf_laeuft(&id).await;
     assert!(laeuft.tools.iter().any(|tool| tool == "lesen"));
+
+    welt.kern.beenden().await;
+}
+
+/// Ein schiefgegangener Deploy (Tools-Ordner auf dem Server leer) löscht auf
+/// dem Gerät nichts: der Eintrag ist weiter zugewiesen, also bleibt die
+/// bisherige Fassung liegen und läuft weiter. Kommt das Programm zurück, gibt
+/// es nichts nachzuladen.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ein_leerer_tools_ordner_auf_dem_server_loescht_nichts() {
+    let inhalt = attrappe("demo");
+    let welt = Welt::neu(&inhalt).await;
+    let id = EintragId::neu("devops");
+    welt.warte_auf_laeuft(&id).await;
+    let programm = welt.programm(&inhalt);
+    assert!(welt.programm_pfad(&programm).is_file());
+
+    // Der Server hat keine Programme mehr; zugleich kommt ein zweiter Eintrag
+    // dazu – an ihm sieht der Test, dass das neue Soll angekommen ist.
+    welt.ablage_leeren();
+    welt.eintrag_anlegen("fremd", "gibtsnicht-4711").await;
+    welt.anstossen_mit_id("basis", &["devops", "fremd"]).await;
+    welt.anstossen().await;
+    welt.warte_auf("das neue Soll ist angekommen", |welt| {
+        welt.sicht(&EintragId::neu("fremd")).is_some()
+    })
+    .await;
+
+    // Etwas Zeit für ein (falsches) Löschen und Stoppen.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(
+        welt.programm_pfad(&programm).is_file(),
+        "das Programm muss bleiben, solange der Eintrag zugewiesen ist"
+    );
+    let sicht = welt.sicht(&id).expect("Eintrag");
+    assert!(
+        matches!(sicht.zustand, EintragZustand::Laeuft { .. }),
+        "läuft weiter: {:?}",
+        sicht.zustand
+    );
+
+    // Der Server hat es wieder: dieselbe Fassung, nichts zu tun, es läuft.
+    welt.ablegen(&inhalt);
+    welt.anstossen_mit_id("basis", &["devops"]).await;
+    welt.warte_auf("der zweite Eintrag ist weg", |welt| {
+        welt.sicht(&EintragId::neu("fremd")).is_none()
+    })
+    .await;
+    let laeuft = welt.warte_auf_laeuft(&id).await;
+    assert!(laeuft.tools.iter().any(|tool| tool == "lesen"));
+    assert!(welt.programm_pfad(&programm).is_file());
 
     welt.kern.beenden().await;
 }

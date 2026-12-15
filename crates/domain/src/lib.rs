@@ -1074,6 +1074,41 @@ impl Soll {
         }
     }
 
+    /// Programme aus dem bisherigen Soll übernehmen, die ein Eintrag hier noch
+    /// startet, der Server aber nicht mehr mitliefert.
+    ///
+    /// Ein zugewiesener Eintrag ohne Programm ist kein Auftrag, das Programm zu
+    /// löschen, sondern ein Fehler auf dem Server (Tools-Ordner leer, falsche
+    /// Fassung im Mount, Deploy halb durch). Dann bleibt die bisherige Fassung
+    /// liegen und läuft weiter – geprüft wie jede andere vor jedem Start
+    /// (Prüfsumme und offizielles Release). Weg ist ein Programm erst, wenn
+    /// **kein** Eintrag es mehr startet.
+    ///
+    /// Die Revision bleibt die des Servers: der Client meldet, was er bekommen
+    /// hat, und fragt nach, sobald der Server ein anderes Soll hat.
+    ///
+    /// Gibt die Namen der übernommenen Programme zurück.
+    pub fn fehlende_programme_behalten(&mut self, bisher: &Soll) -> Vec<String> {
+        let mut behalten: Vec<String> = Vec::new();
+        for eintrag in &self.eintraege {
+            let Laufzeit::Stdio { befehl, .. } = &eintrag.eintrag.laufzeit else {
+                continue;
+            };
+            let Some(name) = verteiltes_programm(befehl) else {
+                continue;
+            };
+            if self.programm(&name).is_some() || behalten.contains(&name) {
+                continue;
+            }
+            if let Some(alt) = bisher.programm(&name) {
+                self.programme.push(alt.clone());
+                behalten.push(name);
+            }
+        }
+        self.programme.sort_by(|a, b| a.name.cmp(&b.name));
+        behalten
+    }
+
     /// Das Programm zu einem Programmnamen, falls der Server es hat.
     pub fn programm(&self, name: &str) -> Option<&Programm> {
         self.programme.iter().find(|programm| programm.name == name)
