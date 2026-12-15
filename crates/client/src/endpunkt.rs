@@ -630,12 +630,19 @@ struct LogEingabe {
 
 /// Die eigenen Werkzeuge für `tools/list` (Aufgabe 17).
 fn eigene_werkzeuge() -> Vec<Tool> {
-    let objekt = |eigenschaften: Value| {
-        let schema = json!({
+    // `eigenschaften` ist die **Landkarte** der Eigenschaften (Name → Schema),
+    // nicht ein fertiges Objektschema: sonst läge darin ein zweites Schema
+    // (`properties.type` = "object"), und Hermes (pydantic) lehnt dann die
+    // **ganze** Tool-Liste ab.
+    let objekt = |eigenschaften: Value, pflicht: &[&str]| {
+        let mut schema = json!({
             "type": "object",
             "properties": eigenschaften,
             "additionalProperties": false
         });
+        if !pflicht.is_empty() {
+            schema["required"] = json!(pflicht);
+        }
         schema.as_object().cloned().unwrap_or_default()
     };
     let filtern = json!({
@@ -659,7 +666,7 @@ fn eigene_werkzeuge() -> Vec<Tool> {
             "Zeigt die letzten eigenen Werkzeug-Aufrufe dieses Agenten (Zeit, \
              Agent, Werkzeug, Dauer, Ergebnis). Argumente und Antworten nur, \
              wenn der Schalter „Agenten dürfen Inhalte im Protokoll sehen“ an ist.",
-            objekt(filtern),
+            objekt(filtern, &[]),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
         Tool::new(
@@ -667,7 +674,7 @@ fn eigene_werkzeuge() -> Vec<Tool> {
             "Zeigt die Prozesszeilen (stderr) eines Eintrags, den dieser Agent \
              selbst benutzt hat – zum Fehlersuchen. Ohne den Schalter „Agenten \
              dürfen Inhalte im Protokoll sehen“ leer.",
-            objekt(log),
+            objekt(log, &[]),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
         Tool::new(
@@ -677,7 +684,7 @@ fn eigene_werkzeuge() -> Vec<Tool> {
              einzige Schnittstelle zu diesen Tools nutzt – mit eigenem Token, \
              ohne Zugangsdaten. Für Skripte; für Programme mit Fenster gibt es \
              Quiver-Apps (quiver__app_anleitung).",
-            objekt(json!({})),
+            objekt(json!({}), &[]),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
         Tool::new(
@@ -686,7 +693,7 @@ fn eigene_werkzeuge() -> Vec<Tool> {
              Startmenü-Eintrag als eine JSON-Datei (A2UI 1.0) – Aufbau, Datenbindung, \
              Abläufe mit Tool-Aufrufen, Gestaltungsregeln, Beispiele. Lesen, bevor \
              du eine App baust.",
-            objekt(json!({})),
+            objekt(json!({}), &[]),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
         Tool::new(
@@ -694,7 +701,7 @@ fn eigene_werkzeuge() -> Vec<Tool> {
             "Katalog für Quiver-Apps (JSON): alle Bausteine mit Eigenschaften, \
              alle Funktionen für Bindungen und alle Icon-Namen. Nur was hier steht, \
              zeichnet Quiver.",
-            objekt(json!({})),
+            objekt(json!({}), &[]),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
         Tool::new(
@@ -702,16 +709,15 @@ fn eigene_werkzeuge() -> Vec<Tool> {
             "Prüft eine Quiver-App-Datei: Format, Bausteine, Bindungen, Abläufe, \
              Icons – und ob die freigegebenen Tools gerade angeboten werden. Immer \
              aufrufen, bevor du dem Nutzer eine App übergibst.",
-            objekt(json!({
-                "type": "object",
-                "properties": {
+            objekt(
+                json!({
                     "app": {
                         "description": "Die App-Datei: als Objekt oder als JSON-Text.",
                         "type": ["object", "string"]
                     }
-                },
-                "required": ["app"]
-            })),
+                }),
+                &["app"],
+            ),
         )
         .with_annotations(ToolAnnotations::new().read_only(true)),
     ]
@@ -1182,6 +1188,35 @@ mod tests {
                 "{} ist nicht als lesend markiert",
                 werkzeug.name
             );
+            // Hermes (pydantic) verlangt `properties` als Landkarte
+            // Name → Schema. Steht dort ein Wert, der kein Objekt ist
+            // (`"type": "object"`), lehnt es die **ganze** Tool-Liste ab.
+            let eigenschaften = werkzeug
+                .input_schema
+                .get("properties")
+                .and_then(|p| p.as_object())
+                .unwrap_or_else(|| panic!("{} ohne properties-Objekt", werkzeug.name));
+            for (name, schema) in eigenschaften {
+                assert!(
+                    schema.is_object(),
+                    "{}.properties.{name} ist kein Schema: {schema}",
+                    werkzeug.name
+                );
+            }
+            for pflicht in werkzeug
+                .input_schema
+                .get("required")
+                .and_then(|r| r.as_array())
+                .into_iter()
+                .flatten()
+            {
+                let name = pflicht.as_str().unwrap_or_default();
+                assert!(
+                    eigenschaften.contains_key(name),
+                    "{}.required nennt {name}, das es nicht gibt",
+                    werkzeug.name
+                );
+            }
         }
     }
 
