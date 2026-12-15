@@ -3085,7 +3085,19 @@ pub(crate) fn ueberholt(
 }
 
 /// Den Soll-Zustand anwenden: vergleichen und die passenden Aktionen ausführen.
-pub(crate) async fn anwenden(innen: &Arc<Innen>, soll: Soll) {
+pub(crate) async fn anwenden(innen: &Arc<Innen>, mut soll: Soll) {
+    // Fehlt dem Server ein Programm, das ein zugewiesener Eintrag startet, ist
+    // das ein Fehler auf dem Server (etwa ein schiefgegangener Deploy), kein
+    // Auftrag zum Löschen: die bisherige Fassung bleibt und läuft weiter.
+    let bisher = innen.stand().soll.clone();
+    let behalten = soll.fehlende_programme_behalten(&bisher);
+    if !behalten.is_empty() {
+        tracing::warn!(
+            programme = %behalten.join(", "),
+            "der Server liefert diese Programme nicht mehr, die Einträge sind aber zugewiesen; \
+             die bisherige Fassung bleibt"
+        );
+    }
     innen.geheim_laden(&soll).await;
     // Erst die Programme: was fehlt oder eine andere Prüfsumme hat, wird
     // geladen, bevor etwas startet (Aufgabe 37).

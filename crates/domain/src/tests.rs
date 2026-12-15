@@ -948,3 +948,52 @@ fn ein_eintrag_mit_fremden_feldern_bleibt_lesbar() {
     let wieder: Soll = serde_json::from_value(wert).expect("Soll liest");
     assert_eq!(wieder, soll_neu);
 }
+
+/// Fehlt dem Server ein Programm, das ein zugewiesener Eintrag startet (Deploy
+/// halb durch, Tools-Ordner leer), bleibt die bisherige Fassung – samt
+/// Fingerabdruck, also ohne Neustart. Fällt der Eintrag weg, geht auch das
+/// Programm. Die Revision bleibt die des Servers.
+#[test]
+fn fehlendes_programm_eines_zugewiesenen_eintrags_bleibt() {
+    let (g, gr, s, e) = welt(vec![satz("a", 0, &[("tenant", "x")])]);
+    let mut ohne = soll_berechnen(&g, &gr, &s, &e).unwrap();
+    ohne.eintraege[0].eintrag.laufzeit = Laufzeit::Stdio {
+        befehl: "quiver-mail".into(),
+        argumente: Vec::new(),
+        umgebung: Werte::new(),
+    };
+    let programm = Programm {
+        name: "quiver-mail".into(),
+        version: "1".into(),
+        groesse: 1,
+        sha256: "a".repeat(64),
+        system: "windows".into(),
+        arch: "x64".into(),
+    };
+    let bisher = ohne.clone().mit_programmen(vec![programm.clone()]);
+
+    let mut neu = ohne.clone();
+    let revision = neu.revision.clone();
+    assert_eq!(neu.fehlende_programme_behalten(&bisher), ["quiver-mail"]);
+    assert_eq!(neu.programm("quiver-mail"), Some(&programm));
+    assert_eq!(neu.revision, revision, "Revision bleibt die des Servers");
+    let id = neu.eintraege[0].eintrag.id.clone();
+    let laeuft = BTreeMap::from([(id, bisher.fingerabdruck(&bisher.eintraege[0]))]);
+    assert_eq!(abgleichen(&neu, &laeuft), [], "kein Neustart, kein Stopp");
+
+    // Liefert der Server das Programm, gilt seine Fassung.
+    let mut geliefert = ohne.clone().mit_programmen(vec![Programm {
+        sha256: "b".repeat(64),
+        ..programm.clone()
+    }]);
+    assert!(geliefert.fehlende_programme_behalten(&bisher).is_empty());
+    assert_eq!(
+        geliefert.programm("quiver-mail").unwrap().sha256,
+        "b".repeat(64)
+    );
+
+    // Ohne Eintrag gibt es nichts zu behalten.
+    let mut leer = Soll::neu(Vec::new());
+    assert!(leer.fehlende_programme_behalten(&bisher).is_empty());
+    assert!(leer.programme.is_empty());
+}

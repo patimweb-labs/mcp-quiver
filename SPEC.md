@@ -460,7 +460,11 @@ Die Programme der eigenen Werkzeuge (`quiver-*`) kommen **vom Server**
 (Aufgabe 37): Ablage im Profil `tools/<name>/<sha256>/<programm>`, 0700, geladen
 in eine Zwischendatei mit `fsync` und Umbenennen, geprüft gegen Größe und
 SHA-256 des Solls – vor jedem Start erneut. Nicht mehr zugewiesene Programme
-werden gelöscht, die Konfiguration bleibt. Fremde Läufer (`npx`, `uvx`,
+werden gelöscht, die Konfiguration bleibt. **Gelöscht wird nur, was kein
+Eintrag mehr startet:** fehlt dem Server ein Programm, dessen Eintrag weiter
+zugewiesen ist (Deploy halb durch, Tools-Ordner leer), übernimmt der Client die
+bisherige Fassung ins Soll und lässt sie laufen – geprüft wie jede andere. Die
+Revision bleibt die des Servers. Fremde Läufer (`npx`, `uvx`,
 `docker`) und feste Pfade laufen wie bisher auf dem Gerät. Der Server liefert
 nur, was im Soll des Geräts steht, und nur für dessen System.
 
