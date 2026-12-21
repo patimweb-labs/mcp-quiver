@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Der Wert eines Felds, nach seiner Art (Aufgabe 16). Dieselben Arten wie im
 // Client-Fenster: Text, Passwort, Zahl, Schalter, Adresse, Auswahl.
 import { computed } from "vue";
@@ -52,7 +54,7 @@ function zahlSetzen(wert: string): void {
     :beschrieben="beschrieben"
     :model-value="modelValue.length > 0 ? modelValue : null"
     :options="auswahl"
-    placeholder="Auswählen …"
+    :placeholder="ue('Auswählen …')"
     @update:model-value="(wert) => emit('update:modelValue', wert ?? '')"
   />
   <WpInput

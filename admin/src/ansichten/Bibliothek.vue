@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Die Bibliothek: alle Einträge, Suche, Anlegen, Bearbeiten, Importieren,
 // Entfernen. Die Liste ist das Modell; gelöscht wird erst nach Bestätigung.
 import { computed, onMounted, ref, shallowRef } from "vue";
@@ -88,12 +90,12 @@ function bearbeiten(eintrag: Eintrag): void {
 }
 
 async function gespeichert(eintrag: Eintrag): Promise<void> {
-  meldung.value = `Eintrag ${eintrag.id} gespeichert.`;
+  meldung.value = ue("Eintrag {0} gespeichert.", eintrag.id);
   await laden();
 }
 
 async function importiert(eintrag: Eintrag): Promise<void> {
-  meldung.value = `Eintrag ${eintrag.id} importiert.`;
+  meldung.value = ue("Eintrag {0} importiert.", eintrag.id);
   await laden();
 }
 
@@ -105,7 +107,7 @@ async function entfernen(): Promise<void> {
   try {
     await props.client.eintragLoeschen(ziel.id);
     zuLoeschen.value = null;
-    meldung.value = `Eintrag ${ziel.id} entfernt.`;
+    meldung.value = ue("Eintrag {0} entfernt.", ziel.id);
     await laden();
   } catch (fehlerWert) {
     loeschfehler.value = fehlertext(fehlerWert);
@@ -130,8 +132,8 @@ async function umschalten(eintrag: Eintrag): Promise<void> {
       aktiv: !eintrag.aktiv,
     });
     meldung.value = geaendert.aktiv
-      ? `Eintrag ${geaendert.id} eingeschaltet.`
-      : `Eintrag ${geaendert.id} abgeschaltet.`;
+      ? ue("Eintrag {0} eingeschaltet.", geaendert.id)
+      : ue("Eintrag {0} abgeschaltet.", geaendert.id);
     await laden();
   } catch (fehlerWert) {
     schaltfehler.value = fehlertext(fehlerWert);
@@ -146,8 +148,8 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Bibliothek"
-      unter="Jedes MCP-Tool, das der Server verteilen kann."
+      :titel="ue('Bibliothek')"
+      :unter="ue('Jedes MCP-Tool, das der Server verteilen kann.')"
     />
 
     <div class="werkzeuge">
@@ -155,18 +157,18 @@ onMounted(laden);
         <WpInput
           v-model="suche"
           type="search"
-          placeholder="Suchen (Kennung, Titel, Beschreibung)"
-          aria-label="Einträge durchsuchen"
+          :placeholder="ue('Suchen (Kennung, Titel, Beschreibung)')"
+          :aria-label="ue('Einträge durchsuchen')"
         />
       </div>
       <div class="werkzeuge__knoepfe">
-        <WpButton label="Neu" variant="primary" :icon="Plus" @press="neu" />
+        <WpButton :label="ue('Neu')" variant="primary" :icon="Plus" @press="neu" />
         <WpButton
-          label="Importieren"
+          :label="ue('Importieren')"
           :icon="Upload"
           @press="importOffen = true"
         />
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </div>
     </div>
 
@@ -178,32 +180,32 @@ onMounted(laden);
     </p>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Die Einträge werden geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Die Einträge werden geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </Karte>
     </template>
 
     <template v-else-if="gefiltert.length === 0">
       <Leer
         v-if="zustand.daten.length === 0"
-        titel="Noch keine Einträge"
-        erklaerung="Lege den ersten Eintrag an oder importiere eine server.json."
+        :titel="ue('Noch keine Einträge')"
+        :erklaerung="ue('Lege den ersten Eintrag an oder importiere eine server.json.')"
       >
         <template #aktion>
-          <WpButton label="Neu" variant="primary" :icon="Plus" @press="neu" />
+          <WpButton :label="ue('Neu')" variant="primary" :icon="Plus" @press="neu" />
         </template>
       </Leer>
       <Leer
         v-else
-        titel="Keine Treffer"
-        :erklaerung="`Nichts passt zu „${suche}“.`"
+        :titel="ue('Keine Treffer')"
+        :erklaerung="ue('Nichts passt zu „{0}“.', suche)"
       >
         <template #aktion>
-          <WpButton label="Suche leeren" @press="suche = ''" />
+          <WpButton :label="ue('Suche leeren')" @press="suche = ''" />
         </template>
       </Leer>
     </template>
@@ -222,19 +224,13 @@ onMounted(laden);
               <span class="marke-chip">{{ eintrag.version }}</span>
               <span class="marke-chip">{{ herkunft_text(eintrag.herkunft) }}</span>
               <span class="marke-chip">{{ laufzeit_text(eintrag.laufzeit) }}</span>
-              <span v-if="hat_anmeldung(eintrag)" class="marke-chip">
-                mit Anmeldung
-              </span>
-              <span v-if="hat_einrichtung(eintrag)" class="marke-chip">
-                mit Einrichtung
-              </span>
-              <span v-if="hat_mehrfach(eintrag)" class="marke-chip">
-                mehrere Zugänge
-              </span>
+              <span v-if="hat_anmeldung(eintrag)" class="marke-chip"> {{ ue('mit Anmeldung') }} </span>
+              <span v-if="hat_einrichtung(eintrag)" class="marke-chip"> {{ ue('mit Einrichtung') }} </span>
+              <span v-if="hat_mehrfach(eintrag)" class="marke-chip"> {{ ue('mehrere Zugänge') }} </span>
               <Status
                 v-if="!eintrag.aktiv"
                 ton="leise"
-                text="Abgeschaltet"
+                :text="ue('Abgeschaltet')"
               />
             </div>
             <p v-if="eintrag.beschreibung" class="eintrag__beschreibung">
@@ -245,7 +241,7 @@ onMounted(laden);
           <div class="eintrag__aktionen">
             <WpIconButton
               :icon="eintrag.aktiv ? Power : PowerOff"
-              :label="eintrag.aktiv ? 'Abschalten' : 'Einschalten'"
+              :label="eintrag.aktiv ? ue('Abschalten') : ue('Einschalten')"
               variant="ghost"
               :active="!eintrag.aktiv"
               :disabled="schaltet !== null"
@@ -253,12 +249,12 @@ onMounted(laden);
             />
             <WpIconButton
               :icon="Pencil"
-              label="Bearbeiten"
+              :label="ue('Bearbeiten')"
               @press="bearbeiten(eintrag)"
             />
             <WpIconButton
               :icon="Trash2"
-              label="Entfernen"
+              :label="ue('Entfernen')"
               variant="ghost"
               @press="zuLoeschen = eintrag"
             />
@@ -284,10 +280,10 @@ onMounted(laden);
 
     <WpDialog
       :open="zuLoeschen !== null"
-      title="Eintrag entfernen"
+      :title="ue('Eintrag entfernen')"
       :description="
         zuLoeschen
-          ? `${zuLoeschen.titel} (${zuLoeschen.id}) wird aus der Bibliothek genommen. Sätze, die ihn benutzen, verhindern das.`
+          ? ue('{0} ({1}) wird aus der Bibliothek genommen. Sätze, die ihn benutzen, verhindern das.', zuLoeschen.titel, zuLoeschen.id)
           : ''
       "
       tone="error"
@@ -295,9 +291,9 @@ onMounted(laden);
     >
       <p v-if="loeschfehler" class="fehler" role="alert">{{ loeschfehler }}</p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="zuLoeschen = null" />
+        <WpButton :label="ue('Abbrechen')" @press="zuLoeschen = null" />
         <WpButton
-          label="Entfernen"
+          :label="ue('Entfernen')"
           variant="danger"
           :state="loescht ? 'busy' : 'default'"
           @press="entfernen"

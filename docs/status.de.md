@@ -38,14 +38,14 @@ bekannter Lücken und bewusster Cheats steht in [offen.md](offen.md).
   Copilot und die Header-Form von Hermes stammen aus deren Dokumentation, nicht
   aus einem Lauf gegen die CLI; pi, Claude Code und die Sitzungsform von Hermes
   sind geprüft.
-- **Die Verwaltung ist nur deutsch.** Das Client-Fenster spricht Deutsch und
-  Englisch; die Verwaltung hat noch keinen Sprachumschalter.
+- **Servermeldungen bleiben in der Originalsprache.** Die Texte der Verwaltung
+  lassen sich auf Deutsch und Englisch umstellen.
 
 ## Entscheidungen, keine Lücken
 
 - **Keine zentrale Ausführung.** Der Server führt nie ein Tool aus
   ([SPEC.md](../SPEC.md) §2).
-- **Unsignierte Pakete.** Gatekeeper und SmartScreen fragen einmal nach; siehe
+- **Paketsignaturen.** Je nach Signatur können Gatekeeper und SmartScreen warnen. Details unter
   [release.de.md](release.de.md#was-unsigniert-bedeutet).
 - **Die Tools sind ein eigenes Projekt**
   ([quiver-tools](https://github.com/patimweb-labs/quiver-tools)); dieses

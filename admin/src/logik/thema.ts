@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Drei Themes und nichts sonst (AGENTS.md §2.7). Die Namen sind die Werte am
 // `<html data-theme="…">`; die Token-Datei entscheidet, welche Farben das sind.
 
@@ -6,8 +7,8 @@ import type { Thema } from "../api/typen";
 export const THEMEN: Thema[] = ["dark", "light", "mono"];
 
 export const THEMA_TEXT: Record<Thema, string> = {
-  dark: "Dunkel",
-  light: "Hell",
+  get dark() { return ue("Dunkel"); },
+  get light() { return ue("Hell"); },
   mono: "Mono",
 };
 

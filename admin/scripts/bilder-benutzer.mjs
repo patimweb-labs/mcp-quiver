@@ -257,6 +257,23 @@ async function bild(browser, { thema, breite, hoehe, seite, datei, cookie, basis
     const pfad = `${ZIEL}${datei}`;
     await page.screenshot({ path: pfad, fullPage: false });
     console.log(pfad);
+    if (seite.id === "ueberblick" || seite.id === "geraete") {
+      const titel = seite.id === "ueberblick" ? "Overview" : "Devices";
+      await page.getByRole("button", { name: "English", exact: true }).click();
+      await page.getByRole("heading", { level: 1, name: titel }).waitFor();
+      await page.locator('html[lang="en"]').waitFor();
+      if (seite.id === "geraete") {
+        await page.getByText(/Entwicklung → Basis .priority/).first().waitFor();
+      }
+      if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) {
+        throw new Error("Englische Seite ist zu breit");
+      }
+      await page.screenshot({ path: pfad.replace(".png", "-en.png") });
+      await page.reload();
+      await page.getByRole("heading", { level: 1, name: titel }).waitFor();
+      await page.getByRole("button", { name: "Deutsch", exact: true }).click();
+      await page.getByRole("heading", { level: 1, name: seite.titel }).waitFor();
+    }
   } finally {
     await context.close();
   }

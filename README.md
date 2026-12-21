@@ -56,12 +56,18 @@ your passwords. quiver turns that into one library, one endpoint and one vault.
 
 The [client overview](docs/bilder/fenster-dark-uebersicht-1200.png) shows issues,
 recent calls and installed apps. Use **Mod+K** to find a tool and **Agents** to
-limit a paired agent to selected entries. The client supports English and German.
-The German administration UI shows assignment paths and lets admins preview
+limit a paired agent to selected entries. Both the client and the
+[admin console](docs/bilder/admin-light-ueberblick-en.png) support English and
+German. The language switch remembers your choice locally. The administration
+UI shows assignment paths and lets admins preview
 the device impact of a set before saving it. Both interfaces offer dark, light
 and mono themes.
 
 [Quiver Apps](crates/app/README.md) adapt to the available space. [Mini-Mail](docs/bilder/app-mini-mail-dark-640.png) switches from three panes to tabs in narrow windows.
+
+On enrolled devices, **Apps → Load server catalog** shows apps assigned to
+your groups and the tools each app requests. Installing or replacing a local
+copy requires an explicit choice. See the [catalog format](docs/api.md#device).
 
 ## How it works
 

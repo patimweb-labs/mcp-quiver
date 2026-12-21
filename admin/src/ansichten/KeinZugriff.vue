@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // „Kein Zugriff“ (Aufgabe 24): eine direkte Adresse ohne das nötige Recht.
 //
 // Die Seite entscheidet nichts und verrät nichts über das, was dort steht –
@@ -20,17 +22,14 @@ const emit = defineEmits<{ zurueck: [] }>();
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Kein Zugriff"
-      unter="Diese Seite gehört nicht zu Ihrer Rolle."
+      :titel="ue('Kein Zugriff')"
+      :unter="ue('Diese Seite gehört nicht zu Ihrer Rolle.')"
     />
-    <Karte :titel="seite" unter="Für Ihre Rolle nicht vorgesehen.">
-      <p class="text">
-        Ihre Rolle darf diese Seite nicht öffnen. Wenn Sie sie brauchen, bitten
-        Sie die Verwaltung um eine andere Rolle.
-      </p>
+    <Karte :titel="seite" :unter="ue('Für Ihre Rolle nicht vorgesehen.')">
+      <p class="text"> {{ ue('Ihre Rolle darf diese Seite nicht öffnen. Wenn Sie sie brauchen, bitten Sie die Verwaltung um eine andere Rolle.') }} </p>
       <template #aktionen>
         <WpButton
-          label="Zurück zur Übersicht"
+          :label="ue('Zurück zur Übersicht')"
           :icon="ArrowLeft"
           @press="emit('zurueck')"
         />

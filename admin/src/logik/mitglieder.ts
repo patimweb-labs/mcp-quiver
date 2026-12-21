@@ -1,3 +1,4 @@
+import { ue, sprache } from "../sprache";
 // Wer in welcher Gruppe ist – von Hand oder über Entra (Aufgabe 33).
 //
 // Alles hier ist reine Rechnung: die Herkunft, was entfernbar ist, wer noch
@@ -28,21 +29,21 @@ export function herkuenfte(eintrag: {
   const aus: Herkunft[] = [];
   if (eintrag.aus_entra) {
     aus.push({
-      text: "aus Entra",
-      hinweis: "Kommt über die Entra-Gruppe; ändern lässt sich das nur in Entra.",
+      text: ue("aus Entra"),
+      hinweis: ue("Kommt über die Entra-Gruppe; ändern lässt sich das nur in Entra."),
     });
   }
   if (eintrag.von_hand) {
     aus.push({
-      text: "von Hand",
-      hinweis: "In der Verwaltung zugeordnet; hier wieder entfernbar.",
+      text: ue("von Hand"),
+      hinweis: ue("In der Verwaltung zugeordnet; hier wieder entfernbar."),
     });
   }
   if (eintrag.aus_geraet) {
     aus.push({
-      text: "am Gerät",
+      text: ue("am Gerät"),
       hinweis:
-        "Am Gerät gesetzt (Altweg). Das steht in der Geräteliste und bleibt hier unberührt.",
+        ue("Am Gerät gesetzt (Altweg). Das steht in der Geräteliste und bleibt hier unberührt."),
     });
   }
   return aus;
@@ -68,8 +69,8 @@ export function aussperr_warnung(gruppen: BenutzerGruppe[], selbst: boolean): st
   const einzig = gruppen[0];
   if (!einzig || !letzte_gruppe(gruppen, einzig.gruppe)) return "";
   return (
-    `Das ist deine letzte Gruppe. Danach gilt „kein Zugriff“: deine Geräte ` +
-    `bekommen keine Tools mehr, bis dir jemand wieder eine Gruppe gibt.`
+    ue("Das ist deine letzte Gruppe. Danach gilt „kein Zugriff“: deine Geräte ") +
+    ue("bekommen keine Tools mehr, bis dir jemand wieder eine Gruppe gibt.")
   );
 }
 
@@ -84,7 +85,7 @@ export function fehlende_gruppen(
   const hat = new Set(vorhandene.map((eintrag) => eintrag.gruppe));
   return gruppen
     .filter((gruppe) => !hat.has(gruppe.id))
-    .sort((a, b) => a.titel.localeCompare(b.titel, "de", { sensitivity: "base" }));
+    .sort((a, b) => a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" }));
 }
 
 /** Anzeige eines Benutzers: Name, sonst E-Mail, sonst Objekt-Id. */
@@ -132,32 +133,32 @@ export function kandidaten(
         .includes(gesucht);
     })
     .sort((a, b) =>
-      mitglied_name(a).localeCompare(mitglied_name(b), "de", { sensitivity: "base" }),
+      mitglied_name(a).localeCompare(mitglied_name(b), sprache.value, { sensitivity: "base" }),
     );
 }
 
 /** „1 Mitglied“ / „3 Mitglieder“. */
 export function mitglieder_text(anzahl: number): string {
-  return `${anzahl} ${anzahl === 1 ? "Mitglied" : "Mitglieder"}`;
+  return `${anzahl} ${anzahl === 1 ? ue("Mitglied") : ue("Mitglieder")}`;
 }
 
 /** „1 Gruppe“ / „3 Gruppen“. */
 export function gruppen_text(anzahl: number): string {
-  return `${anzahl} ${anzahl === 1 ? "Gruppe" : "Gruppen"}`;
+  return `${anzahl} ${anzahl === 1 ? ue("Gruppe") : ue("Gruppen")}`;
 }
 
 /** Ein Hinweis für Entra-Mitglieder: hier ist nichts zu entfernen. */
 export function entra_hinweis(mitglied: Gruppenmitglied): string {
   if (!mitglied.aus_entra) return "";
   if (mitglied.von_hand) {
-    return "Aus Entra; die Zugehörigkeit von Hand lässt sich zusätzlich entfernen.";
+    return ue("Aus Entra; die Zugehörigkeit von Hand lässt sich zusätzlich entfernen.");
   }
-  return "Aus Entra; entfernen lässt sich das nur in Entra.";
+  return ue("Aus Entra; entfernen lässt sich das nur in Entra.");
 }
 
 /** Ist der Benutzer gesperrt? Dann wirkt seine Zugehörigkeit nicht. */
 export function gesperrt_hinweis(mitglied: Gruppenmitglied): string {
   return mitglied.gesperrt
-    ? "Gesperrt: die Zugehörigkeit ist gespeichert, wirkt aber nicht."
+    ? ue("Gesperrt: die Zugehörigkeit ist gespeichert, wirkt aber nicht.")
     : "";
 }

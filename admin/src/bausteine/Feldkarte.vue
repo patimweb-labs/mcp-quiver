@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Eine Feldkarte im Eintrag-Formular: Name, Beschreibung, Art, Titel, Quelle,
 // Pflicht, Standard und der Hilfe-Link (Aufgaben 13 und 16). Dieselbe Karte
 // trägt die normalen Felder und die Felder einer Zugangsliste (Aufgabe 14) –
@@ -75,14 +77,14 @@ function optionenSetzen(text: string): void {
 
 <template>
   <fieldset class="feldkarte">
-    <legend class="feldkarte__titel">Feld {{ nummer }}</legend>
+    <legend class="feldkarte__titel">{{ ue('Feld') }} {{ nummer }}</legend>
     <div class="feldkarte__kopf">
       <span class="blass">
         {{ untertitel }} · {{ feld_art_text(feld.art ?? "text") }}
       </span>
       <WpIconButton
         :icon="Trash2"
-        label="Feld entfernen"
+        :label="ue('Feld entfernen')"
         size="sm"
         variant="ghost"
         @press="emit('entfernen')"
@@ -101,7 +103,7 @@ function optionenSetzen(text: string): void {
       </template>
     </Feld>
 
-    <Feld beschriftung="Beschreibung">
+    <Feld :beschriftung="ue('Beschreibung')">
       <template #default="{ id }">
         <WpInput
           :id="id"
@@ -115,31 +117,31 @@ function optionenSetzen(text: string): void {
       <Auswahl
         :model-value="feld.art ? feld_art_name(feld.art) : 'text'"
         :options="FELD_ARTEN"
-        label="Art"
+        :label="ue('Art')"
         @update:model-value="artSetzen"
       />
       <Auswahl
         :model-value="feld.quelle"
         :options="quellen"
-        label="Quelle"
+        :label="ue('Quelle')"
         @update:model-value="quelleSetzen"
       />
       <WpCheckbox
         :model-value="feld.pflicht"
-        label="Pflicht"
+        :label="ue('Pflicht')"
         @update:model-value="(wert) => (feld.pflicht = wert)"
       />
     </div>
 
     <Feld
-      beschriftung="Titel"
-      hinweis="Leer heißt: der Feldname steht im Dialog."
+      :beschriftung="ue('Titel')"
+      :hinweis="ue('Leer heißt: der Feldname steht im Dialog.')"
     >
       <template #default="{ id }">
         <WpInput
           :id="id"
           :model-value="feld.titel ?? ''"
-          placeholder="SAP-Benutzer"
+          :placeholder="ue('SAP-Benutzer')"
           @update:model-value="
             (wert) => (feld.titel = wert.length > 0 ? wert : null)
           "
@@ -149,8 +151,8 @@ function optionenSetzen(text: string): void {
 
     <Feld
       v-if="feld_art_name(feld.art ?? 'text') === 'auswahl'"
-      beschriftung="Optionen"
-      hinweis="Eine je Zeile: wert | Anzeige."
+      :beschriftung="ue('Optionen')"
+      :hinweis="ue('Eine je Zeile: wert | Anzeige.')"
     >
       <template #default="{ id }">
         <WpTextarea
@@ -163,7 +165,7 @@ function optionenSetzen(text: string): void {
       </template>
     </Feld>
 
-    <Feld beschriftung="Standard" hinweis="Leer heißt: kein Standardwert.">
+    <Feld :beschriftung="ue('Standard')" :hinweis="ue('Leer heißt: kein Standardwert.')">
       <template #default="{ id }">
         <WpInput
           :id="id"
@@ -176,18 +178,18 @@ function optionenSetzen(text: string): void {
     </Feld>
 
     <div class="feldkarte__zeile">
-      <Feld beschriftung="Link-Text" hinweis="Leer heißt: kein Hilfe-Link.">
+      <Feld :beschriftung="ue('Link-Text')" :hinweis="ue('Leer heißt: kein Hilfe-Link.')">
         <template #default="{ id }">
           <WpInput
             :id="id"
             :model-value="feld.link?.text ?? ''"
-            placeholder="Token in Outline erstellen"
+            :placeholder="ue('Token in Outline erstellen')"
             @update:model-value="(wert) => linkSetzen('text', wert)"
           />
         </template>
       </Feld>
 
-      <Feld beschriftung="Link-Adresse" hinweis="Platzhalter ${feld} sind erlaubt.">
+      <Feld :beschriftung="ue('Link-Adresse')" :hinweis="ue('Platzhalter ${feld} sind erlaubt.')">
         <template #default="{ id }">
           <WpInput
             :id="id"

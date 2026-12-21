@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Der Abschnitt „Gruppen“ eines Benutzers (Aufgabe 33): was aus Entra kommt,
 // was von Hand vergeben wurde und was am Gerät hängt – mit Hinzufügen und
 // Entfernen. Die Gegenrichtung (Gruppe → Mitglieder) steht im Gruppen-Dialog;
@@ -82,7 +84,7 @@ async function hinzufuegen(): Promise<void> {
       liste.value = await props.client.benutzerGruppeSetzen(benutzer.oid, gruppe, true);
     }
     gewaehlt.value = [];
-    meldung.value = `${anzahl} ${anzahl === 1 ? "Gruppe" : "Gruppen"} hinzugefügt.`;
+    meldung.value = ue("{0} {1} hinzugefügt.", anzahl, anzahl === 1 ? "Gruppe" : "Gruppen");
     emit("geaendert");
   } catch (fehlerWert) {
     aktionsfehler.value = fehlertext(fehlerWert);
@@ -106,7 +108,7 @@ async function entfernen(): Promise<void> {
       warnung.value.length > 0,
     );
     zu_entfernen.value = null;
-    meldung.value = `Gruppe ${ziel.titel} entfernt.`;
+    meldung.value = ue("Gruppe {0} entfernt.", ziel.titel);
     emit("geaendert");
   } catch (fehlerWert) {
     aktionsfehler.value = fehlertext(fehlerWert);
@@ -119,8 +121,8 @@ async function entfernen(): Promise<void> {
 <template>
   <WpDialog
     :open="offen"
-    :title="benutzer ? `Gruppen von ${benutzer.name ?? benutzer.email ?? benutzer.oid}` : 'Gruppen'"
-    description="Aus Entra kommt, was in Entra steht; von Hand vergebene Gruppen bleiben bei der nächsten Auffrischung."
+    :title="benutzer ? ue('Gruppen von {0}', benutzer.name ?? benutzer.email ?? benutzer.oid) : ue('Gruppen')"
+    :description="ue('Aus Entra kommt, was in Entra steht; von Hand vergebene Gruppen bleiben bei der nächsten Auffrischung.')"
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div class="gruppen">
@@ -147,61 +149,54 @@ async function entfernen(): Promise<void> {
               </span>
             </div>
             <span class="gruppen__klein">{{ eintrag.gruppe }}</span>
-            <span v-if="eintrag.von_hand && eintrag.seit" class="gruppen__klein">
-              von Hand seit {{ zeitpunkt(eintrag.seit) }}
-              <template v-if="eintrag.von"> · von {{ eintrag.von }}</template>
+            <span v-if="eintrag.von_hand && eintrag.seit" class="gruppen__klein"> {{ ue('von Hand seit') }} {{ zeitpunkt(eintrag.seit) }}
+              <template v-if="eintrag.von"> {{ ue('· von') }} {{ eintrag.von }}</template>
             </span>
             <span v-if="eintrag.aus_entra && eintrag.entra_ids.length > 0" class="gruppen__klein">
-              Entra: {{ eintrag.entra_ids.join(", ") }} – ändern nur in Entra
-            </span>
+              Entra: {{ eintrag.entra_ids.join(", ") }} {{ ue('– ändern nur in Entra') }} </span>
           </div>
           <div class="gruppen__aktionen">
             <WpIconButton
               v-if="entfernbar(eintrag)"
               :icon="Trash2"
-              label="Von Hand entfernen"
+              :label="ue('Von Hand entfernen')"
               variant="ghost"
               @press="zu_entfernen = eintrag"
             />
           </div>
         </li>
       </ul>
-      <p v-else class="gruppen__leer">
-        Keine Gruppe – dieser Benutzer bekommt keine Tools, bis er in einer ist.
-      </p>
+      <p v-else class="gruppen__leer"> {{ ue('Keine Gruppe – dieser Benutzer bekommt keine Tools, bis er in einer ist.') }} </p>
 
       <div class="gruppen__hinzufuegen">
         <Mehrfachauswahl
           v-model="gewaehlt"
           :options="optionen"
-          :label="`Gruppen hinzufügen (${optionen.length} zur Auswahl)`"
-          placeholder="Gruppen auswählen …"
+          :label="ue('Gruppen hinzufügen ({0} zur Auswahl)', optionen.length)"
+          :placeholder="ue('Gruppen auswählen …')"
           suchbar
         />
         <WpButton
-          label="Hinzufügen"
+          :label="ue('Hinzufügen')"
           :state="laeuft ? 'busy' : 'default'"
           @press="hinzufuegen"
         />
       </div>
 
-      <p class="gruppen__klein">
-        Von Hand vergebene Gruppen gehören dem Benutzer: sie überleben Auffrischung,
-        Neuanmeldung und neue Geräte. Entfernen wirkt sofort.
-      </p>
+      <p class="gruppen__klein"> {{ ue('Von Hand vergebene Gruppen gehören dem Benutzer: sie überleben Auffrischung, Neuanmeldung und neue Geräte. Entfernen wirkt sofort.') }} </p>
     </div>
 
     <template #actions>
-      <WpButton label="Schließen" @press="emit('update:offen', false)" />
+      <WpButton :label="ue('Schließen')" @press="emit('update:offen', false)" />
     </template>
   </WpDialog>
 
   <WpDialog
     :open="zu_entfernen !== null"
-    title="Gruppe entfernen"
+    :title="ue('Gruppe entfernen')"
     :description="
       zu_entfernen
-        ? `${zu_entfernen.titel} wird von Hand entnommen. Was aus Entra kommt, bleibt.` +
+        ? ue('{0} wird von Hand entnommen. Was aus Entra kommt, bleibt.', zu_entfernen.titel) +
           (warnung ? ` ${warnung}` : '')
         : ''
     "
@@ -209,9 +204,9 @@ async function entfernen(): Promise<void> {
     @update:open="(wert) => (!wert ? (zu_entfernen = null) : undefined)"
   >
     <template #actions>
-      <WpButton label="Abbrechen" @press="zu_entfernen = null" />
+      <WpButton :label="ue('Abbrechen')" @press="zu_entfernen = null" />
       <WpButton
-        label="Entfernen"
+        :label="ue('Entfernen')"
         variant="danger"
         :state="laeuft ? 'busy' : 'default'"
         @press="entfernen"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Eine Auswahl im Maß eines Eingabefelds – der eine Baustein für **alle**
 // Auswahllisten der Verwaltung (Aufgabe 33).
 //
@@ -33,7 +35,7 @@ const props = withDefaults(
     /** Kennung eines Hinweises (`aria-describedby`). */
     beschrieben?: string;
   }>(),
-  { placeholder: "Auswählen …", state: "default" },
+  { placeholder: ue("Auswählen …"), state: "default" },
 );
 const emit = defineEmits<{ "update:modelValue": [wert: string | null] }>();
 
@@ -187,7 +189,7 @@ watch(
             <span class="auswahl-ebene__text">{{ option.label }}</span>
             <span v-if="option.hint" class="auswahl-ebene__hinweis">{{ option.hint }}</span>
           </li>
-          <li v-if="options.length === 0" class="auswahl-ebene__leer">Keine Einträge</li>
+          <li v-if="options.length === 0" class="auswahl-ebene__leer">{{ ue('Keine Einträge') }}</li>
         </ul>
       </div>
     </Teleport>

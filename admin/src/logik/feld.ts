@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Feldarten (Aufgabe 16): Beschriftung, Darstellung, Werte und der Grund,
 // warum „Speichern“ gesperrt ist. Reine Funktionen – die Ansichten rufen nur
 // hier auf (AGENTS.md §2.4).
@@ -7,12 +8,12 @@ import type { Feld, FeldArt, FeldOption, Werte } from "../api/typen";
 /** Die wählbaren Arten im Feldeditor, in der Reihenfolge der Anzeige. */
 export const FELD_ARTEN: { value: string; label: string }[] = [
   { value: "text", label: "Text" },
-  { value: "passwort", label: "Passwort" },
-  { value: "zahl", label: "Zahl" },
-  { value: "schalter", label: "Schalter" },
-  { value: "url", label: "Adresse" },
-  { value: "ordner", label: "Ordner" },
-  { value: "auswahl", label: "Auswahl" },
+  { value: "passwort", get label() { return ue("Passwort"); } },
+  { value: "zahl", get label() { return ue("Zahl"); } },
+  { value: "schalter", get label() { return ue("Schalter"); } },
+  { value: "url", get label() { return ue("Adresse"); } },
+  { value: "ordner", get label() { return ue("Ordner"); } },
+  { value: "auswahl", get label() { return ue("Auswahl"); } },
 ];
 
 /** Die Beschriftung eines Felds: `titel`, sonst der Name. */
@@ -131,9 +132,9 @@ export function feld_sperrgrund(
     else if (fehler === "adresse") adressen.push(feld_titel(feld));
   }
   const teile: string[] = [];
-  if (fehlend.length > 0) teile.push(`Es fehlt: ${fehlend.join(", ")}`);
-  if (zahlen.length > 0) teile.push(`Ungültige Zahl: ${zahlen.join(", ")}`);
-  if (adressen.length > 0) teile.push(`Ungültige Adresse: ${adressen.join(", ")}`);
+  if (fehlend.length > 0) teile.push(ue("Es fehlt: {0}", fehlend.join(", ")));
+  if (zahlen.length > 0) teile.push(ue("Ungültige Zahl: {0}", zahlen.join(", ")));
+  if (adressen.length > 0) teile.push(ue("Ungültige Adresse: {0}", adressen.join(", ")));
   return teile.length > 0 ? teile.join(" · ") : null;
 }
 

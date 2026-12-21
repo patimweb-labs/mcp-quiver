@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Die eigene Geräteliste in Worte fassen (Aufgabe 24).
 //
 // Reine Rechnung: `MeineGeraete.vue` zeigt, was hier steht (AGENTS.md §2.4).
@@ -14,31 +15,31 @@ export interface Lage {
 /** Der Zustand eines eigenen Geräts in einem Satz. */
 export function geraet_lage(geraet: MeinGeraet): Lage {
   if (geraet.gesperrt) {
-    return { text: "gesperrt", ton: "warnung" };
+    return { text: ue("gesperrt"), ton: "warnung" };
   }
   if (geraet.verbunden) {
-    return { text: "verbunden", ton: "gut" };
+    return { text: ue("verbunden"), ton: "gut" };
   }
-  return { text: "nicht verbunden", ton: "leise" };
+  return { text: ue("nicht verbunden"), ton: "leise" };
 }
 
 /** Was auf dem Gerät läuft — ohne Zahl, wenn nichts läuft. */
 export function geraet_hinweis(geraet: MeinGeraet): string {
   if (geraet.gesperrt) {
-    return "Gesperrt: dieses Gerät bekommt keine Tools. Die Verwaltung kann die Sperre aufheben.";
+    return ue("Gesperrt: dieses Gerät bekommt keine Tools. Die Verwaltung kann die Sperre aufheben.");
   }
   if (geraet.tools === 0) {
-    return "Noch kein Tool läuft auf diesem Gerät.";
+    return ue("Noch kein Tool läuft auf diesem Gerät.");
   }
   return geraet.tools === 1
-    ? "Ein Tool läuft auf diesem Gerät."
-    : `${geraet.tools} Tools laufen auf diesem Gerät.`;
+    ? ue("Ein Tool läuft auf diesem Gerät.")
+    : ue("{0} Tools laufen auf diesem Gerät.", geraet.tools);
 }
 
 /** Die Rückfrage vor dem Abmelden: was passiert danach? */
 export function bestaetigungsfrage(geraet: MeinGeraet): string {
   return (
-    `„${geraet.name}“ wird am Server abgemeldet. ` +
-    "Das Gerät bekommt danach keine Tools mehr und muss sich neu einbinden."
+    ue("„{0}“ wird am Server abgemeldet. ", geraet.name) +
+    ue("Das Gerät bekommt danach keine Tools mehr und muss sich neu einbinden.")
   );
 }

@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Zwei Anzeigen aus Aufgabe 23, als reine Funktionen: die Warnung zum
 // Entra-Zertifikat und der Hinweis an einer Gruppe aus Entra ID. Die Ansicht
 // rechnet nichts selbst (AGENTS.md §2.4).
@@ -21,7 +22,7 @@ export function ohne_satz(gruppe: Gruppe): boolean {
  */
 export function gruppe_hinweis(gruppe: Gruppe): string | null {
   // Die Herkunft steht als Merkmal neben dem Titel, hier nur, was zu tun ist.
-  return ohne_satz(gruppe) ? "Noch kein Satz – gibt noch keine Tools" : null;
+  return ohne_satz(gruppe) ? ue("Noch kein Satz – gibt noch keine Tools") : null;
 }
 
 /**
@@ -61,8 +62,8 @@ export function zertifikat_warnung(stand: EntraAusweis | null): string | null {
   if (stand.hinweis) return stand.hinweis;
   const tage = stand.tage_uebrig ?? 0;
   if (tage < 0) {
-    return `Das Entra-Zertifikat ist seit ${-tage} Tagen abgelaufen.`;
+    return ue("Das Entra-Zertifikat ist seit {0} Tagen abgelaufen.", -tage);
   }
-  const bis = stand.ablauf ? ` (bis ${stand.ablauf})` : "";
-  return `Das Entra-Zertifikat gilt noch ${tage} Tage${bis}.`;
+  const bis = stand.ablauf ? ue(" (bis {0})", stand.ablauf) : "";
+  return ue("Das Entra-Zertifikat gilt noch {0} Tage{1}.", tage, bis);
 }

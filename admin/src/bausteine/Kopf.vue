@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import Sprache from "../bausteine/Sprache.vue";
+import { ue } from "../sprache";
+
 // Kopf der Verwaltung: Wortmarke links, Farbschema, Name mit Rolle und
 // Abmelden rechts.
 // Dasselbe Muster wie `bausteine::kopf` im Client-Fenster: feste Höhe aus
@@ -30,10 +33,10 @@ const rolle = computed(() => (props.ich ? rollen_text(props.ich.benutzer.rolle) 
 // („Admin über Gruppe Betrieb“) – sonst bliebe unklar, warum jemand Admin ist.
 const herkunft = computed(() => (props.ich ? rolle_herkunft_text(props.ich.benutzer) : ""));
 
-const farbschemen = THEMEN.map((wert) => ({
+const farbschemen = computed(() => THEMEN.map((wert) => ({
   wert,
   name: THEMA_TEXT[wert],
-}));
+})));
 
 /** Das Menü der schmalen Kopfzeile; das gewählte Farbschema trägt den Haken. */
 const eintraege = computed<MenuItem[]>(() =>
@@ -53,20 +56,21 @@ function waehleThema(wert: string): void {
   <header class="kopf">
     <Marke :thema="thema" />
     <div class="kopf__rechts">
+      <Sprache />
       <Segmentauswahl
         v-if="breite !== 'eng'"
         :wert="thema"
         :moeglichkeiten="farbschemen"
-        label="Farbschema"
+        :label="ue('Farbschema')"
         @waehle="waehleThema"
       />
       <WpMenu
         v-else
         :items="eintraege"
-        label="Farbschema"
+        :label="ue('Farbschema')"
         @select="waehleThema"
       >
-        <WpIconButton :icon="Settings" label="Farbschema" size="sm" />
+        <WpIconButton :icon="Settings" :label="ue('Farbschema')" size="sm" />
       </WpMenu>
       <span
         v-if="ich"
@@ -79,7 +83,7 @@ function waehleThema(wert: string): void {
         </span>
       </span>
       <WpButton
-        label="Abmelden"
+        :label="ue('Abmelden')"
         variant="secondary"
         size="sm"
         :icon="LogOut"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Ein Satz: Titel, Priorität und die Einträge mit ihren vorbelegten Werten.
 // Vorbelegbar ist jedes Feld außer Geheimnissen (Aufgabe 36); je Wert gilt
 // „Vorschlag“ (der User darf ändern) oder „Fest“ („von deiner Firma
@@ -127,8 +129,8 @@ function vorgabeSetzen(eintrag: string, feld: Eintrag["felder"][number], vorgabe
 
 /** Die Vorgabe-Modi im Satz-Dialog – dieselben Worte wie im Client. */
 const VORGABEN = [
-  { wert: "vorschlag", name: "Vorschlag" },
-  { wert: "fest", name: "Fest" },
+  { wert: "vorschlag", name: ue("Vorschlag") },
+  { wert: "fest", name: ue("Fest") },
 ];
 
 /**
@@ -142,9 +144,9 @@ function vorgabe_anzeige(zeile: SatzEintrag, feld: Eintrag["felder"][number]): s
 
 function vorgabe_hinweis(zeile: SatzEintrag, feld: Eintrag["felder"][number]): string {
   if (vorgabe_von(zeile, feld.name) === "fest") {
-    return "von deiner Firma vorgegeben, nicht änderbar";
+    return ue("von deiner Firma vorgegeben, nicht änderbar");
   }
-  return "vorbelegt, der Benutzer darf ändern";
+  return ue("vorbelegt, der Benutzer darf ändern");
 }
 
 /**
@@ -204,7 +206,7 @@ async function speichern(): Promise<void> {
   } catch (fehlerWert) {
     konflikt.value = fehlerWert instanceof ApiFehler && fehlerWert.status === 409;
     speicherfehler.value = konflikt.value
-      ? "Inzwischen geändert – bitte neu laden."
+      ? ue("Inzwischen geändert – bitte neu laden.")
       : fehlertext(fehlerWert);
   } finally {
     speichert.value = false;
@@ -221,12 +223,12 @@ function neu_laden(): void {
 <template>
   <WpDialog
     :open="offen"
-    :title="neu ? 'Neuer Satz' : 'Satz bearbeiten'"
-    description="Eine Sammlung von Einträgen mit vorbelegten Werten: als Vorschlag oder fest."
+    :title="neu ? ue('Neuer Satz') : ue('Satz bearbeiten')"
+    :description="ue('Eine Sammlung von Einträgen mit vorbelegten Werten: als Vorschlag oder fest.')"
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div class="form">
-      <Feld beschriftung="Kennung" :fehler="fehler.id">
+      <Feld :beschriftung="ue('Kennung')" :fehler="fehler.id">
         <template #default="{ id }">
           <WpInput
             :id="id"
@@ -238,22 +240,22 @@ function neu_laden(): void {
         </template>
       </Feld>
 
-      <Feld beschriftung="Titel" :fehler="fehler.titel">
+      <Feld :beschriftung="ue('Titel')" :fehler="fehler.titel">
         <template #default="{ id }">
           <WpInput
             :id="id"
             :model-value="entwurf.titel"
             :state="fehler.titel ? 'invalid' : 'default'"
-            placeholder="Grundausstattung"
+            :placeholder="ue('Grundausstattung')"
             @update:model-value="(wert) => (entwurf.titel = wert)"
           />
         </template>
       </Feld>
 
       <Feld
-        beschriftung="Priorität"
+        :beschriftung="ue('Priorität')"
         :fehler="fehler.prioritaet"
-        hinweis="Bei widersprüchlichen Werten gewinnt die höhere Zahl."
+        :hinweis="ue('Bei widersprüchlichen Werten gewinnt die höhere Zahl.')"
       >
         <template #default="{ id }">
           <WpInput
@@ -268,12 +270,10 @@ function neu_laden(): void {
 
       <div class="eintraege">
         <div class="eintraege__kopf">
-          <span class="eintraege__titel">Einträge</span>
+          <span class="eintraege__titel">{{ ue('Einträge') }}</span>
         </div>
 
-        <p v-if="zeilen.length === 0" class="blass">
-          Noch keine Einträge in diesem Satz.
-        </p>
+        <p v-if="zeilen.length === 0" class="blass"> {{ ue('Noch keine Einträge in diesem Satz.') }} </p>
 
         <fieldset
           v-for="z in zeilen"
@@ -286,21 +286,17 @@ function neu_laden(): void {
           </legend>
           <div class="satzzeile__kopf">
             <span class="blass">
-              {{ server_felder(z.eintrag).length }} Server-Feld(er) ·
-              {{ vorbelegbare_felder(z.eintrag).length }} vorbelegbar
-            </span>
+              {{ server_felder(z.eintrag).length }} {{ ue('Server-Feld(er) ·') }} {{ vorbelegbare_felder(z.eintrag).length }} {{ ue('vorbelegbar') }} </span>
             <WpIconButton
               :icon="Trash2"
-              label="Eintrag aus dem Satz nehmen"
+              :label="ue('Eintrag aus dem Satz nehmen')"
               size="sm"
               variant="ghost"
               @press="entfernen(z.zeile.eintrag)"
             />
           </div>
 
-          <p v-if="vorbelegbare_felder(z.eintrag).length === 0" class="blass">
-            Dieser Eintrag hat keine Felder, die sich vorbelegen lassen.
-          </p>
+          <p v-if="vorbelegbare_felder(z.eintrag).length === 0" class="blass"> {{ ue('Dieser Eintrag hat keine Felder, die sich vorbelegen lassen.') }} </p>
 
           <template v-for="feld in vorbelegbare_felder(z.eintrag)" :key="feld.name">
             <Feldwert
@@ -336,16 +332,14 @@ function neu_laden(): void {
                 v-if="ist_schalter(feld) || vorgabe_von(z.zeile, feld.name)"
                 :wert="vorgabe_anzeige(z.zeile, feld)"
                 :moeglichkeiten="VORGABEN"
-                :label="`Vorgabe für ${feld_titel(feld)}`"
+                :label="ue('Vorgabe für {0}', feld_titel(feld))"
                 @waehle="(wert) => vorgabeSetzen(z.zeile.eintrag, feld, wert as Vorgabe)"
               />
-              <span v-else class="blass">Ohne Wert keine Vorgabe.</span>
+              <span v-else class="blass">{{ ue('Ohne Wert keine Vorgabe.') }}</span>
               <span v-if="vorgabe_von(z.zeile, feld.name)" class="blass">
                 {{ vorgabe_hinweis(z.zeile, feld) }}
               </span>
-              <span v-else-if="ist_schalter(feld)" class="blass">
-                Nur „aus“ lässt sich festlegen.
-              </span>
+              <span v-else-if="ist_schalter(feld)" class="blass"> {{ ue('Nur „aus“ lässt sich festlegen.') }} </span>
             </div>
           </template>
         </fieldset>
@@ -353,22 +347,18 @@ function neu_laden(): void {
         <Auswahl
           :model-value="auswahl"
           :options="hinzufuegbar"
-          placeholder="Eintrag hinzufügen …"
-          label="Eintrag hinzufügen"
+          :placeholder="ue('Eintrag hinzufügen …')"
+          :label="ue('Eintrag hinzufügen')"
           @update:model-value="hinzufuegen"
         />
       </div>
 
       <WpButton
-        label="Auswirkungen prüfen"
+        :label="ue('Auswirkungen prüfen')"
         :state="vorschau.art === 'laedt' ? 'busy' : 'default'"
         @press="pruefen"
       />
-      <p v-if="vorschau.art === 'fertig'" ref="ergebnis" role="status">
-        Geräte mit geändertem Sollstand {{ vorschau.daten.changed }} ·
-        mit neuen Einträgen {{ vorschau.daten.gained }} ·
-        mit wegfallenden Einträgen {{ vorschau.daten.lost }} ·
-        mit Konflikten {{ vorschau.daten.conflicts }}
+      <p v-if="vorschau.art === 'fertig'" ref="ergebnis" role="status"> {{ ue('Geräte mit geändertem Sollstand') }} {{ vorschau.daten.changed }} {{ ue('· mit neuen Einträgen') }} {{ vorschau.daten.gained }} {{ ue('· mit wegfallenden Einträgen') }} {{ vorschau.daten.lost }} {{ ue('· mit Konflikten') }} {{ vorschau.daten.conflicts }}
       </p>
       <p v-if="vorschau.art === 'fehler'" ref="ergebnis" class="fehler" role="alert">{{ vorschau.text }}</p>
       <p v-if="speicherfehler" class="fehler" role="alert">{{ speicherfehler }}</p>
@@ -378,10 +368,10 @@ function neu_laden(): void {
       <span v-if="sperrgrund" class="sperrgrund" role="status">
         {{ sperrgrund }}
       </span>
-      <WpButton v-if="konflikt" label="Neu laden" @press="neu_laden" />
-      <WpButton label="Abbrechen" @press="emit('update:offen', false)" />
+      <WpButton v-if="konflikt" :label="ue('Neu laden')" @press="neu_laden" />
+      <WpButton :label="ue('Abbrechen')" @press="emit('update:offen', false)" />
       <WpButton
-        label="Speichern"
+        :label="ue('Speichern')"
         variant="primary"
         :state="sperrgrund ? 'disabled' : speichert ? 'busy' : 'default'"
         @press="speichern"

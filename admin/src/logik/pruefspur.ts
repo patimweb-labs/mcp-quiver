@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Die Prüfspur lesen: Art benennen, filtern, nachladen (Aufgabe 21).
 //
 // Die Prüfspur ist nur lesend. Diese Funktionen machen aus den Zeilen des
@@ -18,20 +19,20 @@ export interface ArtEintrag {
  */
 export const ARTEN: readonly ArtEintrag[] = [
   // Jede ändernde Route der Verwaltung (wer, was, Ziel); die Wache schreibt sie.
-  { wert: "verwaltung", titel: "Verwaltung", ton: "akzent" },
-  { wert: "anmeldung", titel: "Anmeldung", ton: "gut" },
-  { wert: "fehlschlag", titel: "Fehlschlag", ton: "warnung" },
-  { wert: "rolle", titel: "Rolle", ton: "akzent" },
-  { wert: "aenderung", titel: "Änderung", ton: "normal" },
+  { wert: "verwaltung", get titel() { return ue("Verwaltung"); }, ton: "akzent" },
+  { wert: "anmeldung", get titel() { return ue("Anmeldung"); }, ton: "gut" },
+  { wert: "fehlschlag", get titel() { return ue("Fehlschlag"); }, ton: "warnung" },
+  { wert: "rolle", get titel() { return ue("Rolle"); }, ton: "akzent" },
+  { wert: "aenderung", get titel() { return ue("Änderung"); }, ton: "normal" },
   // Aufgabe 33: wer, wen, welche Gruppe – hinzugefügt/entfernt (von Hand).
-  { wert: "zuordnung", titel: "Zuordnung", ton: "akzent" },
-  { wert: "geraet", titel: "Gerät", ton: "leise" },
-  { wert: "nachpruefen", titel: "Nachprüfen", ton: "leise" },
-  { wert: "einrichtung", titel: "Einrichtung", ton: "akzent" },
-  { wert: "kommandozeile", titel: "Kommandozeile", ton: "blass" },
+  { wert: "zuordnung", get titel() { return ue("Zuordnung"); }, ton: "akzent" },
+  { wert: "geraet", get titel() { return ue("Gerät"); }, ton: "leise" },
+  { wert: "nachpruefen", get titel() { return ue("Nachprüfen"); }, ton: "leise" },
+  { wert: "einrichtung", get titel() { return ue("Einrichtung"); }, ton: "akzent" },
+  { wert: "kommandozeile", get titel() { return ue("Kommandozeile"); }, ton: "blass" },
   // Aufgabe 43: was der Server beim Start aus dem Abbild übernommen hat
   // (Bibliothekseinträge der eigenen Werkzeuge).
-  { wert: "abgleich", titel: "Abgleich", ton: "leise" },
+  { wert: "abgleich", get titel() { return ue("Abgleich"); }, ton: "leise" },
 ];
 
 export function art_eintrag(wert: string): ArtEintrag {
@@ -125,6 +126,6 @@ export function filtern(
 
 /** „1 Eintrag“ / „12 Einträge“ / „keine Einträge“. */
 export function eintraege_text(anzahl: number): string {
-  if (anzahl === 0) return "keine Einträge";
-  return `${anzahl} ${anzahl === 1 ? "Eintrag" : "Einträge"}`;
+  if (anzahl === 0) return ue("keine Einträge");
+  return `${anzahl} ${anzahl === 1 ? ue("Eintrag") : ue("Einträge")}`;
 }

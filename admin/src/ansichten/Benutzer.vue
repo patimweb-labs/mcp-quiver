@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Benutzer (Aufgabe 21): wer darf herein, welche Rolle, welche Entra-Gruppen,
 // wie viele Geräte, wann zuletzt geprüft – und die Handlungen dazu, jede mit
 // einer Rückfrage in verständlichem Text.
@@ -100,21 +102,21 @@ const gefiltert = computed(() =>
   daten.value ? filtern(daten.value.liste, filter.value) : [],
 );
 
-const rollenOptionen: ListOption[] = [
-  { value: "alle", label: "Alle Rollen" },
+const rollenOptionen = computed<ListOption[]>(() => [
+  { value: "alle", label: ue("Alle Rollen") },
   ...ROLLEN.map((eintrag) => ({
     value: eintrag.wert,
     label: eintrag.titel,
     hint: eintrag.unter,
   })),
-];
+]);
 
-const lageOptionen: ListOption[] = [
-  { value: "alle", label: "Jeder Stand" },
-  { value: "aktiv", label: "Aktiv" },
-  { value: "gesperrt", label: "Gesperrt" },
-  { value: "neu_anmelden", label: "Neu anmelden nötig" },
-];
+const lageOptionen = computed<ListOption[]>(() => [
+  { value: "alle", label: ue("Jeder Stand") },
+  { value: "aktiv", label: ue("Aktiv") },
+  { value: "gesperrt", label: ue("Gesperrt") },
+  { value: "neu_anmelden", label: ue("Neu anmelden nötig") },
+]);
 
 function setzeRolle(wert: string | null): void {
   const bekannt = ROLLEN.some((eintrag) => eintrag.wert === wert);
@@ -161,18 +163,18 @@ function menue(benutzer: BenutzerSicht): MenuItem[] {
   const erlaubt = aktionen(benutzer, daten.value?.entra ?? false);
   const punkte: MenuItem[] = [];
   if (erlaubt.rolle) punkte.push({ id: "rolle", label: rollenknopf(benutzer) });
-  if (erlaubt.pruefen) punkte.push({ id: "pruefen", label: "Jetzt prüfen" });
-  if (erlaubt.gruppen) punkte.push({ id: "gruppen", label: "Gruppen" });
+  if (erlaubt.pruefen) punkte.push({ id: "pruefen", label: ue("Jetzt prüfen") });
+  if (erlaubt.gruppen) punkte.push({ id: "gruppen", label: ue("Gruppen") });
   if (erlaubt.sperre) {
     punkte.push({
       id: "sperre",
-      label: benutzer.gesperrt ? "Entsperren" : "Sperren",
+      label: benutzer.gesperrt ? ue("Entsperren") : ue("Sperren"),
     });
   }
   if (erlaubt.loeschen) {
     punkte.push({
       id: "loeschen",
-      label: "Löschen",
+      label: ue("Löschen"),
       danger: true,
       separatorBefore: true,
     });
@@ -209,13 +211,13 @@ const auftragsTitel = computed(() => {
   if (!a) return "";
   switch (a.handlung) {
     case "rolle":
-      return "Rolle ändern";
+      return ue("Rolle ändern");
     case "sperre":
-      return a.benutzer.gesperrt ? "Benutzer entsperren" : "Benutzer sperren";
+      return a.benutzer.gesperrt ? ue("Benutzer entsperren") : ue("Benutzer sperren");
     case "pruefen":
-      return "Jetzt prüfen";
+      return ue("Jetzt prüfen");
     case "loeschen":
-      return "Benutzer löschen";
+      return ue("Benutzer löschen");
   }
 });
 
@@ -241,14 +243,14 @@ const auftragsKnopf = computed(() => {
   switch (a.handlung) {
     case "rolle":
       return zielrolle(a.benutzer) === "admin"
-        ? "Zum Admin"
-        : "Zum Mitarbeiter";
+        ? ue("Zum Admin")
+        : ue("Zum Mitarbeiter");
     case "sperre":
-      return a.benutzer.gesperrt ? "Entsperren" : "Sperren";
+      return a.benutzer.gesperrt ? ue("Entsperren") : ue("Sperren");
     case "pruefen":
-      return "Jetzt prüfen";
+      return ue("Jetzt prüfen");
     case "loeschen":
-      return "Löschen";
+      return ue("Löschen");
   }
 });
 
@@ -281,9 +283,9 @@ async function ausfuehren(): Promise<void> {
           await zurueckZurAnmeldung();
           return;
         }
-        meldung.value = `${name} ist jetzt ${rollen_text(
+        meldung.value = ue("{0} ist jetzt {1}.", name, rollen_text(
           rumpf.rolle ?? a.benutzer.rolle,
-        )}.`;
+        ));
         break;
       }
       case "sperre": {
@@ -296,18 +298,18 @@ async function ausfuehren(): Promise<void> {
           return;
         }
         meldung.value = a.benutzer.gesperrt
-          ? `${name} ist entsperrt.`
-          : `${name} ist gesperrt; alle Sitzungen sind beendet.`;
+          ? ue("{0} ist entsperrt.", name)
+          : ue("{0} ist gesperrt; alle Sitzungen sind beendet.", name);
         break;
       }
       case "pruefen": {
         await props.client.benutzerPruefen(a.benutzer.oid);
-        meldung.value = `Die Entra-Gruppen von ${name} sind nachgeprüft.`;
+        meldung.value = ue("Die Entra-Gruppen von {0} sind nachgeprüft.", name);
         break;
       }
       case "loeschen": {
         await props.client.benutzerLoeschen(a.benutzer.oid);
-        meldung.value = `${name} ist gelöscht.`;
+        meldung.value = ue("{0} ist gelöscht.", name);
         break;
       }
     }
@@ -332,8 +334,8 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Benutzer"
-      unter="Wer hereinkommt, welche Rolle gilt, welche Entra-Gruppen und Geräte."
+      :titel="ue('Benutzer')"
+      :unter="ue('Wer hereinkommt, welche Rolle gilt, welche Entra-Gruppen und Geräte.')"
     />
 
     <div class="werkzeuge">
@@ -341,24 +343,24 @@ onMounted(laden);
         <WpInput
           v-model="suche"
           type="search"
-          placeholder="Suchen (Name, E-Mail, Objekt-Id)"
-          aria-label="Benutzer durchsuchen"
+          :placeholder="ue('Suchen (Name, E-Mail, Objekt-Id)')"
+          :aria-label="ue('Benutzer durchsuchen')"
         />
       </div>
       <div class="werkzeuge__filter">
         <Auswahl
           :model-value="rollenfilter"
           :options="rollenOptionen"
-          label="Rolle"
+          :label="ue('Rolle')"
           @update:model-value="setzeRolle"
         />
         <Auswahl
           :model-value="lagefilter"
           :options="lageOptionen"
-          label="Stand"
+          :label="ue('Stand')"
           @update:model-value="setzeLage"
         />
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </div>
     </div>
 
@@ -367,45 +369,45 @@ onMounted(laden);
     </p>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Benutzer und Entra-Gruppen werden geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Benutzer und Entra-Gruppen werden geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </Karte>
     </template>
 
     <template v-else-if="zustand.daten.liste.length === 0">
       <Leer
-        titel="Noch keine Benutzer"
+        :titel="ue('Noch keine Benutzer')"
         :erklaerung="
           zustand.daten.entra
-            ? 'Ein Benutzer erscheint hier, sobald er sich das erste Mal über Microsoft anmeldet.'
-            : 'Ohne Entra gibt es nur den Root; Geräte melden sich mit einem Einmal-Code an.'
+            ? ue('Ein Benutzer erscheint hier, sobald er sich das erste Mal über Microsoft anmeldet.')
+            : ue('Ohne Entra gibt es nur den Root; Geräte melden sich mit einem Einmal-Code an.')
         "
       />
     </template>
 
     <template v-else-if="gefiltert.length === 0">
       <Leer
-        titel="Keine Treffer"
+        :titel="ue('Keine Treffer')"
         :erklaerung="
           suche.trim()
-            ? `Nichts passt zu „${suche}“ und dem gewählten Filter.`
-            : 'Kein Benutzer passt zum gewählten Filter.'
+            ? ue('Nichts passt zu „{0}“ und dem gewählten Filter.', suche)
+            : ue('Kein Benutzer passt zum gewählten Filter.')
         "
       >
         <template #aktion>
-          <WpButton label="Filter leeren" @press="filterLeeren" />
+          <WpButton :label="ue('Filter leeren')" @press="filterLeeren" />
         </template>
       </Leer>
     </template>
 
     <Karte
       v-else
-      titel="Benutzer"
-      :unter="`${gefiltert.length} von ${zustand.daten.liste.length} Benutzern · neue kommen mit ihrer ersten Anmeldung dazu`"
+      :titel="ue('Benutzer')"
+      :unter="ue('{0} von {1} Benutzern · neue kommen mit ihrer ersten Anmeldung dazu', gefiltert.length, zustand.daten.liste.length)"
     >
       <table class="tabelle tabelle--personen">
         <colgroup>
@@ -418,12 +420,12 @@ onMounted(laden);
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">Benutzer</th>
-            <th scope="col">Rolle</th>
-            <th scope="col">Gruppen</th>
-            <th scope="col">Geräte</th>
-            <th scope="col">Stand</th>
-            <th scope="col"><span class="nur-vorlesen">Aktionen</span></th>
+            <th scope="col">{{ ue('Benutzer') }}</th>
+            <th scope="col">{{ ue('Rolle') }}</th>
+            <th scope="col">{{ ue('Gruppen') }}</th>
+            <th scope="col">{{ ue('Geräte') }}</th>
+            <th scope="col">{{ ue('Stand') }}</th>
+            <th scope="col"><span class="nur-vorlesen">{{ ue('Aktionen') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -436,11 +438,11 @@ onMounted(laden);
                     <span class="kurz" :title="benutzer_name(benutzer)">{{
                       benutzer_name(benutzer)
                     }}</span>
-                    <span v-if="istSelbst(benutzer)" class="marke-chip">du</span>
+                    <span v-if="istSelbst(benutzer)" class="marke-chip">{{ ue('du') }}</span>
                     <span
                       v-if="benutzer.gesperrt"
                       class="marke-chip marke-chip--warnung"
-                      >gesperrt</span
+                      >{{ ue('gesperrt') }}</span
                     >
                   </span>
                   <span
@@ -501,7 +503,7 @@ onMounted(laden);
               <WpMenu
                 v-if="menue(benutzer).length > 0"
                 :items="menue(benutzer)"
-                :label="`Aktionen für ${benutzer_name(benutzer)}`"
+                :label="ue('Aktionen für {0}', benutzer_name(benutzer))"
                 @select="(id) => waehle(id, benutzer)"
               >
                 <Ellipsis class="menuezeichen" aria-hidden="true" />
@@ -532,7 +534,7 @@ onMounted(laden);
         {{ auftragsfehler }}
       </p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="schliesse" />
+        <WpButton :label="ue('Abbrechen')" @press="schliesse" />
         <WpButton
           :label="auftragsKnopf"
           :variant="auftrag?.handlung === 'loeschen' ? 'danger' : 'primary'"

@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Updates einordnen (Aufgabe 34): Versionen vergleichen, veraltete Geräte
 // erkennen, den Hinweis der Übersicht bauen. Reine Funktionen, damit die
 // Ansichten nur zeichnen und die Regeln geprüft sind.
@@ -62,10 +63,10 @@ export function stand_hinweis(stand: UpdateStand | null): string {
   if (stand.fehler) return stand.fehler;
   if (!stand.abfrage_an) return "";
   if (!stand.neueste_version) {
-    return "Die Veröffentlichung ist noch nicht abgefragt.";
+    return ue("Die Veröffentlichung ist noch nicht abgefragt.");
   }
   if (stand.server_veraltet) {
-    return `Der Server läuft mit ${stand.server_version}; veröffentlicht ist ${stand.neueste_version}. Der Server tauscht sich nicht selbst aus.`;
+    return ue("Der Server läuft mit {0}; veröffentlicht ist {1}. Der Server tauscht sich nicht selbst aus.", stand.server_version, stand.neueste_version);
   }
   return "";
 }
@@ -73,14 +74,14 @@ export function stand_hinweis(stand: UpdateStand | null): string {
 /** Ist die Abfrage der Veröffentlichungen eingeschaltet? */
 export function abfrage_text(stand: UpdateStand | null): string {
   if (!stand) return "—";
-  if (!stand.abfrage_an) return "Aus (QUIVER_UPDATES=aus)";
-  return "An (höchstens alle 6 Stunden, ohne Kennung)";
+  if (!stand.abfrage_an) return ue("Aus (QUIVER_UPDATES=aus)");
+  return ue("An (höchstens alle 6 Stunden, ohne Kennung)");
 }
 
 /** Der Satz über die Geräte mit älterem Client; leer heißt: keiner. */
 export function veraltete_text(stand: UpdateStand | null): string {
   const anzahl = stand?.veraltete_clients.length ?? 0;
   if (anzahl === 0) return "";
-  if (anzahl === 1) return "Ein Gerät meldet einen älteren Client.";
-  return `${anzahl} Geräte melden einen älteren Client.`;
+  if (anzahl === 1) return ue("Ein Gerät meldet einen älteren Client.");
+  return ue("{0} Geräte melden einen älteren Client.", anzahl);
 }

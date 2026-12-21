@@ -1,3 +1,4 @@
+import { ue, sprache } from "../sprache";
 // Die Nutzungsstatistik als reine Rechnung (Aufgabe 41): Zeitraum, Sortierung,
 // Fehlerquote, Dauerbalken, Trend und Agentenanteile.
 //
@@ -49,6 +50,7 @@ export function quote_auffaellig(aufrufe: number, fehlerzahl: number): boolean {
 /** `12,3 %` – eine Nachkommastelle, deutsches Komma. */
 export function quote_text(aufrufe: number, fehlerzahl: number): string {
   const quote = fehlerquote(aufrufe, fehlerzahl) * 100;
+  if (sprache.value === "en") return `${quote.toFixed(1)}%`;
   return `${quote.toFixed(1).replace(".", ",")} %`;
 }
 
@@ -80,7 +82,7 @@ export function dauer_stuecke(dauer: number[]): Dauerstueck[] {
   if (gesamt === 0) return [];
   return dauer
     .map((anzahl, i) => ({
-      name: DAUERKLASSEN[i] ?? `Klasse ${i + 1}`,
+      name: DAUERKLASSEN[i] ?? ue("Klasse {0}", i + 1),
       anzahl: Math.max(0, anzahl),
       anteil: Math.max(0, anzahl) / gesamt,
     }))
@@ -148,7 +150,7 @@ export const AGENT_NAMEN: Record<AgentArt, string> = {
   pi: "pi",
   cursor: "Cursor",
   vscode: "VS Code",
-  other: "Andere",
+  other: ue("Andere"),
 };
 
 /** Die Aufrufe je Agent als Anteile (absteigend, Summe 1). */
@@ -161,7 +163,7 @@ export function agentenanteile(
       agent: eintrag.agent,
       aufrufe: eintrag.aufrufe,
       anteil: gesamt > 0 ? Math.max(0, eintrag.aufrufe) / gesamt : 0,
-      name: AGENT_NAMEN[eintrag.agent] ?? "Andere",
+      name: AGENT_NAMEN[eintrag.agent] ?? ue("Andere"),
     }))
     .sort((a, b) => b.aufrufe - a.aufrufe);
 }
@@ -196,14 +198,14 @@ export function sortiere(
     const rechts = wert(b);
     const vergleich =
       typeof links === "string" || typeof rechts === "string"
-        ? String(links).localeCompare(String(rechts), "de")
+        ? String(links).localeCompare(String(rechts), sprache.value)
         : links - rechts;
     if (vergleich !== 0) return richtung === "ab" ? -vergleich : vergleich;
     // Gleiche Werte: Eintrag und Werkzeug entscheiden – immer aufsteigend,
     // damit die Reihenfolge nicht bei jedem Zeichnen springt.
     return (
-      a.eintrag.localeCompare(b.eintrag, "de") ||
-      a.werkzeug.localeCompare(b.werkzeug, "de")
+      a.eintrag.localeCompare(b.eintrag, sprache.value) ||
+      a.werkzeug.localeCompare(b.werkzeug, sprache.value)
     );
   });
   return kopie;

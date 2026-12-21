@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "./sprache";
+
 // Die Verwaltung: Anmeldung, Kopf, Navigation links, Seite rechts.
 //
 // Alles, was die Seite ausmacht, steht im Modell: die Lage vor der Anmeldung
@@ -154,7 +156,7 @@ watch(
 // Der Fenstertitel folgt dem Modell: vor der Anmeldung die Lage, danach die
 // Seite. Eine Seite ohne Namen wäre für Screenreader und Verlauf nichts.
 watch(
-  [seite, lage],
+  [seite, lage, sprache],
   () => {
     const titel =
       lage.value.art === "bereit"
@@ -225,7 +227,7 @@ async function ausweis_laden(): Promise<void> {
   try {
     ausweis.value = await client.entraAusweis();
   } catch (fehler) {
-    console.warn("Stand des Entra-Ausweises nicht lesbar:", fehlertext(fehler));
+    console.warn(ue("Stand des Entra-Ausweises nicht lesbar:"), fehlertext(fehler));
     ausweis.value = null;
   }
 }
@@ -260,7 +262,7 @@ async function abmelden(): Promise<void> {
   } catch (fehler) {
     // Die Sitzung ist auch ohne den Server zu erreichen weg; kein Grund,
     // die Anmeldung zu verweigern.
-    console.warn("Abmelden am Server gescheitert:", fehlertext(fehler));
+    console.warn(ue("Abmelden am Server gescheitert:"), fehlertext(fehler));
   }
   ausweis.value = null;
   lage.value = anmeldung_lage(kennt_entra.value);

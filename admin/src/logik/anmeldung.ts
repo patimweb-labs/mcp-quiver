@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Die Lage vor der Anmeldung als Summentyp (AGENTS.md §2.2): laden, Einrichten,
 // geschlossen, Anmelden, angemeldet, keine Rolle, Fehler schließen einander
 // aus. Kein Fächer aus `laedt`/`eingerichtet`/`gesperrt`.
@@ -37,7 +38,7 @@ export type Lage =
 
 /** Der Satz, den ein 401 zeigt. */
 export const HINWEIS_ABGELAUFEN =
-  "Die Anmeldung ist abgelaufen. Bitte erneut anmelden.";
+  ue("Die Anmeldung ist abgelaufen. Bitte erneut anmelden.");
 
 export function anmeldung_lage(entra: boolean, hinweis = ""): Lage {
   return { art: "anmeldung", entra, hinweis };
@@ -127,9 +128,9 @@ export function email_normalisieren(email: string): string {
 
 export function email_fehler(email: string): string | null {
   const wert = email_normalisieren(email);
-  if (wert.length === 0) return "Bitte die E-Mail eintragen.";
-  if (wert.length > 254) return "Die E-Mail ist länger als 254 Zeichen.";
-  if (!wert.includes("@")) return "Die E-Mail braucht ein @.";
+  if (wert.length === 0) return ue("Bitte die E-Mail eintragen.");
+  if (wert.length > 254) return ue("Die E-Mail ist länger als 254 Zeichen.");
+  if (!wert.includes("@")) return ue("Die E-Mail braucht ein @.");
   return null;
 }
 
@@ -140,9 +141,9 @@ export function zeichen(wert: string): number {
 
 export function passwort_fehler(passwort: string): string | null {
   const laenge = zeichen(passwort);
-  if (laenge === 0) return "Bitte ein Passwort eintragen.";
-  if (laenge < PASSWORT_MIN) return `Mindestens ${PASSWORT_MIN} Zeichen.`;
-  if (laenge > PASSWORT_MAX) return `Höchstens ${PASSWORT_MAX} Zeichen.`;
+  if (laenge === 0) return ue("Bitte ein Passwort eintragen.");
+  if (laenge < PASSWORT_MIN) return ue("Mindestens {0} Zeichen.", PASSWORT_MIN);
+  if (laenge > PASSWORT_MAX) return ue("Höchstens {0} Zeichen.", PASSWORT_MAX);
   return null;
 }
 
@@ -150,14 +151,14 @@ export function wiederholung_fehler(
   passwort: string,
   wiederholung: string,
 ): string | null {
-  if (zeichen(wiederholung) === 0) return "Bitte das Passwort wiederholen.";
-  if (passwort !== wiederholung) return "Die Passwörter sind nicht gleich.";
+  if (zeichen(wiederholung) === 0) return ue("Bitte das Passwort wiederholen.");
+  if (passwort !== wiederholung) return ue("Die Passwörter sind nicht gleich.");
   return null;
 }
 
 export function code_fehler(code: string, noetig: boolean): string | null {
   if (!noetig) return null;
-  if (code.trim().length === 0) return "Bitte den Einmal-Code eintragen.";
+  if (code.trim().length === 0) return ue("Bitte den Einmal-Code eintragen.");
   return null;
 }
 
@@ -196,7 +197,7 @@ export function anmeldung_fehler(
   const emailWert = email_fehler(email);
   if (emailWert) return { feld: "email", text: emailWert };
   if (passwort.length === 0) {
-    return { feld: "passwort", text: "Bitte das Passwort eintragen." };
+    return { feld: "passwort", text: ue("Bitte das Passwort eintragen.") };
   }
   return null;
 }
@@ -229,18 +230,18 @@ export function anzeige_name(benutzer: Namenstraeger): string {
 export function lagetitel(lage: Lage): string {
   switch (lage.art) {
     case "einrichtung":
-      return "Ersteinrichtung";
+      return ue("Ersteinrichtung");
     case "geschlossen":
-      return "Ersteinrichtung geschlossen";
+      return ue("Ersteinrichtung geschlossen");
     case "anmeldung":
-      return "Anmelden";
+      return ue("Anmelden");
     case "bereit":
-      return "Verwaltung";
+      return ue("Verwaltung");
     case "kein_zugang":
-      return "Kein Zugang";
+      return ue("Kein Zugang");
     case "fehler":
-      return "Der Server antwortet nicht";
+      return ue("Der Server antwortet nicht");
     case "laedt":
-      return "Verwaltung";
+      return ue("Verwaltung");
   }
 }

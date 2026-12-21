@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Anmelden (Aufgabe 20 und 25). Zwei Wege: Root mit E-Mail und Passwort, und –
 // nur wenn der Server Entra kennt – „Mit Microsoft anmelden“.
 //
@@ -51,7 +53,7 @@ async function senden(): Promise<void> {
   } catch (wert) {
     eigenerFehler.value =
       wert instanceof ApiFehler && wert.status === 401
-        ? "E-Mail oder Passwort stimmt nicht."
+        ? ue("E-Mail oder Passwort stimmt nicht.")
         : fehlertext(wert);
   } finally {
     laedt.value = false;
@@ -61,18 +63,18 @@ async function senden(): Promise<void> {
 
 <template>
   <Karte
-    titel="Anmelden"
+    :titel="ue('Anmelden')"
     titel_als="h1"
-    unter="Mit dem Root-Konto oder dem Microsoft-Konto."
+    :unter="ue('Mit dem Root-Konto oder dem Microsoft-Konto.')"
   >
     <form class="form" novalidate @submit.prevent="senden">
-      <Feld beschriftung="E-Mail" :fehler="emailFehler">
+      <Feld :beschriftung="ue('E-Mail')" :fehler="emailFehler">
         <template #default="{ id }">
           <WpInput
             :id="id"
             v-model="email"
             type="text"
-            placeholder="du@example.test"
+            :placeholder="ue('du@example.test')"
             autocomplete="username"
             autocapitalize="none"
             spellcheck="false"
@@ -83,7 +85,7 @@ async function senden(): Promise<void> {
         </template>
       </Feld>
 
-      <Feld beschriftung="Passwort">
+      <Feld :beschriftung="ue('Passwort')">
         <template #default="{ id }">
           <WpInput
             :id="id"
@@ -99,7 +101,7 @@ async function senden(): Promise<void> {
 
       <div class="form__aktion">
         <WpButton
-          label="Anmelden"
+          :label="ue('Anmelden')"
           variant="primary"
           :state="laedt ? 'busy' : 'default'"
           @press="senden"
@@ -111,8 +113,8 @@ async function senden(): Promise<void> {
          ohne Deckung. Der Weg gehört dem Browser: er folgt der Weiterleitung
          zu Entra und kommt mit dem Sitzungscookie zurück. -->
     <div v-if="entra" class="wechsel">
-      <p class="wechsel__text">oder</p>
-      <Verweis :href="MICROSOFT_ANMELDUNG" label="Mit Microsoft anmelden" />
+      <p class="wechsel__text">{{ ue('oder') }}</p>
+      <Verweis :href="MICROSOFT_ANMELDUNG" :label="ue('Mit Microsoft anmelden')" />
     </div>
   </Karte>
 </template>

@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Der eine Weg zum Server: JSON rein, JSON raus, Fehler im Vertrag
 // (`{ fehler: "…" }`).
 //
@@ -149,7 +150,7 @@ async function anfrage<T>(pfad: string, optionen: Anfrage = {}): Promise<T> {
       cache: "no-store",
     });
   } catch {
-    throw new ApiFehler(0, "Server nicht erreichbar.");
+    throw new ApiFehler(0, ue("Server nicht erreichbar."));
   }
 
   if (antwort.status === 401) {
@@ -157,14 +158,14 @@ async function anfrage<T>(pfad: string, optionen: Anfrage = {}): Promise<T> {
     if (!optionen.ohneRueckfall) beiNichtAngemeldet?.();
     throw new ApiFehler(
       401,
-      text ?? "Die Anmeldung ist abgelaufen. Bitte erneut anmelden.",
+      text ?? ue("Die Anmeldung ist abgelaufen. Bitte erneut anmelden."),
     );
   }
 
   if (!antwort.ok) {
     const text =
       (await server_text(antwort)) ??
-      `Der Server antwortet mit ${antwort.status}.`;
+      ue("Der Server antwortet mit {0}.", antwort.status);
     throw new ApiFehler(antwort.status, text);
   }
 

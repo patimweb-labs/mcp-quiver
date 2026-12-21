@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Sätze: benannte Sammlungen von Einträgen mit vorbelegten Werten.
 import { onMounted, ref, shallowRef } from "vue";
 import { Layers, Pencil, Plus, RefreshCw, Trash2 } from "lucide-vue-next";
@@ -65,7 +67,7 @@ function bearbeiten(satz: Satz): void {
 }
 
 async function gespeichert(satz: Satz): Promise<void> {
-  meldung.value = `Satz ${satz.id} gespeichert.`;
+  meldung.value = ue("Satz {0} gespeichert.", satz.id);
   await laden();
 }
 
@@ -77,7 +79,7 @@ async function entfernen(): Promise<void> {
   try {
     await props.client.satzLoeschen(ziel.id);
     zuLoeschen.value = null;
-    meldung.value = `Satz ${ziel.id} entfernt.`;
+    meldung.value = ue("Satz {0} entfernt.", ziel.id);
     await laden();
   } catch (fehlerWert) {
     loeschfehler.value = fehlertext(fehlerWert);
@@ -96,13 +98,13 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Sätze"
-      unter="Sammlungen von Einträgen; Gruppen bekommen sie zugewiesen."
+      :titel="ue('Sätze')"
+      :unter="ue('Sammlungen von Einträgen; Gruppen bekommen sie zugewiesen.')"
     />
 
     <div class="werkzeuge">
-      <WpButton label="Neu" variant="primary" :icon="Plus" @press="neu" />
-      <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <WpButton :label="ue('Neu')" variant="primary" :icon="Plus" @press="neu" />
+      <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
     </div>
 
     <p v-if="meldung" class="meldung" role="status">
@@ -110,22 +112,22 @@ onMounted(laden);
     </p>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Sätze und Einträge werden geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Sätze und Einträge werden geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </Karte>
     </template>
 
     <template v-else-if="zustand.daten.saetze.length === 0">
       <Leer
-        titel="Noch keine Sätze"
-        erklaerung="Ein Satz bündelt Einträge, die zusammen auf einem Gerät laufen sollen."
+        :titel="ue('Noch keine Sätze')"
+        :erklaerung="ue('Ein Satz bündelt Einträge, die zusammen auf einem Gerät laufen sollen.')"
       >
         <template #aktion>
-          <WpButton label="Neu" variant="primary" :icon="Plus" @press="neu" />
+          <WpButton :label="ue('Neu')" variant="primary" :icon="Plus" @press="neu" />
         </template>
       </Leer>
     </template>
@@ -141,10 +143,10 @@ onMounted(laden);
           <div class="zeile__haupt">
             <div class="zeile__kopf">
               <h3 class="zeile__titel">{{ satz.titel }}</h3>
-              <span class="marke-chip">Priorität {{ satz.prioritaet }}</span>
+              <span class="marke-chip">{{ ue('Priorität') }} {{ satz.prioritaet }}</span>
               <span class="marke-chip">
                 {{ satz.eintraege.length }}
-                {{ satz.eintraege.length === 1 ? "Eintrag" : "Einträge" }}
+                {{ satz.eintraege.length === 1 ? ue('Eintrag') : ue('Einträge') }}
               </span>
             </div>
             <p class="mono blass">{{ satz.id }}</p>
@@ -152,12 +154,12 @@ onMounted(laden);
           <div class="zeile__aktionen">
             <WpIconButton
               :icon="Pencil"
-              label="Bearbeiten"
+              :label="ue('Bearbeiten')"
               @press="bearbeiten(satz)"
             />
             <WpIconButton
               :icon="Trash2"
-              label="Entfernen"
+              :label="ue('Entfernen')"
               variant="ghost"
               @press="zuLoeschen = satz"
             />
@@ -178,10 +180,10 @@ onMounted(laden);
 
     <WpDialog
       :open="zuLoeschen !== null"
-      title="Satz entfernen"
+      :title="ue('Satz entfernen')"
       :description="
         zuLoeschen
-          ? `${zuLoeschen.titel} (${zuLoeschen.id}) wird entfernt. Gruppen, die ihn zuweisen, verhindern das.`
+          ? ue('{0} ({1}) wird entfernt. Gruppen, die ihn zuweisen, verhindern das.', zuLoeschen.titel, zuLoeschen.id)
           : ''
       "
       tone="error"
@@ -189,9 +191,9 @@ onMounted(laden);
     >
       <p v-if="loeschfehler" class="fehler" role="alert">{{ loeschfehler }}</p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="schliesseLoeschen" />
+        <WpButton :label="ue('Abbrechen')" @press="schliesseLoeschen" />
         <WpButton
-          label="Entfernen"
+          :label="ue('Entfernen')"
           variant="danger"
           :state="loescht ? 'busy' : 'default'"
           @press="entfernen"

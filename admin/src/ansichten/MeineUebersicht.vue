@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Die Mitarbeiter-Übersicht (Aufgabe 24): eigenes Profil, eigene Gruppen,
 // eigene zugewiesene Tools. Alles kommt aus `/mir/…` – ein Mitarbeiter sieht
 // nie Befehle, Umgebung, Werte oder fremde Benutzer.
@@ -47,26 +49,26 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Übersicht"
-      unter="Ihr Profil, Ihre Gruppen und die Tools, die Ihnen zugewiesen sind."
+      :titel="ue('Übersicht')"
+      :unter="ue('Ihr Profil, Ihre Gruppen und die Tools, die Ihnen zugewiesen sind.')"
     />
 
-    <Leer v-if="zustand.art === 'laedt'" titel="Lädt …" erklaerung="Der Server wird gefragt." />
+    <Leer v-if="zustand.art === 'laedt'" :titel="ue('Lädt …')" :erklaerung="ue('Der Server wird gefragt.')" />
 
-    <Karte v-else-if="zustand.art === 'fehler'" titel="Nicht geladen" :unter="zustand.text">
+    <Karte v-else-if="zustand.art === 'fehler'" :titel="ue('Nicht geladen')" :unter="zustand.text">
       <template #aktionen>
-        <WpButton label="Erneut versuchen" :icon="RefreshCw" @press="laden" />
+        <WpButton :label="ue('Erneut versuchen')" :icon="RefreshCw" @press="laden" />
       </template>
     </Karte>
 
     <template v-else>
-      <Karte titel="Profil" unter="So sind Sie am Server bekannt.">
+      <Karte :titel="ue('Profil')" :unter="ue('So sind Sie am Server bekannt.')">
         <dl class="daten">
           <dt>Name</dt>
           <dd>{{ anzeige_name(zustand.daten.profil) }}</dd>
-          <dt>Anmeldung</dt>
+          <dt>{{ ue('Anmeldung') }}</dt>
           <dd>{{ zustand.daten.profil.email ?? zustand.daten.profil.oid }}</dd>
-          <dt>Rolle</dt>
+          <dt>{{ ue('Rolle') }}</dt>
           <dd class="daten__rolle">
             <Status
               :ton="rolle_ton(zustand.daten.profil.rolle)"
@@ -79,19 +81,19 @@ onMounted(laden);
               {{ rolle_herkunft_text(zustand.daten.profil) }}
             </span>
           </dd>
-          <dt>Geräte</dt>
+          <dt>{{ ue('Geräte') }}</dt>
           <dd>{{ zustand.daten.profil.geraete }}</dd>
         </dl>
       </Karte>
 
       <Karte
-        titel="Meine Gruppen"
-        unter="Diese Gruppen bestimmen, welche Tools Sie bekommen."
+        :titel="ue('Meine Gruppen')"
+        :unter="ue('Diese Gruppen bestimmen, welche Tools Sie bekommen.')"
       >
         <Leer
           v-if="zustand.daten.profil.gruppen.length === 0"
-          titel="Keine Gruppe"
-          erklaerung="Bitte die Verwaltung um Aufnahme in eine Gruppe."
+          :titel="ue('Keine Gruppe')"
+          :erklaerung="ue('Bitte die Verwaltung um Aufnahme in eine Gruppe.')"
         />
         <ul v-else class="liste">
           <li v-for="gruppe in zustand.daten.profil.gruppen" :key="gruppe.gruppe">
@@ -102,13 +104,13 @@ onMounted(laden);
       </Karte>
 
       <Karte
-        titel="Meine Tools"
-        unter="Was Ihnen zugewiesen ist. Wie es läuft, steht in Ihrem Client."
+        :titel="ue('Meine Tools')"
+        :unter="ue('Was Ihnen zugewiesen ist. Wie es läuft, steht in Ihrem Client.')"
       >
         <Leer
           v-if="zustand.daten.tools.length === 0"
-          titel="Noch keine Tools"
-          erklaerung="Sobald Ihre Gruppe einen Satz bekommt, erscheint das Tool hier."
+          :titel="ue('Noch keine Tools')"
+          :erklaerung="ue('Sobald Ihre Gruppe einen Satz bekommt, erscheint das Tool hier.')"
         />
         <ul v-else class="liste">
           <li v-for="tool in zustand.daten.tools" :key="tool.id">

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Prüfspur (Aufgabe 21): was wann wer getan hat – nur lesend.
 //
 // Geladen wird in Schritten: Der Server bekommt eine Zeile mehr, als gezeigt
@@ -71,7 +73,7 @@ const gefiltert = computed(() =>
 );
 
 const artOptionen = computed<ListOption[]>(() => [
-  { value: "alle", label: "Alle Arten" },
+  { value: "alle", label: ue("Alle Arten") },
   ...arten_im_bestand(sichtbareZeilen.value).map((eintrag) => ({
     value: eintrag.wert,
     label: eintrag.titel,
@@ -133,8 +135,8 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Prüfspur"
-      unter="Anmeldungen, Fehlschläge, Rollen und Änderungen – nur lesend."
+      :titel="ue('Prüfspur')"
+      :unter="ue('Anmeldungen, Fehlschläge, Rollen und Änderungen – nur lesend.')"
     />
 
     <div class="werkzeuge">
@@ -142,18 +144,18 @@ onMounted(laden);
         <WpInput
           v-model="suche"
           type="search"
-          placeholder="Suchen (wer, was)"
-          aria-label="Prüfspur durchsuchen"
+          :placeholder="ue('Suchen (wer, was)')"
+          :aria-label="ue('Prüfspur durchsuchen')"
         />
       </div>
       <div class="werkzeuge__filter">
         <Auswahl
           :model-value="artfilter"
           :options="artOptionen"
-          label="Art"
+          :label="ue('Art')"
           @update:model-value="setzeArt"
         />
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </div>
     </div>
 
@@ -162,78 +164,74 @@ onMounted(laden);
         :ton="stand.unveraendert ? 'leise' : 'fehler'"
         :text="
           stand.unveraendert
-            ? 'Prüfspur unverändert'
-            : 'Prüfspur wurde verändert'
+            ? ue('Prüfspur unverändert')
+            : ue('Prüfspur wurde verändert')
         "
       />
       <span>
-        {{ stand.zeilen }} Einträge nachgerechnet – jede Zeile trägt den Hash
-        der vorherigen.
-      </span>
+        {{ stand.zeilen }} {{ ue('Einträge nachgerechnet – jede Zeile trägt den Hash der vorherigen.') }} </span>
     </p>
 
     <p class="hinweis">
-      <ScrollText class="hinweis__zeichen" aria-hidden="true" />
-      Einträge lassen sich hier nicht ändern oder löschen; sie bleiben 180 Tage.
-    </p>
+      <ScrollText class="hinweis__zeichen" aria-hidden="true" /> {{ ue('Einträge lassen sich hier nicht ändern oder löschen; sie bleiben 180 Tage.') }} </p>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Die Prüfspur wird geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Die Prüfspur wird geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </Karte>
     </template>
 
     <template v-else-if="sichtbareZeilen.length === 0">
       <Leer
-        titel="Noch keine Einträge"
-        erklaerung="Sobald sich jemand anmeldet oder etwas geändert wird, steht es hier."
+        :titel="ue('Noch keine Einträge')"
+        :erklaerung="ue('Sobald sich jemand anmeldet oder etwas geändert wird, steht es hier.')"
       />
     </template>
 
     <template v-else-if="gefiltert.length === 0">
       <Leer
-        titel="Keine Treffer"
+        :titel="ue('Keine Treffer')"
         :erklaerung="
           suche.trim()
-            ? `Nichts passt zu „${suche}“.`
-            : 'Kein Eintrag passt zur gewählten Art.'
+            ? ue('Nichts passt zu „{0}“.', suche)
+            : ue('Kein Eintrag passt zur gewählten Art.')
         "
       >
         <template #aktion>
-          <WpButton label="Filter leeren" @press="filterLeeren" />
+          <WpButton :label="ue('Filter leeren')" @press="filterLeeren" />
         </template>
       </Leer>
     </template>
 
     <Karte
       v-else
-      titel="Einträge"
-      :unter="`${eintraege_text(gefiltert.length)} · neueste zuerst`"
+      :titel="ue('Einträge')"
+      :unter="ue('{0} · neueste zuerst', eintraege_text(gefiltert.length))"
     >
       <template #aktionen>
         <WpButton
           v-if="daten?.mehr"
-          label="Nachladen"
+          :label="ue('Nachladen')"
           :icon="RefreshCw"
           size="sm"
           :state="nachladen ? 'busy' : 'default'"
           @press="weiter"
         />
-        <Status v-else ton="leise" text="alles geladen" />
+        <Status v-else ton="leise" :text="ue('alles geladen')" />
       </template>
 
       <div class="tabelle__rahmen">
         <table class="tabelle">
           <thead>
             <tr>
-              <th scope="col">Zeit</th>
-              <th scope="col">Art</th>
-              <th scope="col">Wer</th>
-              <th scope="col">Was</th>
+              <th scope="col">{{ ue('Zeit') }}</th>
+              <th scope="col">{{ ue('Art') }}</th>
+              <th scope="col">{{ ue('Wer') }}</th>
+              <th scope="col">{{ ue('Was') }}</th>
             </tr>
           </thead>
           <tbody>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Übersicht: Zähler aus `/admin/ueberblick`, dazu die Geräte, die Aufmerk-
 // samkeit brauchen (Fehler oder fehlende Angaben).
 import { onMounted, shallowRef } from "vue";
@@ -107,25 +109,25 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Übersicht"
-      unter="Was der Server kennt und wo es noch hakt."
+      :titel="ue('Übersicht')"
+      :unter="ue('Was der Server kennt und wo es noch hakt.')"
     />
 
     <WpButton
       v-if="offeneAnfragen"
-      :label="`Anmeldeanfragen prüfen (${offeneAnfragen})`"
+      :label="ue('Anmeldeanfragen prüfen ({0})', offeneAnfragen)"
       @press="emit('ziel', 'geraete', { art: 'anfragen' })"
     />
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Der Server wird gefragt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Der Server wird gefragt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
         <div class="seite__aktion">
           <WpButton
-            label="Neu laden"
+            :label="ue('Neu laden')"
             :icon="RefreshCw"
             @press="laden"
           />
@@ -143,18 +145,18 @@ onMounted(laden);
       </div>
 
       <Karte
-        titel="Geräte mit Problemen"
-        unter="Fehler oder fehlende Angaben am Gerät."
+        :titel="ue('Geräte mit Problemen')"
+        :unter="ue('Fehler oder fehlende Angaben am Gerät.')"
       >
         <template #aktionen>
-          <WpButton label="Neu laden" :icon="RefreshCw" size="sm" @press="laden" />
+          <WpButton :label="ue('Neu laden')" :icon="RefreshCw" size="sm" @press="laden" />
         </template>
 
         <div
           v-if="geraete_mit_problemen(zustand.daten.geraete).length === 0"
           class="seite__leer"
         >
-          <Status ton="gut" text="Keine Probleme gemeldet." />
+          <Status ton="gut" :text="ue('Keine Probleme gemeldet.')" />
         </div>
 
         <ul v-else class="probleme">
@@ -168,7 +170,7 @@ onMounted(laden);
               <Status
                 v-if="wird_aktualisiert(stand)"
                 ton="warnung"
-                text="wird aktualisiert"
+                :text="ue('wird aktualisiert')"
               />
               <Status v-else ton="leise" :text="stand_text(stand)" />
             </div>
@@ -188,7 +190,7 @@ onMounted(laden);
       <Karte
         v-if="zustand.daten.updates"
         titel="Updates"
-        :unter="`Abfrage: ${abfrage_text(zustand.daten.updates)}`"
+        :unter="ue('Abfrage: {0}', abfrage_text(zustand.daten.updates))"
       >
         <p
           v-if="stand_hinweis(zustand.daten.updates)"
@@ -198,16 +200,16 @@ onMounted(laden);
           {{ stand_hinweis(zustand.daten.updates) }}
         </p>
         <dl class="fakten">
-          <dt class="fakten__key">Neueste Client-Version</dt>
+          <dt class="fakten__key">{{ ue('Neueste Client-Version') }}</dt>
           <dd class="fakten__wert mono">
             {{ neueste_version(zustand.daten.updates) || "—" }}
           </dd>
-          <dt class="fakten__key">Zuletzt gefragt</dt>
+          <dt class="fakten__key">{{ ue('Zuletzt gefragt') }}</dt>
           <dd class="fakten__wert">
             {{
               zustand.daten.updates.zuletzt_geprueft
                 ? zeitpunkt(zustand.daten.updates.zuletzt_geprueft)
-                : "noch nicht"
+                : ue('noch nicht')
             }}
           </dd>
         </dl>
@@ -228,21 +230,15 @@ onMounted(laden);
             Client {{ eintrag.version }}
           </li>
         </ul>
-        <p class="problem__zeile">
-          Eingespielt wird durch die Geräteverwaltung oder von Hand aus dem
-          Release; siehe docs/intune.md.
-        </p>
+        <p class="problem__zeile"> {{ ue('Eingespielt wird durch die Geräteverwaltung oder von Hand aus dem Release; siehe docs/intune.md.') }} </p>
       </Karte>
 
       <Karte
-        titel="Programme"
-        unter="Was der Server an die Geräte verteilt (Ablage am Server, nur root)."
+        :titel="ue('Programme')"
+        :unter="ue('Was der Server an die Geräte verteilt (Ablage am Server, nur root).')"
       >
-        <p v-if="zustand.daten.programme === null" role="status">Programmliste nicht abrufbar.</p>
-        <p v-else-if="zustand.daten.programme.length === 0" class="seite__leer">
-          Es liegen keine Programme bereit. Geräte bekommen dann nichts geladen
-          (ihre Konfiguration bleibt).
-        </p>
+        <p v-if="zustand.daten.programme === null" role="status">{{ ue('Programmliste nicht abrufbar.') }}</p>
+        <p v-else-if="zustand.daten.programme.length === 0" class="seite__leer"> {{ ue('Es liegen keine Programme bereit. Geräte bekommen dann nichts geladen (ihre Konfiguration bleibt).') }} </p>
         <ul v-else class="programme">
           <li
             v-for="zeile in zustand.daten.programme"
@@ -259,8 +255,8 @@ onMounted(laden);
 
       <Karte
         v-if="laufende(zustand.daten.geraete).length > 0"
-        titel="Laufende Programme je Gerät"
-        unter="Aus der letzten Meldung des Geräts."
+        :titel="ue('Laufende Programme je Gerät')"
+        :unter="ue('Aus der letzten Meldung des Geräts.')"
       >
         <ul class="programme">
           <li
@@ -278,10 +274,9 @@ onMounted(laden);
         <dl class="fakten">
           <dt class="fakten__key">Version</dt>
           <dd class="fakten__wert mono">{{ zustand.daten.ueberblick.server_version }}</dd>
-          <dt class="fakten__key">Geräte verbunden</dt>
+          <dt class="fakten__key">{{ ue('Geräte verbunden') }}</dt>
           <dd class="fakten__wert">
-            {{ zustand.daten.ueberblick.geraete_verbunden }} von
-            {{ zustand.daten.ueberblick.geraete }}
+            {{ zustand.daten.ueberblick.geraete_verbunden }} {{ ue('von') }} {{ zustand.daten.ueberblick.geraete }}
           </dd>
         </dl>
       </Karte>

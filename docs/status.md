@@ -36,14 +36,14 @@ of known gaps and deliberate cheats is in [offen.md](offen.md) (German).
 - **Some agent snippets are untested.** The texts for OpenCode, GitHub Copilot
   and the header form of Hermes come from their documentation, not from a run
   against the CLI; pi, Claude Code and the session form of Hermes are checked.
-- **The administration is German only.** The client window speaks German and
-  English; the admin interface does not have a language switch yet.
+- **Server messages keep their original language.** The admin interface itself
+  supports German and English.
 
 ## Decisions, not gaps
 
 - **No central execution.** The server never runs a tool ([SPEC.md](../SPEC.md)
   §2).
-- **Unsigned packages.** Gatekeeper and SmartScreen ask once; see
+- **Package signatures.** Depending on signing status, Gatekeeper and SmartScreen may show a warning. See
   [release.md](release.md#what-unsigned-means).
 - **The tools are a separate project**
   ([quiver-tools](https://github.com/patimweb-labs/quiver-tools)); this

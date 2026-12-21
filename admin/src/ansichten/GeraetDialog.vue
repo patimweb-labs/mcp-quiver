@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "../sprache";
+
 // Ein Gerät ändern: Name, Gruppen. Sperren ist eine eigene Handlung auf der
 // Geräteseite, damit man sie nicht aus Versehen mit einem Speichern umdreht.
 import { computed, ref, watch } from "vue";
@@ -46,7 +48,7 @@ watch(
 
 const gruppenOptionen = computed(() =>
   [...props.gruppen]
-    .sort((a, b) => a.titel.localeCompare(b.titel, "de", { sensitivity: "base" }))
+    .sort((a, b) => a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" }))
     .map((gruppe) => ({
       value: gruppe.id,
       label: gruppe.titel,
@@ -69,7 +71,7 @@ async function speichern(): Promise<void> {
   } catch (fehlerWert) {
     konflikt.value = fehlerWert instanceof ApiFehler && fehlerWert.status === 409;
     speicherfehler.value = konflikt.value
-      ? "Inzwischen geändert – bitte neu laden."
+      ? ue("Inzwischen geändert – bitte neu laden.")
       : fehlertext(fehlerWert);
   } finally {
     speichert.value = false;
@@ -86,16 +88,16 @@ function neu_laden(): void {
 <template>
   <WpDialog
     :open="offen"
-    title="Gerät ändern"
+    :title="ue('Gerät ändern')"
     :description="
       stand
-        ? `${stand.geraet.id} · ${stand.geraet.name || 'ohne Namen'}`
+        ? `${stand.geraet.id} · ${stand.geraet.name || ue('ohne Namen')}`
         : ''
     "
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div class="form">
-      <Feld beschriftung="Name" hinweis="Der Anzeigename, z. B. der Rechnername.">
+      <Feld beschriftung="Name" :hinweis="ue('Der Anzeigename, z. B. der Rechnername.')">
         <template #default="{ id }">
           <WpInput
             :id="id"
@@ -109,21 +111,21 @@ function neu_laden(): void {
         <Mehrfachauswahl
           :model-value="gewaehlt"
           :options="gruppenOptionen"
-          label="Gruppen"
-          placeholder="Gruppen auswählen …"
+          :label="ue('Gruppen')"
+          :placeholder="ue('Gruppen auswählen …')"
           @update:model-value="(werte) => (gewaehlt = werte)"
         />
-        <p class="hinweis">Mehrfachauswahl.</p>
+        <p class="hinweis">{{ ue('Mehrfachauswahl.') }}</p>
       </div>
 
       <p v-if="speicherfehler" class="fehler" role="alert">{{ speicherfehler }}</p>
     </div>
 
     <template #actions>
-      <WpButton v-if="konflikt" label="Neu laden" @press="neu_laden" />
-      <WpButton label="Abbrechen" @press="emit('update:offen', false)" />
+      <WpButton v-if="konflikt" :label="ue('Neu laden')" @press="neu_laden" />
+      <WpButton :label="ue('Abbrechen')" @press="emit('update:offen', false)" />
       <WpButton
-        label="Speichern"
+        :label="ue('Speichern')"
         variant="primary"
         :state="speichert ? 'busy' : 'default'"
         @press="speichern"
