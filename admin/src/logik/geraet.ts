@@ -7,8 +7,11 @@ import type {
   GeraetStand,
   Gruppe,
   GruppeId,
+  Satz,
 } from "../api/typen";
 import type { Ton } from "./ton";
+
+export type GeraeteZiel = { art: "geraet"; id: string } | { art: "anfragen" };
 
 /** Farbe des Zustands: grün läuft, orange braucht Angaben, rot Fehler.
  *
@@ -85,13 +88,17 @@ export function zustand_eintraege(
  * zuletzt gemeldet hat. Ohne Meldung gibt es nichts zu vergleichen.
  */
 export function wird_aktualisiert(stand: GeraetStand): boolean {
-  return stand.meldung !== null && stand.meldung.revision !== stand.soll_revision;
+  return stand.verbunden && !stand.geraet.gesperrt && stand.meldung !== null && stand.meldung.revision !== stand.soll_revision;
 }
 
 /** Kurzer Stand in Worten für die Übersicht. */
 export function stand_text(stand: GeraetStand): string {
   if (stand.geraet.gesperrt) return "gesperrt";
   if (!stand.meldung) return "noch keine Meldung";
+  if (!stand.verbunden) {
+    return stand.meldung.revision === stand.soll_revision
+      ? "zuletzt synchron" : "Abgleich ausstehend";
+  }
   if (wird_aktualisiert(stand)) return "wird aktualisiert";
   return "aktuell";
 }
@@ -100,7 +107,7 @@ export function stand_text(stand: GeraetStand): string {
 export function stand_ton(stand: GeraetStand): Ton {
   if (stand.geraet.gesperrt) return "fehler";
   if (wird_aktualisiert(stand)) return "warnung";
-  if (!stand.meldung) return "leise";
+  if (!stand.verbunden || !stand.meldung) return "leise";
   return "gut";
 }
 
@@ -164,4 +171,19 @@ export function revision_kurz(revision: string): string {
 /** Anzahl der Geräte mit Problemen. */
 export function anzahl_mit_problemen(geraete: GeraetStand[]): number {
   return geraete_mit_problemen(geraete).length;
+}
+
+/** Konfigurierte Wege, einschließlich überstimmter Sätze. Keine Feldwerte. */
+export function zuweisungen(stand: GeraetStand, gruppen: Gruppe[], saetze: Satz[]): string[] {
+  const nachId = new Map(saetze.map(s => [s.id, s]));
+  return gruppen.filter(g => stand.geraet.gruppen.includes(g.id)).flatMap(g =>
+    g.saetze.flatMap(id => {
+      const s = nachId.get(id);
+      if (!s) return [`${g.titel} → ${id} (Satz fehlt)`];
+      return s.eintraege.map(e => {
+        const fest = e.fest?.length ? ` · fest vorgegeben (${e.fest.join(", ")})` : "";
+        return `${g.titel} → ${s.titel} (Priorität ${s.prioritaet}) → ${e.eintrag}${fest}`;
+      });
+    }),
+  );
 }

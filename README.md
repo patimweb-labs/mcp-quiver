@@ -54,8 +54,12 @@ your passwords. quiver turns that into one library, one endpoint and one vault.
 | **The library** | **Groups decide who gets what** |
 | ![Library: entries with version, state and switches](docs/bilder/admin-dark-bibliothek.png) | ![Groups: one from Microsoft Entra ID, one local, each with its sets](docs/bilder/admin-dark-gruppen.png) |
 
-Client and administration share one design: three themes (dark, light, mono),
-keyboard operation, German and English.
+The [client overview](docs/bilder/fenster-dark-uebersicht-1200.png) shows issues,
+recent calls and installed apps. Use **Mod+K** to find a tool and **Agents** to
+limit a paired agent to selected entries. The client supports English and German.
+The German administration UI shows assignment paths and lets admins preview
+the device impact of a set before saving it. Both interfaces offer dark, light
+and mono themes.
 
 [Quiver Apps](crates/app/README.md) adapt to the available space. [Mini-Mail](docs/bilder/app-mini-mail-dark-640.png) switches from three panes to tabs in narrow windows.
 

@@ -330,6 +330,15 @@ export class Client {
     return liste;
   }
 
+  satzVorschau(satz: Satz): Promise<{
+    changed: number; gained: number; lost: number; conflicts: number;
+  }> {
+    return anfrage(`${API_BASIS}/admin/sets/${pfad(satz.id)}/preview`, {
+      methode: "POST",
+      rumpf: satz,
+    });
+  }
+
   async satzSetzen(satz: Satz): Promise<Satz> {
     const gespeichert = await anfrage<Satz>(
       `${API_BASIS}/admin/sets/${pfad(satz.id)}`,

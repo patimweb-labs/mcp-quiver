@@ -170,6 +170,7 @@ the open path, and length limits on every field (name ≤ 80, version ≤ 64,
 | GET, PUT, DELETE | `/admin/eintraege/{id}` | `/admin/entries/{id}` | manage |
 | GET | `/admin/saetze` | `/admin/sets` | manage |
 | GET, PUT, DELETE | `/admin/saetze/{id}` | `/admin/sets/{id}` | manage |
+| POST | `/admin/saetze/{id}/vorschau` | `/admin/sets/{id}/preview` | manage |
 | GET | `/admin/gruppen` | `/admin/groups` | manage |
 | GET, PUT, DELETE | `/admin/gruppen/{id}` | `/admin/groups/{id}` | manage |
 | PUT | `/admin/gruppen/{id}/rolle` | `/admin/groups/{id}/role` | assign roles |
@@ -192,6 +193,12 @@ the open path, and length limits on every field (name ≤ 80, version ≤ 64,
 | GET | `/admin/pruefspur` | `/admin/audit` | see audit |
 | GET | `/admin/pruefspur/stand` | `/admin/audit/status` | see audit |
 | GET | `/admin/nutzung` | `/admin/usage` | manage, `?from=YYYY-MM-DD&to=YYYY-MM-DD` |
+
+The preview accepts the same set as PUT and uses the usual Origin and CSRF
+checks. It does not save the draft. All counts refer to devices. `changed`
+counts changed desired states. `gained` and `lost` count devices gaining or
+losing at least one entry and may overlap. `conflicts` separately counts
+devices for which the new desired state cannot be computed.
 
 ### Browser pages of sign-in
 

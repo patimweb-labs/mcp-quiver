@@ -49,6 +49,8 @@ const BEN = {
 
 const THEMEN = ["dark", "light", "mono"];
 const SEITEN = [
+  { id: "ueberblick", datei: "ueberblick", titel: "Übersicht" },
+  { id: "saetze", datei: "vorschau", titel: "Sätze" },
   { id: "bibliothek", datei: "bibliothek", titel: "Bibliothek" },
   { id: "gruppen", datei: "gruppen", titel: "Gruppen" },
   { id: "benutzer", datei: "benutzer", titel: "Benutzer" },
@@ -229,6 +231,17 @@ async function bild(browser, { thema, breite, hoehe, seite, datei, cookie, basis
     if (seite.id === "pruefspur") {
       await page.getByRole("button", { name: "Nachladen" }).waitFor();
     }
+    if (seite.id === "saetze") {
+      await page.getByRole("button", { name: "Bearbeiten", exact: true }).first().click();
+      const pruefen = page.getByRole("button", { name: "Auswirkungen prüfen" });
+      await pruefen.click();
+      const vorschau = page.getByText(/Geräte mit geändertem Sollstand 0/);
+      await vorschau.waitFor();
+      await page.getByRole("button", { name: "Eintrag aus dem Satz nehmen" }).first().click();
+      await vorschau.waitFor({ state: "hidden" });
+      await pruefen.click();
+      await page.getByText(/mit wegfallenden Einträgen [1-9]/).waitFor();
+    }
     if (seite.id === "geraete") {
       await page
         .getByRole("heading", {
@@ -236,6 +249,8 @@ async function bild(browser, { thema, breite, hoehe, seite, datei, cookie, basis
           name: "So meldet sich der Benutzer am Gerät an",
         })
         .waitFor();
+      await page.getByRole("button", { name: /Arbeitsplatz Alex/ }).first().click();
+      await page.getByText(/Entwicklung → Basis/).first().waitFor();
     }
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(300);

@@ -174,6 +174,7 @@ IP auf dem offenen Weg und Größengrenzen je Feld (Name ≤ 80, Fassung ≤ 64,
 | GET, PUT, DELETE | `/admin/eintraege/{id}` | `/admin/entries/{id}` | verwalten |
 | GET | `/admin/saetze` | `/admin/sets` | verwalten |
 | GET, PUT, DELETE | `/admin/saetze/{id}` | `/admin/sets/{id}` | verwalten |
+| POST | `/admin/saetze/{id}/vorschau` | `/admin/sets/{id}/preview` | verwalten |
 | GET | `/admin/gruppen` | `/admin/groups` | verwalten |
 | GET, PUT, DELETE | `/admin/gruppen/{id}` | `/admin/groups/{id}` | verwalten |
 | PUT | `/admin/gruppen/{id}/rolle` | `/admin/groups/{id}/role` | Rollen vergeben |
@@ -196,6 +197,12 @@ IP auf dem offenen Weg und Größengrenzen je Feld (Name ≤ 80, Fassung ≤ 64,
 | GET | `/admin/pruefspur` | `/admin/audit` | Prüfspur sehen |
 | GET | `/admin/pruefspur/stand` | `/admin/audit/status` | Prüfspur sehen |
 | GET | `/admin/nutzung` | `/admin/usage` | verwalten, `?from=JJJJ-MM-TT&to=JJJJ-MM-TT` |
+
+Die Vorschau erwartet denselben Satz wie PUT und den üblichen Origin- und
+CSRF-Schutz. Sie speichert den Entwurf nicht. Alle Zahlen zählen Geräte.
+`changed` erfasst geänderte Sollstände, `gained` und `lost` mindestens einen
+neuen bzw. entfallenden Eintrag. Beide können dasselbe Gerät zählen.
+`conflicts` zählt separat die Geräte ohne berechenbaren neuen Sollstand.
 
 ### Browserseiten der Anmeldung
 

@@ -448,6 +448,10 @@ fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> 
                 .delete(admin::eintrag_loeschen)
                 .layer(DefaultBodyLimit::max(RUMPF_EINTRAEGE)),
         )
+        .route(
+            fassung.weg("/saetze/{id}/vorschau", "/sets/{id}/preview"),
+            post(admin::satz_vorschau),
+        )
         .route(fassung.weg("/saetze", "/sets"), get(admin::saetze_liste))
         .route(
             fassung.weg("/saetze/{id}", "/sets/{id}"),

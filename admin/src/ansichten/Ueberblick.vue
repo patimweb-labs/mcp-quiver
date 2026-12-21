@@ -9,6 +9,7 @@ import type { Client } from "../api/client";
 import { fehlertext } from "../api/client";
 import type {
   Eintrag,
+  Seite,
   GeraetStand,
   Ueberblick,
   UpdateStand,
@@ -19,6 +20,7 @@ import Leer from "../bausteine/Leer.vue";
 import Seitenkopf from "../bausteine/Seitenkopf.vue";
 import Status from "../bausteine/Status.vue";
 import {
+  type GeraeteZiel,
   geraete_mit_problemen,
   geraet_name,
   problem_texte,
@@ -47,10 +49,11 @@ interface Daten {
   titel: Map<string, string>;
   /** Stand der Update-Prüfung (Aufgabe 34); `null`, wenn nicht abrufbar. */
   updates: UpdateStand | null;
-  programme: ProgrammZeile[];
+  programme: ProgrammZeile[] | null;
 }
 
-const props = defineProps<{ client: Client }>();
+const emit = defineEmits<{ ziel: [seite: Seite, ziel?: GeraeteZiel] }>();
+const props = defineProps<{ client: Client; offeneAnfragen: number }>();
 const zustand = shallowRef<Zustand<Daten>>(laedt());
 
 async function laden(): Promise<void> {
@@ -61,16 +64,16 @@ async function laden(): Promise<void> {
     const [ueberblick, geraete, eintraege, updates, programme] = await Promise.all([
       props.client.ueberblick(),
       props.client.geraete(),
-      props.client.eintraege(),
+      props.client.eintraege().catch(() => []),
       props.client.updates().catch(() => null),
-      props.client.programme(),
+      props.client.programme().catch(() => null),
     ]);
     zustand.value = fertig({
       ueberblick,
       geraete,
       titel: titel_map(eintraege),
       updates,
-      programme: programm_zeilen(programme),
+      programme: programme ? programm_zeilen(programme) : null,
     });
   } catch (fehlerWert) {
     zustand.value = fehler(fehlertext(fehlerWert));
@@ -108,6 +111,12 @@ onMounted(laden);
       unter="Was der Server kennt und wo es noch hakt."
     />
 
+    <WpButton
+      v-if="offeneAnfragen"
+      :label="`Anmeldeanfragen prüfen (${offeneAnfragen})`"
+      @press="emit('ziel', 'geraete', { art: 'anfragen' })"
+    />
+
     <template v-if="zustand.art === 'laedt'">
       <Leer titel="Lädt …" erklaerung="Der Server wird gefragt." />
     </template>
@@ -127,7 +136,8 @@ onMounted(laden);
     <template v-else>
       <div class="zahlen">
         <Kasten v-for="zahl in kennzahlen(zustand.daten.ueberblick)" :key="zahl.schluessel">
-          <p class="zahlen__titel">{{ zahl.titel }}</p>
+          <WpButton v-if="zahl.seite !== 'ueberblick'" :label="zahl.titel" size="sm" @press="emit('ziel', zahl.seite)" />
+          <p v-else class="zahlen__titel">{{ zahl.titel }}</p>
           <p class="zahlen__wert">{{ zahl.wert }}</p>
         </Kasten>
       </div>
@@ -154,7 +164,7 @@ onMounted(laden);
             class="problem"
           >
             <div class="problem__kopf">
-              <span class="problem__name">{{ geraet_name(stand) }}</span>
+              <WpButton :label="geraet_name(stand)" size="sm" @press="emit('ziel', 'geraete', { art: 'geraet', id: stand.geraet.id })" />
               <Status
                 v-if="wird_aktualisiert(stand)"
                 ton="warnung"
@@ -214,7 +224,8 @@ onMounted(laden);
             :key="eintrag.geraet"
             class="problem__zeile"
           >
-            {{ eintrag.name || eintrag.geraet }} – Client {{ eintrag.version }}
+            <WpButton :label="eintrag.name || eintrag.geraet" size="sm" @press="emit('ziel', 'geraete', { art: 'geraet', id: eintrag.geraet })" />
+            Client {{ eintrag.version }}
           </li>
         </ul>
         <p class="problem__zeile">
@@ -227,7 +238,8 @@ onMounted(laden);
         titel="Programme"
         unter="Was der Server an die Geräte verteilt (Ablage am Server, nur root)."
       >
-        <p v-if="zustand.daten.programme.length === 0" class="seite__leer">
+        <p v-if="zustand.daten.programme === null" role="status">Programmliste nicht abrufbar.</p>
+        <p v-else-if="zustand.daten.programme.length === 0" class="seite__leer">
           Es liegen keine Programme bereit. Geräte bekommen dann nichts geladen
           (ihre Konfiguration bleibt).
         </p>

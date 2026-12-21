@@ -1442,6 +1442,16 @@ async fn jede_aendernde_verwaltungsroute_schreibt_in_die_pruefspur() {
                     .await
                     .0
             }
+            ("POST", "/api/v1/admin/saetze/{id}/vorschau") => {
+                admin_voll(
+                    &p,
+                    methode,
+                    "/api/v1/admin/saetze/weg/vorschau",
+                    Some(json!(satz("weg", "wetter", json!({"PFAD":"/tmp"})))),
+                )
+                .await
+                .0
+            }
             ("PUT", "/api/v1/admin/saetze/{id}") => {
                 admin_voll(
                     &p,
@@ -2628,4 +2638,22 @@ async fn vorbelegung_wird_geprueft_und_steht_im_soll() {
         !eintrag.werte.contains_key("TOKEN"),
         "Geheimes geht nie an ein Gerät"
     );
+}
+
+#[tokio::test]
+async fn vorschau_berechnet_den_verlust_ohne_den_satz_zu_aendern() {
+    let p = Pruefung::neu().await;
+    let geraet = p.aufbau().await;
+    let vorher = p.soll(&geraet.token).await;
+    let mut entwurf = satz("basis", "wetter", json!({}));
+    entwurf.eintraege.clear();
+    let (status, rumpf) = p
+        .admin("POST", "/admin/saetze/basis/vorschau", Some(json!(entwurf)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rumpf}");
+    assert_eq!(
+        rumpf,
+        json!({"lost":1,"gained":0,"changed":1,"conflicts":0})
+    );
+    assert_eq!(vorher, p.soll(&geraet.token).await);
 }

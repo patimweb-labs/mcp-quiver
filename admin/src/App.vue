@@ -40,6 +40,7 @@ import {
   seite_titel,
   startseite,
 } from "./logik/navigation";
+import type { GeraeteZiel } from "./logik/geraet";
 import { anzahl_offen } from "./logik/anfragen";
 import { darf_verwalten } from "./logik/rollen";
 import { thema_aus_wert, THEMA_SPEICHER } from "./logik/thema";
@@ -167,6 +168,15 @@ watch(
 function beimHash(): void {
   seite.value = seite_aus_hash(window.location.hash);
 }
+
+const geraeteZiel = ref<GeraeteZiel>();
+function oeffneZiel(wert: Seite, ziel?: GeraeteZiel): void {
+  geraeteZiel.value = ziel;
+  waehleSeite(wert);
+}
+watch(seite, (wert) => {
+  if (wert !== "geraete") geraeteZiel.value = undefined;
+});
 
 function waehleSeite(wert: Seite): void {
   // Das Menü zeigt nur erlaubte Seiten; ein Klick kann trotzdem auf eine
@@ -306,6 +316,13 @@ onBeforeUnmount(() => {
             :seite="gesperrteSeite"
             @zurueck="zurueck"
           />
+          <Ueberblick
+            v-else-if="ansicht === Ueberblick"
+            :client="client"
+            :offene-anfragen="offeneAnfragen"
+            @ziel="oeffneZiel"
+          />
+          <Geraete v-else-if="ansicht === Geraete" :client="client" :ziel="geraeteZiel" />
           <component :is="ansicht" v-else :client="client" />
         </main>
       </div>

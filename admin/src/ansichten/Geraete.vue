@@ -19,6 +19,7 @@ import type {
   FreigabeAnfrage,
   GeraetStand,
   Gruppe,
+  Satz,
   UpdateStand,
 } from "../api/typen";
 import Karte from "../bausteine/Karte.vue";
@@ -31,6 +32,8 @@ import {
   besitzer_hinweis,
   besitzer_text,
   geraet_name,
+  type GeraeteZiel,
+  zuweisungen,
   gruppen_namen,
   revision_kurz,
   stand_text,
@@ -48,11 +51,12 @@ import AnfrageDialog from "./AnfrageDialog.vue";
 import EinbindenDialog from "./EinbindenDialog.vue";
 import GeraetDialog from "./GeraetDialog.vue";
 
-const props = defineProps<{ client: Client }>();
+const props = defineProps<{ client: Client; ziel?: GeraeteZiel }>();
 
 interface Daten {
   geraete: GeraetStand[];
   gruppen: Gruppe[];
+  saetze: Satz[] | null;
   titel: Map<string, string>;
   /** Ist Entra eingerichtet? Dann gibt es keine Einmal-Codes. */
   entra: boolean;
@@ -63,7 +67,13 @@ interface Daten {
 }
 
 const zustand = shallowRef<Zustand<Daten>>(laedt());
-const offen = ref<string | null>(null);
+const geraeteFilter = ref(props.ziel?.art === "geraet" ? props.ziel.id : undefined);
+const offen = ref<string | null>(geraeteFilter.value ?? null);
+const sichtbar = computed(() => {
+  if (zustand.value.art !== "fertig") return [];
+  const alle = zustand.value.daten.geraete;
+  return geraeteFilter.value ? alle.filter(s => s.geraet.id === geraeteFilter.value) : alle;
+});
 const meldung = ref("");
 const aktionsfehler = ref("");
 
@@ -77,7 +87,7 @@ const loeschfehler = ref("");
 const loescht = ref(false);
 
 /** Welcher Bereich gezeigt wird (Aufgabe 40: Geräte und Anfragen). */
-const bereich = ref<"geraete" | "anfragen">("geraete");
+const bereich = ref<"geraete" | "anfragen">(props.ziel?.art === "anfragen" ? "anfragen" : "geraete");
 /** Die Anfrage, die gerade bestätigt wird. */
 const zuBestaetigen = shallowRef<FreigabeAnfrage | null>(null);
 /** Die Anfrage, die gerade abgelehnt wird (mit Rückfrage). */
@@ -124,7 +134,7 @@ const bereiche = computed(() =>
 async function laden(): Promise<void> {
   zustand.value = laedt();
   try {
-    const [geraete, gruppen, eintraege, arten, updates, anfragen] =
+    const [geraete, gruppen, eintraege, arten, updates, anfragen, saetze] =
       await Promise.all([
         props.client.geraete(),
         props.client.gruppen(),
@@ -134,6 +144,7 @@ async function laden(): Promise<void> {
         // Ein Server mit Entra kennt den Weg nicht (404): dann gibt es keine
         // Anfragen und keinen Reiter.
         props.client.freigabeAnfragen().catch(() => []),
+        props.client.saetze().catch(() => null),
       ]);
     zustand.value = fertig({
       geraete: [...geraete].sort((a, b) =>
@@ -142,6 +153,7 @@ async function laden(): Promise<void> {
         }),
       ),
       gruppen,
+      saetze,
       titel: titel_map(eintraege),
       entra: arten.entra,
       updates,
@@ -235,6 +247,7 @@ async function entfernen(): Promise<void> {
   try {
     await props.client.geraetLoeschen(ziel.geraet.id);
     zuLoeschen.value = null;
+    geraeteFilter.value = undefined;
     offen.value = null;
     meldung.value = `Gerät ${ziel.geraet.id} entfernt.`;
     await laden();
@@ -476,7 +489,9 @@ onBeforeUnmount(() => {
     </template>
 
     <Karte v-else titel="Geräte" unter="Zeile öffnen zeigt den Zustand je Eintrag.">
-      <div class="tabelle__rahmen">
+      <WpButton v-if="geraeteFilter" label="Alle Geräte anzeigen" @press="geraeteFilter = undefined" />
+      <p v-if="!sichtbar.length" role="status">Das Gerät ist nicht mehr verfügbar.</p>
+      <div v-else class="tabelle__rahmen">
         <table class="tabelle">
           <thead>
             <tr>
@@ -490,12 +505,13 @@ onBeforeUnmount(() => {
           </thead>
           <tbody>
             <template
-              v-for="(stand, i) in zustand.daten.geraete"
+              v-for="(stand, i) in sichtbar"
               :key="stand.geraet.id"
             >
               <tr>
                 <td>
                   <Klappknopf
+                    class="geraetename"
                     :offen="offen === stand.geraet.id"
                     :steuert="`geraet-detail-${i}`"
                     @umschalten="umschalten(stand.geraet.id)"
@@ -568,6 +584,14 @@ onBeforeUnmount(() => {
                       {{ revisionen(stand) }} · Client
                       {{ stand.meldung?.client_version ?? "—" }}
                     </p>
+
+                    <strong>Konfigurierte Zuweisungswege</strong>
+                    <p v-if="!zustand.daten.saetze">Sätze nicht abrufbar.</p>
+                    <ul v-else>
+                      <li v-for="weg in zuweisungen(stand, zustand.daten.gruppen, zustand.daten.saetze)" :key="weg">
+                        {{ weg }}
+                      </li>
+                    </ul>
 
                     <p
                       v-if="wird_aktualisiert(stand)"
@@ -736,6 +760,10 @@ onBeforeUnmount(() => {
 .fehler {
   color: var(--wp-color-status-error);
   font-size: var(--wp-font-size-sm);
+}
+
+.geraetename {
+  min-inline-size: max-content;
 }
 
 .tabelle__rahmen {

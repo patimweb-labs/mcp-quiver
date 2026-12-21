@@ -3,7 +3,7 @@
 // Vorbelegbar ist jedes Feld außer Geheimnissen (Aufgabe 36); je Wert gilt
 // „Vorschlag“ (der User darf ändern) oder „Fest“ („von deiner Firma
 // vorgegeben“). Geheime Felder stehen hier gar nicht.
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, nextTick } from "vue";
 import { Trash2 } from "lucide-vue-next";
 import {
   WpButton,
@@ -160,6 +160,34 @@ const sperrgrund = computed(() => {
   }
   return null;
 });
+
+type Vorschau =
+  | { art: "leer" | "laedt" }
+  | { art: "fehler"; text: string }
+  | { art: "fertig"; daten: Awaited<ReturnType<Client["satzVorschau"]>> };
+const vorschau = ref<Vorschau>({ art: "leer" });
+const ergebnis = ref<HTMLElement>();
+let generation = 0;
+watch([entwurf, () => props.offen], () => {
+  generation++;
+  vorschau.value = { art: "leer" };
+}, { deep: true, flush: "sync" });
+
+async function pruefen(): Promise<void> {
+  const sauber = satz_saeubern(entwurf.value);
+  fehler.value = satz_pruefen(sauber);
+  if (Object.keys(fehler.value).length) return;
+  const nummer = ++generation;
+  vorschau.value = { art: "laedt" };
+  try {
+    const daten = await props.client.satzVorschau(sauber);
+    if (nummer === generation) vorschau.value = { art: "fertig", daten };
+  } catch (e) {
+    if (nummer === generation) vorschau.value = { art: "fehler", text: fehlertext(e) };
+  }
+  await nextTick();
+  if (nummer === generation) ergebnis.value?.scrollIntoView({ block: "nearest" });
+}
 
 async function speichern(): Promise<void> {
   if (sperrgrund.value) return;
@@ -331,6 +359,18 @@ function neu_laden(): void {
         />
       </div>
 
+      <WpButton
+        label="Auswirkungen prüfen"
+        :state="vorschau.art === 'laedt' ? 'busy' : 'default'"
+        @press="pruefen"
+      />
+      <p v-if="vorschau.art === 'fertig'" ref="ergebnis" role="status">
+        Geräte mit geändertem Sollstand {{ vorschau.daten.changed }} ·
+        mit neuen Einträgen {{ vorschau.daten.gained }} ·
+        mit wegfallenden Einträgen {{ vorschau.daten.lost }} ·
+        mit Konflikten {{ vorschau.daten.conflicts }}
+      </p>
+      <p v-if="vorschau.art === 'fehler'" ref="ergebnis" class="fehler" role="alert">{{ vorschau.text }}</p>
       <p v-if="speicherfehler" class="fehler" role="alert">{{ speicherfehler }}</p>
     </div>
 

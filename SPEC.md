@@ -886,9 +886,24 @@ bauen und prüfen können, ohne dass auf dem Gerät mehr läuft als Quiver.
 Client; die Oberfläche nur am Fenster (Merkmal `fenster`).
 
 *Preis:* Jeder Agent liest die `instructions` bei jeder Verbindung, ein paar
-hundert Zeichen. Ein Programm-Token sieht noch alle Tools des Nutzers; eine
-Freigabeliste je Token ist ein späterer Schritt. Viele Tools liefern nur Text,
-den ein Programm zerlegen muss.
+hundert Zeichen. Viele Tools liefern nur Text, den ein Programm zerlegen muss.
+
+**Lokale Rechte.** Agenten haben standardmäßig alle Einträge. Eine explizite
+Auswahl gilt auch für offene Sitzungen und schließt später hinzukommende
+Einträge aus. Eine leere Auswahl lässt nur die eingebauten Quiver-Hilfen.
+Das erhält die Kompatibilität alter Profile, erfordert aber eine bewusste
+Einschränkung. Vom Client gestartete Apps erhalten je App-ID einen temporären
+Zugang ausschließlich für ihre deklarierten Tool-Namen. Eine Umbenennung
+eines Tools erfordert deshalb ein aktualisiertes Paket.
+
+**Übersicht und Diagnose.** Die Startseite nutzt den lokalen Modellstand.
+Der Supportbericht enthält Version, Zustandsmerkmale und Zähler. So fehlen
+Namen, Adressen und Inhalte, aber auch Details für eine Einzelfehleranalyse.
+
+**Vorschau für Sätze.** Der Server vergleicht den Sollstand für die betroffenen
+Geräte mit und ohne Entwurf. Die Berechnung erfordert pro Gerät zwei
+Auswertungen und liefert eine Momentaufnahme. Die bestehende Versionsprüfung
+beim Speichern bleibt maßgeblich.
 
 **Layout der Quiver-Apps.** Die verfügbare Breite im jeweiligen Container
 bestimmt die Spaltenzahl von `Grid`. Gewichtete Zeilen behalten ihre

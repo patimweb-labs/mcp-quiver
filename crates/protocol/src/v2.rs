@@ -66,6 +66,8 @@ pub const ADMIN_ENTRY: &str = "/api/v2/admin/entries/{id}";
 pub const ADMIN_ENTRIES_IMPORT: &str = "/api/v2/admin/entries/import";
 /// Sätze.
 pub const ADMIN_SETS: &str = "/api/v2/admin/sets";
+/// Änderungen eines Satzes simulieren.
+pub const ADMIN_SET_PREVIEW: &str = "/api/v2/admin/sets/{id}/preview";
 /// Satz anlegen oder ersetzen.
 pub const ADMIN_SET: &str = "/api/v2/admin/sets/{id}";
 /// Gruppen.

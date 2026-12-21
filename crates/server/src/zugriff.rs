@@ -133,6 +133,11 @@ pub const ROUTEN: &[Route] = &[
     recht("GET", "/api/v1/admin/eintraege/{id}", Recht::Verwalten),
     recht("PUT", "/api/v1/admin/eintraege/{id}", Recht::Verwalten),
     recht("DELETE", "/api/v1/admin/eintraege/{id}", Recht::Verwalten),
+    recht(
+        "POST",
+        "/api/v1/admin/saetze/{id}/vorschau",
+        Recht::Verwalten,
+    ),
     recht("GET", "/api/v1/admin/saetze", Recht::Verwalten),
     recht("GET", "/api/v1/admin/saetze/{id}", Recht::Verwalten),
     recht("PUT", "/api/v1/admin/saetze/{id}", Recht::Verwalten),

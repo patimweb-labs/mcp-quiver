@@ -13,6 +13,7 @@ import {
   stand_text,
   stand_ton,
   wird_aktualisiert,
+  zuweisungen,
   zustand_text,
   zustand_ton,
 } from "./geraet";
@@ -246,4 +247,21 @@ describe("Besitzer", () => {
     expect(besitzer_hinweis(stand())).toContain("keinen Besitzer");
     expect(besitzer_hinweis(stand({ besitzer: { oid: "x" } }))).toBeNull();
   });
+});
+
+it("trennt den letzten Abgleich von der Verbindung", () => {
+  const offline = stand({ verbunden: false });
+  expect(stand_text(offline)).toBe("zuletzt synchron");
+  expect(stand_ton(offline)).toBe("leise");
+  offline.soll_revision = "neu";
+  expect(stand_text(offline)).toBe("Abgleich ausstehend");
+  expect(wird_aktualisiert(offline)).toBe(false);
+});
+
+it("zeigt nur eigene Zuweisungswege und keine Feldwerte", () => {
+  const gruppe = { id: "team", titel: "Team", saetze: ["s"], entra: [] };
+  expect(zuweisungen(stand(), [gruppe, { ...gruppe, id: "andere" }], [{
+    id: "s", titel: "Basis", prioritaet: 3,
+    eintraege: [{ eintrag: "mail", werte: { host: "intern" }, fest: ["host"] }],
+  }])).toEqual(["Team → Basis (Priorität 3) → mail · fest vorgegeben (host)"]);
 });

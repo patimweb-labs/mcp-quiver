@@ -49,6 +49,7 @@ pub const PFADE: &[(&str, &str)] = &[
     ("/api/v1/admin/eintraege", v2::ADMIN_ENTRIES),
     ("/api/v1/admin/eintraege/import", v2::ADMIN_ENTRIES_IMPORT),
     ("/api/v1/admin/eintraege/{id}", v2::ADMIN_ENTRY),
+    ("/api/v1/admin/saetze/{id}/vorschau", v2::ADMIN_SET_PREVIEW),
     ("/api/v1/admin/saetze", v2::ADMIN_SETS),
     ("/api/v1/admin/saetze/{id}", v2::ADMIN_SET),
     ("/api/v1/admin/gruppen", v2::ADMIN_GROUPS),
