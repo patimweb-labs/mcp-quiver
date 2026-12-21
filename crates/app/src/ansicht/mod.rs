@@ -169,6 +169,7 @@ impl Zeichner<'_> {
             "Chip" => self.chip(ui, &b, lage),
             "Stat" => self.kennzahl(ui, &b, lage),
             "Progress" => self.fortschritt(ui, &b, lage),
+            "ActionMenu" => self.aktionsmenue(ui, &b, lage),
             "Button" => self.knopf(ui, &b, lage),
             "TextField" => self.eingabe(ui, &b, lage),
             "CheckBox" => self.haken(ui, &b, lage),

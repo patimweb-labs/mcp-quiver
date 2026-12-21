@@ -581,6 +581,82 @@ impl Zeichner<'_> {
         }
     }
 
+    pub(super) fn aktionsmenue(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
+        let bereich = lage.bereich;
+        let kinder: Vec<_> = b
+            .kinder()
+            .iter()
+            .filter_map(|id| self.oberflaeche.bausteine.get(id))
+            .filter(|k| {
+                k.art == "Button"
+                    && (k.eigenschaft("visible").is_none()
+                        || a2ui::wahr(&self.wert(k, "visible", bereich)))
+            })
+            .cloned()
+            .collect();
+        let titel = self.text_von(b, "label", bereich);
+        let knopf = ui
+            .add_enabled(!kinder.is_empty(), egui::Button::new(titel).truncate())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let popup = egui::Popup::menu(&knopf);
+        if popup.is_open() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            knopf.request_focus();
+        }
+        popup.show(|ui| {
+            let mut zeilen = Vec::new();
+            for kind in &kinder {
+                let aktiv = self.erfuellt(kind, bereich)
+                    && !a2ui::wahr(&self.wert(kind, "disabled", bereich));
+                let text = self.text_von(kind, "label", bereich);
+                let zeile = ui
+                    .add_enabled(aktiv, egui::Button::new(&text).truncate())
+                    .on_hover_text(text);
+                if !aktiv {
+                    continue;
+                }
+                let zeile = zeile.on_hover_cursor(egui::CursorIcon::PointingHand);
+                if zeile.clicked() {
+                    self.ausloesen(kind, bereich);
+                    ui.close();
+                    knopf.request_focus();
+                    return;
+                }
+                if zeile.has_focus() {
+                    ui.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            zeile.id,
+                            egui::EventFilter {
+                                vertical_arrows: true,
+                                ..Default::default()
+                            },
+                        )
+                    });
+                }
+                zeilen.push(zeile);
+            }
+            if zeilen.is_empty() {
+                return;
+            }
+            let n = zeilen.len();
+            let index = zeilen
+                .iter()
+                .position(egui::Response::has_focus)
+                .unwrap_or(0);
+            let richtung = ui.input_mut(|i| {
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+                    1
+                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+                    n - 1
+                } else {
+                    0
+                }
+            });
+            if knopf.clicked() || richtung != 0 {
+                zeilen[(index + richtung) % n].request_focus();
+            }
+        });
+    }
+
     pub(super) fn auswahl(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
         let f = self.f;
         let Some(pfad) = self.bindung(b, "value", lage.bereich) else {
@@ -624,31 +700,102 @@ impl Zeichner<'_> {
             ui.spacing_mut().item_spacing.y = thema::SPACE_1;
             let titel_id = beschriftung(ui, f, &titel);
             match darstellung.as_str() {
-                "dropdown" => {
+                "dropdown" | "combobox" => {
+                    let suche = darstellung == "combobox";
+                    let zustand = Self::ui_pfad(
+                        b,
+                        &format!("search/{}", pfad.replace('~', "~0").replace('/', "~1")),
+                    );
+                    let bisher = a2ui::holen(self.daten, &zustand);
+                    let offen = suche && bisher.is_object();
+                    let mut frage = bisher["query"].as_str().unwrap_or_default().to_owned();
+                    let mut index = bisher["index"].as_u64().unwrap_or(0) as usize;
                     let anzeige = optionen
                         .iter()
                         .find(|(_, w)| gewaehlt(w))
                         .map(|(l, _)| l.clone())
                         .unwrap_or_default();
-                    let antwort = egui::ComboBox::from_id_salt(ui.scope_id().with("auswahl"))
+                    let popup = egui::ComboBox::from_id_salt(ui.scope_id().with("auswahl"))
                         .selected_text(anzeige)
+                        .truncate()
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .width(
                             self.feldbreite(ui, b, lage.bereich)
                                 .min(thema::SPACE_8 * 5.0),
                         )
                         .show_ui(ui, |ui| {
-                            for (label, w) in &optionen {
-                                if ui
-                                    .selectable_label(gewaehlt(w), label)
-                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                    .clicked()
-                                {
-                                    neu = Some(w.clone());
+                            let mut enter = false;
+                            let mut bewegt = false;
+                            if suche {
+                                let feld = ui.add(
+                                    egui::TextEdit::singleline(&mut frage)
+                                        .hint_text("Suchen …")
+                                        .desired_width(ui.available_width()),
+                                );
+                                if !offen {
+                                    feld.request_focus();
+                                }
+                                if let Some(id) = titel_id {
+                                    feld.clone().labelled_by(id);
+                                }
+                                if feld.changed() {
+                                    index = 0;
+                                }
+                                if feld.has_focus() || feld.lost_focus() {
+                                    ui.input(|i| {
+                                        enter = i.key_pressed(egui::Key::Enter);
+                                        if i.key_pressed(egui::Key::ArrowDown) {
+                                            index = index.saturating_add(1);
+                                            bewegt = true;
+                                        } else if i.key_pressed(egui::Key::ArrowUp) {
+                                            index = index.saturating_sub(1);
+                                            bewegt = true;
+                                        }
+                                    });
                                 }
                             }
-                        })
+                            let treffer = a2ui::auswahl_treffer(&optionen, &frage);
+                            index = index.min(treffer.len().saturating_sub(1));
+                            if treffer.is_empty() {
+                                ui.label("Keine Treffer");
+                            }
+                            for (i, (label, w)) in treffer.into_iter().enumerate() {
+                                let aktiv = suche && i == index;
+                                let zeile = ui
+                                    .selectable_label(
+                                        if suche { aktiv } else { gewaehlt(w) },
+                                        label,
+                                    )
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if aktiv && bewegt {
+                                    zeile.scroll_to_me(None);
+                                }
+                                if zeile.clicked() || (aktiv && enter) {
+                                    neu = Some(w.clone());
+                                    ui.close();
+                                }
+                            }
+                        });
+                    let antwort = popup
                         .response
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if suche {
+                        if popup.inner.is_some()
+                            && neu.is_none()
+                            && !ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        {
+                            a2ui::setzen(
+                                self.daten,
+                                &zustand,
+                                serde_json::json!({"query": frage, "index": index}),
+                            );
+                        } else if offen {
+                            a2ui::setzen(self.daten, &zustand, Value::Null);
+                            if neu.is_some() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                antwort.request_focus();
+                            }
+                        }
+                    }
                     if let Some(id) = titel_id {
                         antwort.labelled_by(id);
                     }

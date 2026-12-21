@@ -42,17 +42,18 @@ den Einsatzzweck. Einzelne Eigenschaften und Tastenkürzel können abweichen.
 
 | Bereich | Entsprechung in Quiver-Apps | Offene Punkte |
 | --- | --- | --- |
-| Eingaben | TextField einschließlich mehrzeiligem Text, CheckBox mit Schalter, Slider, DateTimeInput | Suchbare Combobox für lange Listen, gruppierte Felder mit gemeinsamer Beschriftung |
-| Auswahl | ChoicePicker mit Dropdown, Radio, Segmenten oder Chips, auch Mehrfachauswahl | Auswahlkarten mit Titel und Beschreibung |
-| Navigation | NavItem, Tabs, gewichtete Row mit Reitern, Modal | Aktionsmenü mit Tastaturnavigation, ausblendbares Detailpanel |
+| Eingaben | TextField einschließlich mehrzeiligem Text, CheckBox mit Schalter, Slider, DateTimeInput | Gruppierte Felder mit gemeinsamer Beschriftung |
+| Auswahl | ChoicePicker mit durchsuchbarer Combobox, Dropdown, Radio, Segmenten oder Chips, auch Mehrfachauswahl | Auswahlkarten mit Titel und Beschreibung |
+| Navigation | NavItem, Tabs, gewichtete Row mit Reitern, Modal, ActionMenu | Ausblendbares Detailpanel |
 | Rückmeldung | Alert, Badge, Progress, EmptyState, Statuszeile der Laufzeit | Kurzzeitige Meldungen mit optionaler Aktion und ein separat platzierbarer Spinner |
 | Daten | Table, KeyValue, Chart, Gauge, Stat, Timeline | Spaltenprioritäten und eine kompakte Zeilenansicht für sehr breite Tabellen |
 | Medien | Image für eingebettete Bilder, Avatar, Icon, externe Wiedergabe für Video und Audio | Keine eingebettete Audio- oder Videowiedergabe |
 
-Als nächstes lohnen sich Combobox und Aktionsmenü. Die Combobox begrenzt
-lange Trefferlisten per Suche. Das Menü hält seltene Aktionen auf schmalen
-Werkzeugleisten erreichbar. Für beide gehören Pfeiltasten, Enter, Escape,
-Fokusrückgabe und ein Test mit langen Bezeichnungen zum Umfang.
+Für lange Listen wie das Land in der Galerie setzt du am `ChoicePicker`
+`"display": "combobox"`. Die Suche ignoriert Groß- und Kleinschreibung und
+filtert die sichtbaren Beschriftungen. Pfeiltasten wechseln den Treffer,
+Enter übernimmt ihn und Escape verwirft die Suche. Der gebundene Wert
+bleibt beim Tippen unverändert.
 
 ## Prüfen
 

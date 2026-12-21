@@ -131,6 +131,13 @@
         "title": "Titel"
       }
     },
+    "ActionMenu": {
+      "description": "Aktionsmenü für selten gebrauchte Befehle.",
+      "properties": {
+        "label": "Beschriftung des Menüknopfs",
+        "children": "Liste von Button-IDs mit label und action"
+      }
+    },
     "Button": {
       "description": "Knopf. Entweder label (+ icon) oder nur icon (+ tooltip) oder child (beliebiger Inhalt → klickbare Fläche, z. B. Listenzeile).",
       "properties": {
@@ -173,7 +180,7 @@
         "value": "Bindung (Wert oder Liste)",
         "options": "[{\"label\": \"…\", \"value\": …}] oder Bindung",
         "variant": "mutuallyExclusive|multipleSelection",
-        "display": "segmented|chips|dropdown|radio (Vorgabe: ≤4 segmented, sonst dropdown; mehrfach: chips)",
+        "display": "segmented|chips|dropdown|combobox (mit Suche)|radio (Vorgabe: ≤4 segmented, sonst dropdown; mehrfach: chips)",
         "label": "Beschriftung",
         "action": "Ablauf nach Änderung"
       }
