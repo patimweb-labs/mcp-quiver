@@ -71,6 +71,7 @@
       }
     ],
     "ordnerWaehlen": [
+      { "set": "/pane", "value": 1 },
       {
         "set": "/mailbox",
         "value": {
@@ -90,6 +91,7 @@
       }
     ],
     "suchen": [
+      { "set": "/pane", "value": 1 },
       {
         "call": "email__email_search",
         "args": {
@@ -143,7 +145,8 @@
             "uid": "number"
           }
         }
-      }
+      },
+      { "set": "/pane", "value": 2 }
     ],
     "neu": [
       {
@@ -234,6 +237,7 @@
     "surfaceId": "mini-mail",
     "catalogId": "https://weppelmann.de/quiver/a2ui/v1/catalog.json",
     "dataModel": {
+      "pane": 1,
       "mailbox": "INBOX",
       "onlyUnread": false,
       "query": "",
@@ -263,16 +267,23 @@
       },
       {
         "id": "kopf",
+        "component": "Grid",
+        "columns": 2,
+        "minColumnWidth": "lg",
+        "gap": "md",
+        "children": ["titelzeile", "filterzeile"]
+      },
+      {
+        "id": "titelzeile",
         "component": "Row",
         "gap": "md",
-        "children": [
-          "logo",
-          "titel",
-          "suchfeld",
-          "ungelesen",
-          "aktualisieren",
-          "neuKnopf"
-        ]
+        "children": ["logo", "titel", "neuKnopf"]
+      },
+      {
+        "id": "filterzeile",
+        "component": "Row",
+        "gap": "md",
+        "children": ["suchfeld", "ungelesen", "aktualisieren"]
       },
       {
         "id": "logo",
@@ -322,7 +333,7 @@
         "component": "TextField",
         "placeholder": "Betreff suchen …",
         "icon": "search",
-        "width": "md",
+        "weight": 1,
         "value": {
           "@path": "/query"
         },
@@ -372,6 +383,7 @@
       },
       {
         "id": "haupt",
+        "selected": { "@path": "/pane" },
         "component": "Row",
         "weight": 1,
         "children": [
@@ -382,6 +394,7 @@
       },
       {
         "id": "ordnerBereich",
+        "paneTitle": "Ordner",
         "component": "Column",
         "weight": 1,
         "surface": "panel",
@@ -481,6 +494,7 @@
       },
       {
         "id": "listenBereich",
+        "paneTitle": "Nachrichten",
         "component": "Column",
         "weight": 2,
         "gap": "none",
@@ -606,6 +620,7 @@
       },
       {
         "id": "ansicht",
+        "paneTitle": "Lesebereich",
         "component": "Column",
         "weight": 4,
         "gap": "lg",
@@ -617,15 +632,11 @@
       },
       {
         "id": "leer",
-        "component": "Column",
-        "align": "center",
-        "padding": "xl",
-        "gap": "sm",
-        "children": [
-          "leerIcon",
-          "leerTitel",
-          "leerText"
-        ],
+        "component": "EmptyState",
+        "icon": "mail-open",
+        "title": "Keine Nachricht gewählt",
+        "description": "Wähle eine Nachricht aus der Liste oder verfasse eine neue.",
+        "child": "leerVerfassen",
         "visible": {
           "@call": "and",
           "args": {
@@ -651,23 +662,11 @@
         }
       },
       {
-        "id": "leerIcon",
-        "component": "Icon",
-        "name": "mail-open",
-        "size": "2xl",
-        "tone": "faint"
-      },
-      {
-        "id": "leerTitel",
-        "component": "Text",
-        "variant": "h3",
-        "text": "Keine Nachricht gewählt"
-      },
-      {
-        "id": "leerText",
-        "component": "Text",
-        "variant": "caption",
-        "text": "Wähle links eine Nachricht, um sie hier zu lesen."
+        "id": "leerVerfassen",
+        "component": "Button",
+        "label": "Nachricht verfassen",
+        "icon": "pencil",
+        "action": { "event": { "name": "neu" } }
       },
       {
         "id": "nachricht",

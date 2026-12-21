@@ -284,6 +284,7 @@ mod tests {
         assert_eq!(d["app"]["status"], json!("Fehler: nicht passend"));
         assert_eq!(d["app"]["busy"], json!(false));
         assert_eq!(d["selected"], json!(7));
+        assert_eq!(d["pane"], json!(1));
     }
 
     #[test]
@@ -293,6 +294,6 @@ mod tests {
         v["actions"]["b"] = json!([{"run": "a"}]);
         let app = paket::lesen(&v.to_string()).expect("gültig");
         assert!(aufklappen(&app, "a").is_err());
-        assert_eq!(aufklappen(&app, "ordnerWaehlen").map(|s| s.len()), Ok(4));
+        assert_eq!(aufklappen(&app, "ordnerWaehlen").map(|s| s.len()), Ok(5));
     }
 }

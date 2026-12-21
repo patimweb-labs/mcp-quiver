@@ -27,6 +27,11 @@
   --wp-radius-pill: 0;
   --wp-radius-sm: 0;
   --wp-size-akzentbalken: 2px;
+  --wp-size-app-column-lg: 350px;
+  --wp-size-app-column-md: 288px;
+  --wp-size-app-column-sm: 192px;
+  --wp-size-app-pane-min: 128px;
+  --wp-size-app-table-column: 128px;
   --wp-size-border: 1px;
   --wp-size-control-lg: 40px;
   --wp-size-control-md: 32px;

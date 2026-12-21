@@ -684,7 +684,7 @@ impl Zeichner<'_> {
                     });
                 }
                 _ => {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         for (label, w) in &optionen {
                             if knopf_zeichnen(ui, f, label, None, "default", true, gewaehlt(w))

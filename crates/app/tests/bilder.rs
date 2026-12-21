@@ -140,6 +140,92 @@ fn galerie_hat_reiter_mit_namen() {
 }
 
 #[test]
+fn mini_mail_wechselt_beim_verkleinern_auf_reiter() {
+    for thema in Thema::ALLE {
+        let (app, daten) = mini_mail();
+        let mut h = harness(app, daten, thema);
+        h.run();
+        h.set_size(egui::vec2(640., 720.)).run_steps(8);
+        assert!(h
+            .query_by_role_and_label(Role::Tab, "Nachrichten")
+            .is_some());
+        for name in ["Neue Nachricht", "Aktualisieren"] {
+            let r = h.get_by_role_and_label(Role::Button, name).rect();
+            assert!(r.right() <= 640., "{name} liegt außerhalb des Fensters");
+        }
+        h.get_by_role_and_label(Role::Tab, "Ordner").hover();
+        h.run_steps(2);
+        assert_eq!(
+            h.output().platform_output.cursor_icon,
+            egui::CursorIcon::PointingHand
+        );
+        h.get_by_role_and_label(Role::Tab, "Ordner").click();
+        h.run_steps(3);
+        assert_eq!(h.state().daten["pane"], 0);
+        h.get_by_role_and_label(Role::Tab, "Lesebereich").focus();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(8);
+        assert_eq!(h.state().daten["pane"], 2);
+        assert!(h
+            .query_by_role_and_label(Role::Button, "Antwort entwerfen")
+            .is_some());
+        h.set_size(egui::vec2(GROESSE.0, GROESSE.1)).run_steps(8);
+        assert!(h
+            .query_by_role_and_label(Role::Tab, "Lesebereich")
+            .is_none());
+        assert_eq!(h.state().daten["selected"], 1299);
+        assert!(h.query_all_by_label("Quartalszahlen sind da").count() >= 2);
+    }
+}
+
+#[test]
+fn raster_behaelt_datenbindung_und_blendet_leere_zellen_aus() {
+    let (mut app, _) = galerie(0);
+    app.oberflaeche = quiver_app::a2ui::erstellen(&json!({
+        "surfaceId": "s", "catalogId": quiver_app::a2ui::KATALOG,
+        "components": [
+            {"id":"root", "component":"Grid", "columns":3, "children":{"path":"/liste","componentId":"feld"}},
+            {"id":"feld","component":"CheckBox","label":{"@path":"name"},"value":{"@path":"an"},"visible":{"@path":"zeigen"}}
+        ]
+    })).unwrap();
+    let daten = json!({"liste":[{"name":"A","zeigen":true,"an":false},{"name":"B","zeigen":false},{"name":"C","zeigen":true,"an":false}]});
+    let mut h = harness(app, daten, Thema::Hell);
+    h.run_steps(5);
+    let feld = |name| h.get_by_role_and_label(Role::CheckBox, name).rect();
+    assert_eq!(feld("A").top(), feld("C").top());
+    assert!(feld("A").left() < feld("C").left());
+    assert!(h.query_by_role_and_label(Role::CheckBox, "B").is_none());
+    h.set_size(egui::vec2(540., 640.)).run_steps(5);
+    let c = h.get_by_role_and_label(Role::CheckBox, "C");
+    assert!(c.rect().top() > h.get_by_role_and_label(Role::CheckBox, "A").rect().top());
+    c.click();
+    h.run_steps(3);
+    assert_eq!(h.state().daten["liste"][2]["an"], true);
+}
+
+#[test]
+fn leerzustand_zeigt_nur_ohne_nachricht_eine_aktion() {
+    let (app, mut daten) = mini_mail();
+    daten["message"] = Value::Null;
+    let mut h = harness(app, daten, Thema::Dunkel);
+    h.run_steps(8);
+    assert!(h.query_by_label("Keine Nachricht gewählt").is_some());
+    h.get_by_role_and_label(Role::Button, "Nachricht verfassen")
+        .hover();
+    h.run_steps(3);
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        egui::CursorIcon::PointingHand
+    );
+    h.state_mut().daten["message"] = json!({"subject": "Hallo"});
+    h.run_steps(4);
+    assert!(h
+        .query_by_role_and_label(Role::Button, "Nachricht verfassen")
+        .is_none());
+}
+
+#[test]
 fn bilder_fuer_die_doku() {
     let Some(ziel) = bilder_ordner() else {
         return;
@@ -165,6 +251,11 @@ fn bilder_fuer_die_doku() {
             h.run_steps(8);
             let bild = h.render().expect("zeichnen (wgpu)");
             bild.save(ziel.join(format!("app-{name}-{}.png", thema.name())))
+                .expect("Bild schreibbar");
+            h.set_size(egui::vec2(640., 800.)).run_steps(8);
+            h.render()
+                .expect("schmal zeichnen")
+                .save(ziel.join(format!("app-{name}-{}-640.png", thema.name())))
                 .expect("Bild schreibbar");
         }
     }

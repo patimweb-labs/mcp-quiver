@@ -58,6 +58,8 @@ Endpunkt und einen Tresor.
 Client und Verwaltung teilen ein Design: drei Farbschemata (dunkel, hell,
 mono), Tastaturbedienung, Deutsch und Englisch.
 
+[Quiver-Apps](crates/app/README.md) passen sich dem Platz im Fenster an. [Mini-Mail](docs/bilder/app-mini-mail-dark-640.png) wechselt bei wenig Platz von drei Spalten zu Reitern.
+
 ## So funktioniert es
 
 ```

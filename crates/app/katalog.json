@@ -10,6 +10,7 @@
         "gap": "none|xs|sm|md|lg|xl (Vorgabe md)",
         "align": "stretch|center|end",
         "padding": "none|xs|sm|md|lg|xl",
+        "paneTitle": "Beschriftung des Reiters im schmalen App-Gerüst",
         "surface": "none|panel|raised|canvas – Fläche, wenn die Spalte ein Bereich (Pane) ist"
       }
     },
@@ -20,7 +21,30 @@
         "gap": "none|xs|sm|md|lg|xl (Vorgabe sm)",
         "align": "center|top|bottom (senkrecht)",
         "justify": "start|end|center|spaceBetween",
-        "wrap": "bool – umbrechen, wenn es eng wird"
+        "wrap": "Gewichtete Spalten passen sich automatisch an, false verhindert dies. Bei gemischten Zeilen aktiviert true den Umbruch.",
+        "selected": "Bindung an den aktiven Bereich im schmalen Gerüst (ab 0)",
+        "minColumnWidth": "sm|md|lg – Mindestbreite gewichteter Spalten vor dem Umbruch"
+      }
+    },
+    "EmptyState": {
+      "description": "Leerer Bereich mit Hinweis und optionaler Aktion.",
+      "properties": {
+        "title": "Überschrift",
+        "description": "Kurzer Hinweis zum nächsten Schritt",
+        "kind": "empty|noResults|error",
+        "icon": "Optionales Icon anstelle des Standardsymbols",
+        "child": "Optionale id eines Buttons"
+      }
+    },
+    "Grid": {
+      "description": "Responsives Raster gleich breiter Zellen. Die verfügbare Breite bestimmt die Spaltenzahl.",
+      "properties": {
+        "children": "Liste von ids oder Vorlage mit path und componentId",
+        "columns": "Maximale Spaltenzahl 1–12 (Vorgabe 4)",
+        "minColumnWidth": "sm|md|lg (Vorgabe md)",
+        "gap": "none|xs|sm|md|lg|xl (Vorgabe xs)",
+        "emptyText": "Text bei leerem Raster",
+        "emptyIcon": "Icon bei leerem Raster"
       }
     },
     "List": {

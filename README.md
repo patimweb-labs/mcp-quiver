@@ -57,6 +57,8 @@ your passwords. quiver turns that into one library, one endpoint and one vault.
 Client and administration share one design: three themes (dark, light, mono),
 keyboard operation, German and English.
 
+[Quiver Apps](crates/app/README.md) adapt to the available space. [Mini-Mail](docs/bilder/app-mini-mail-dark-640.png) switches from three panes to tabs in narrow windows.
+
 ## How it works
 
 ```

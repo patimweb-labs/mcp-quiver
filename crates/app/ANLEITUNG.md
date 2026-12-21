@@ -131,17 +131,29 @@ Akzentbalken). Farben, Abstände und Größen kommen aus den Tokens – du gibst
 - *Arbeits-App* (Mail, Tickets, Aufgaben): `root` = Column(gap md) mit
   Kopfzeile und einer Row mit `weight: 1` aus Bereichen mit Gewicht – z. B.
   Navigation (weight 1, `surface: "panel"`) | Liste (weight 2) | Detail
-  (weight 4). Jeder Bereich scrollt selbst.
-- *Dashboard/Auswertung*: `root` = Column(gap lg, padding lg) mit Kopf, einer
-  Row aus 3–4 `Stat`-Kacheln (je weight 1), darunter Cards mit `Chart` und
+  (weight 4). Jeder Bereich scrollt selbst. Gib jeder Spalte einen kurzen
+  `paneTitle`. Bei wenig Platz zeigt Quiver diese Bereiche als Reiter.
+  Binde `selected` der Row an `{"@path":"/pane"}` und setze nach einem
+  erfolgreichen Aufruf den Zielindex ab 0, etwa 2 für die Detailansicht.
+- *Dashboard/Auswertung*: `root` = Column(gap lg, padding lg) mit Kopf, einem
+  `Grid` aus 3–4 `Stat`-Kacheln (columns 4, minColumnWidth sm), darunter Cards mit `Chart` und
   `Table`. Die Seite scrollt als Ganzes.
 - *Formular*: Card mit Titel und Icon, TextFields `width: "full"`, Knöpfe in
   einer Row mit `justify: "end"` (Abbrechen borderless, Hauptaktion primary).
 
+**Schmale Fenster.** Verwende ein `Grid` für gleich breite Kacheln oder
+Gruppen von Eingaben. `columns` begrenzt die Spaltenzahl nach oben, der
+verfügbare Platz bestimmt die tatsächliche Zahl. Wähle `minColumnWidth`
+passend zum Inhalt (sm für Kennzahlen, md für Karten, lg für Formulare).
+Wie bei List kann `children` eine Vorlage mit `path` und `componentId` sein.
+Eine Row mit gewichteten Kindern behält ihre Proportionen, solange alle
+Platz haben. Mit `wrap: false` bleibt sie auch bei Platzmangel in einer Zeile.
+
 **Kopfzeile:** Row(gap md) aus Icon (`tone accent`, `size xl`), Titelblock
 (Column mit h3 + caption, **weight 1**), dann rechts Suche (`width md`,
 `icon search`), Schalter, Icon-Knöpfe (`variant borderless`, `tooltip`) und
-**eine** primäre Aktion.
+**eine** primäre Aktion. Bei vielen Aktionen gruppiere Titel und Hauptaktion
+sowie Suche und Filter in je einer Row innerhalb eines Grid wie in Mini-Mail.
 
 **Navigation (Ordner, Bereiche, Ansichten):** immer `NavItem` – nie Buttons.
 Eine Column mit `gap: "none"` (oder List mit `gap none`) aus NavItems mit
@@ -157,7 +169,7 @@ Zeile den Akzentbalken bekommt. Ungelesenes/Wichtiges mit `strong` und einem
 Akzent-Punkt (`Icon dot tone accent`).
 
 **Leerzustände:** Nie eine leere Fläche. `List.emptyText`/`emptyIcon`,
-`Table.emptyText`, oder eine zentrierte Column (Icon 2xl faint, h3, caption).
+`Table.emptyText` oder `EmptyState` mit `title`, `description` und optionalem Button als `child`. Bei leeren Suchergebnissen passt `kind: "noResults"`.
 
 **Kennzahlen:** `Stat` mit `format` (`currency`, `compact`), `delta` als Zahl
 (0.104 = +10,4 %), `caption` („ggü. Vormonat“) und – wenn es einen Verlauf

@@ -381,6 +381,12 @@ impl Zeichner<'_> {
             .unwrap_or(1)
             .clamp(1, 4) as usize;
         let breite = ui.available_width();
+        let spalten = super::raster::spalten(
+            breite,
+            thema::SPACE_5,
+            super::raster::mindestbreite("md"),
+            spalten,
+        );
         let spalte = (breite - thema::SPACE_5 * (spalten - 1) as f32) / spalten as f32;
         let schrift = stil::schrift(thema::FONT_SIZE_SM, false);
         let beschriftung_breite = eintraege
