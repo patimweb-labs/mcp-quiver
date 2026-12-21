@@ -223,9 +223,9 @@ Jeder Punkt ist bewusst offen gelassen und wird abgebaut (AGENTS.md §2.5).
 - [ ] Die Linux-Pakete (`.deb`, `.rpm` über nfpm, AppImage) und die
       aarch64-Bündel sind lokal nicht gelaufen; nfpm-Vorlage und die
       AppStream-Metadaten haben noch keinen Prüflauf gesehen.
-- [ ] Signieren und Notarisieren ist nie mit echten Geheimnissen gelaufen —
-      der Weg ist geschrieben, aber unbewiesen. Bis dahin ist jedes macOS-Bündel
-      ad hoc signiert und jedes Windows-Paket unsigniert.
+- [ ] Windows-Authenticode und Apple-Notarisierung mit gültigen
+      Herausgeberzertifikaten in einem Release prüfen.
+
 - [ ] Die `.icns` entsteht aus `assets/marke/quiver-dock.png` (318 px) und wird
       für 512 und 1024 hochskaliert; ein Bild in 1024 px fehlt (AGENTS.md §8).
 - [ ] Das AppImage wird mit `--no-appstream` gebaut; die mitgelieferten

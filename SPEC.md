@@ -974,3 +974,20 @@ Tests. Werte, Grenzen und Fundstellen: [docs/haertung.md](docs/haertung.md).
 5. pi und Hermes: Schnittstellen der Plugins genau prüfen. pi 1.5 spricht MCP (`pi mcp`), für den MVP reicht das.
 6. Erster Umfang des Microsoft-Satzes: Mail, Kalender, Teams, SharePoint/OneDrive, Planner?
 7. Gemeinsames UI-Crate: aus den bestehenden Apps herauslösen, bevor der Client entsteht?
+
+## App-Katalog, Sprache und Paketfreigabe
+
+Der Server liefert validierte App-Beschreibungen an zugeordnete Gerätegruppen.
+Die Datei im Datenverzeichnis ermöglicht die Pflege mit der vorhandenen
+Deployment-Infrastruktur. Installation und Ersatz bleiben lokale Entscheidungen.
+Dafür gibt es keine erzwungene Deinstallation und keine automatische Aktualisierung.
+
+Die Verwaltung speichert die Sprache im Browser unter `quiver-lang`. Deutsch
+bleibt der Standard. Nur feste Texte werden übersetzt. So bleiben eingegebene
+Namen und Protokolldaten erhalten, Meldungen des Servers können aber weiterhin
+in einer anderen Sprache erscheinen.
+
+Windows-Builds signieren mit einem optionalen Authenticode-Zertifikat die EXE
+und das MSI. Die Pflicht zur Signatur lässt sich für Releases einschalten.
+Sie verhindert dann eine Veröffentlichung bei fehlender Konfiguration.
+Dafür sind ein gültiges Zertifikat und ein erreichbarer Zeitstempeldienst nötig.

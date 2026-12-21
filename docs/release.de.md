@@ -160,6 +160,8 @@ unsigniert — gebaut und lauffähig ist trotzdem alles. Als Repo-Secrets:
 
 | Secret | Was es ist |
 | --- | --- |
+| `WINDOWS_CERTIFICATE` | Base64-kodierte PFX mit privatem Schlüssel |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Passwort dieser PFX |
 | `MACOS_CERTIFICATE` | Developer-ID-Application-Zertifikat, `.p12`, base64-kodiert |
 | `MACOS_CERTIFICATE_PASSWORD` | Passwort dieser `.p12` |
 | `MACOS_SIGNING_IDENTITY` | z. B. `Developer ID Application: Firma GmbH (TEAMID)` |
@@ -222,16 +224,25 @@ feste Kennung trägt.
   der es gebaut hat, startet es; woanders blockiert Gatekeeper den ersten
   Start. Rechtsklick → *Öffnen* oder *Systemeinstellungen → Datenschutz &
   Sicherheit → „Dennoch öffnen“*. Mit Notarisierung entfällt der Schritt.
-* **Windows:** `.msi` und `.zip` tragen keine Signatur. SmartScreen meldet
-  *Der Computer wurde durch Windows geschützt*: *Weitere Informationen →
-  Trotzdem ausführen*. Das `.msi` installiert je Benutzer und braucht keine
-  Administratorrechte.
+* **Windows** kann bei fehlender Signatur eine SmartScreen-Warnung anzeigen.
+  Das MSI installiert je Benutzer ohne Administratorrechte.
 
-Beides ist kein Sicherheitsloch, sondern das Fehlen eines bezahlten
-Zertifikats. Prüfsummen und Herkunftsnachweis zeigen weiterhin, woher die
-Dateien kommen.
+## Windows mit Authenticode
 
-## Was in den Paketen steckt
+Für den Release-Build sind zwei GitHub-Actions-Secrets vorgesehen.
+`WINDOWS_CERTIFICATE` ist die Base64-kodierte PFX mit privatem Schlüssel,
+`WINDOWS_CERTIFICATE_PASSWORD` ihr Passwort. Wer ausschließlich signierte
+Windows-Pakete verteilen möchte, setzt die Repository-Variable
+`WINDOWS_SIGNING_REQUIRED=true`. Dann scheitert der Bau auch bei zwei
+fehlenden Secrets. Bei nur einem Secret scheitert er immer.
+
+Bei einem Push signiert der Workflow die EXE vor dem Verpacken und das MSI
+danach. Beide Signaturen brauchen einen Zeitstempel und ein gültiges Zertifikat.
+Das ZIP enthält dieselbe EXE. Pull Requests erhalten keine Zertifikate.
+Ohne Secrets bleibt der Bau standardmäßig unsigniert. Der Status steht in
+den Release-Notizen. Der signierte Herkunftsnachweis umfasst alle Plattformen.
+
+## Was in den Paketen## Was in den Paketen steckt
 
 * **macOS:** `quiver.app` mit `Contents/MacOS/quiver`, `Contents/Info.plist`
   und `Contents/Resources/AppIcon.icns`. Bündel-Kennung
