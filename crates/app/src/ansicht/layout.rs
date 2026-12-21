@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Patrick Weppelmann
 
-//! Anordnung: Column, Row, List, Card, Tabs, Modal, Divider.
+//! Anordnung: Column, Row, Grid, List, Card, Tabs, Modal, Divider.
 
 use quiver_oberflaeche::egui::{self, Align, Layout, Stroke};
 use quiver_oberflaeche::thema::{self, Farben};
 use serde_json::Value;
 
-use super::{Lage, Zeichner};
+use super::{
+    raster::{self, Aufteilung},
+    Lage, Zeichner,
+};
 use crate::a2ui::{self, Baustein};
 use crate::stil;
 
@@ -49,6 +52,12 @@ impl Zeichner<'_> {
             .show(ui, |ui| {
                 ui.with_layout(Layout::top_down(ausrichtung), |ui| {
                     ui.spacing_mut().item_spacing.y = luecke;
+                    if b.vorlage().is_some() {
+                        for (id, bereich) in self.eintraege(b, lage) {
+                            self.baustein(ui, &id, lage.im(&bereich));
+                        }
+                        return;
+                    }
                     let kinder = b.kinder();
                     for kind in &kinder {
                         // Ein gewichtetes Kind (etwa eine Zeile aus Spalten)
@@ -72,12 +81,74 @@ impl Zeichner<'_> {
     }
 
     pub(super) fn zeile(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
-        let kinder = b.kinder();
+        if b.vorlage().is_some() {
+            let zellen: Vec<_> = self
+                .eintraege(b, lage)
+                .into_iter()
+                .filter(|(id, bereich)| self.sichtbar(id, bereich))
+                .collect();
+            let luecke = stil::abstand(&self.wort(b, "gap", lage.bereich, ""), thema::SPACE_2);
+            let minimum =
+                raster::mindestbreite(&self.wort(b, "minColumnWidth", lage.bereich, "sm"));
+            let n = if self.wert(b, "wrap", lage.bereich) == Value::Bool(false) {
+                zellen.len().max(1)
+            } else {
+                raster::spalten(ui.available_width(), luecke, minimum, zellen.len())
+            };
+            return self.raster(ui, &zellen, n, luecke, lage);
+        }
+        let kinder: Vec<_> = b
+            .kinder()
+            .into_iter()
+            .filter(|id| self.sichtbar(id, lage.bereich))
+            .collect();
         let gewichte: Vec<f32> = kinder.iter().map(|k| self.gewicht(k)).collect();
         let luecke = stil::abstand(&self.wort(b, "gap", lage.bereich, ""), thema::SPACE_2);
         let alle_gewichtet = !kinder.is_empty() && gewichte.iter().all(|g| *g > 0.0);
         if alle_gewichtet {
-            let fuellt = b.eigenschaft("weight").is_some();
+            let fuellt = lage.tiefe == 1 && self.gewicht(&b.id) > 0.0;
+            let standard = if fuellt {
+                thema::SIZE_APP_PANE_MIN
+            } else {
+                raster::mindestbreite("md")
+            };
+            let minimum = b.eigenschaft("minColumnWidth").map_or(standard, |_| {
+                raster::mindestbreite(&self.wort(b, "minColumnWidth", lage.bereich, "md"))
+            });
+            if self.wert(b, "wrap", lage.bereich) != Value::Bool(false) {
+                match raster::aufteilen(ui.available_width(), luecke, &gewichte, minimum, fuellt) {
+                    Aufteilung::Nebeneinander => {}
+                    Aufteilung::Raster(n) => {
+                        let zellen: Vec<_> = kinder
+                            .into_iter()
+                            .map(|id| (id, lage.bereich.to_owned()))
+                            .collect();
+                        return self.raster(ui, &zellen, n, luecke, lage);
+                    }
+                    Aufteilung::Reiter => {
+                        let reiter: Vec<_> = kinder
+                            .iter()
+                            .enumerate()
+                            .map(|(i, id)| {
+                                let titel = self.oberflaeche.bausteine[id]
+                                    .eigenschaft("paneTitle")
+                                    .cloned()
+                                    .unwrap_or_else(|| Value::from(i + 1));
+                                (titel, None, id.clone())
+                            })
+                            .collect();
+                        let index = self.reiterleiste(ui, b, &reiter, lage);
+                        return self.spalten(
+                            ui,
+                            &kinder[index..=index],
+                            &[1.0],
+                            luecke,
+                            true,
+                            lage,
+                        );
+                    }
+                }
+            }
             return self.spalten(ui, &kinder, &gewichte, luecke, fuellt, lage);
         }
         let senkrecht = match self.wort(b, "align", lage.bereich, "center").as_str() {
@@ -108,6 +179,19 @@ impl Zeichner<'_> {
             .map(|(_, w)| *w)
             .sum::<f32>()
             + luecke * kinder.len().saturating_sub(1) as f32;
+        // Ältere Werkzeugleisten haben kein explizites wrap. Deren feste
+        // Bedienelemente dürfen das flexible Feld nicht aus dem Fenster drücken.
+        let reserve = if mitte.is_some() { thema::SPACE_8 } else { 0.0 };
+        if !lage.kompakt
+            && belegt + reserve > platz
+            && kinder.len() > 1
+            && self.wert(b, "wrap", lage.bereich) != Value::Bool(false)
+        {
+            ui.push_id("umbruch", |ui| {
+                self.umbrechen(ui, &kinder, luecke, senkrecht, lage)
+            });
+            return;
+        }
         let frei = (platz - belegt).max(0.0);
         let (vorne, zwischen) = match (mitte, verteilung.as_str()) {
             (Some(_), _) => (0.0, None),
@@ -307,11 +391,43 @@ impl Zeichner<'_> {
         });
     }
 
-    pub(super) fn liste(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
-        let luecke = stil::abstand(&self.wort(b, "gap", lage.bereich, ""), thema::SPACE_1);
-        let linien = self.wert(b, "divider", lage.bereich) == Value::Bool(true);
-        let f = self.f;
-        let eintraege: Vec<(String, String)> = match b.vorlage() {
+    fn sichtbar(&self, id: &str, bereich: &str) -> bool {
+        self.oberflaeche.bausteine.get(id).is_some_and(|b| {
+            b.eigenschaft("visible").is_none() || a2ui::wahr(&self.wert(b, "visible", bereich))
+        })
+    }
+
+    fn raster(
+        &mut self,
+        ui: &mut egui::Ui,
+        zellen: &[(String, String)],
+        n: usize,
+        luecke: f32,
+        lage: Lage<'_>,
+    ) {
+        let breite = ((ui.available_width() - luecke * (n - 1) as f32) / n as f32).max(0.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = luecke;
+            for zeile in zellen.chunks(n) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = luecke;
+                    for (id, bereich) in zeile {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(breite, 0.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.set_width(breite);
+                                self.baustein(ui, id, lage.im(bereich));
+                            },
+                        );
+                    }
+                });
+            }
+        });
+    }
+
+    fn eintraege(&self, b: &Baustein, lage: Lage<'_>) -> Vec<(String, String)> {
+        match b.vorlage() {
             Some((pfad, vorlage)) => {
                 let pfad = a2ui::pfad_im_bereich(&pfad, lage.bereich);
                 let anzahl = a2ui::holen(self.daten, &pfad)
@@ -326,7 +442,28 @@ impl Zeichner<'_> {
                 .into_iter()
                 .map(|k| (k, lage.bereich.to_string()))
                 .collect(),
-        };
+        }
+    }
+
+    pub(super) fn liste(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
+        let luecke = stil::abstand(&self.wort(b, "gap", lage.bereich, ""), thema::SPACE_1);
+        let linien = self.wert(b, "divider", lage.bereich) == Value::Bool(true);
+        let f = self.f;
+        let mut eintraege = self.eintraege(b, lage);
+        if b.art == "Grid" {
+            eintraege.retain(|(id, bereich)| self.sichtbar(id, bereich));
+            if !eintraege.is_empty() {
+                let maximum = self
+                    .wert(b, "columns", lage.bereich)
+                    .as_u64()
+                    .unwrap_or(4)
+                    .clamp(1, 12) as usize;
+                let minimum =
+                    raster::mindestbreite(&self.wort(b, "minColumnWidth", lage.bereich, "md"));
+                let n = raster::spalten(ui.available_width(), luecke, minimum, maximum);
+                return self.raster(ui, &eintraege, n, luecke, lage);
+            }
+        }
         if eintraege.is_empty() {
             let text = self.text_von(b, "emptyText", lage.bereich);
             if !text.is_empty() {
@@ -426,11 +563,22 @@ impl Zeichner<'_> {
     }
 
     pub(super) fn reiter(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
-        let f = self.f;
         let reiter = b.reiter();
         if reiter.is_empty() {
             return;
         }
+        let index = self.reiterleiste(ui, b, &reiter, lage);
+        self.baustein(ui, &reiter[index].2, lage.tiefer());
+    }
+
+    fn reiterleiste(
+        &mut self,
+        ui: &mut egui::Ui,
+        b: &Baustein,
+        reiter: &[(Value, Option<String>, String)],
+        lage: Lage<'_>,
+    ) -> usize {
+        let f = self.f;
         let pfad = self
             .bindung(b, "selected", lage.bereich)
             .unwrap_or_else(|| Self::ui_pfad(b, "tab"));
@@ -438,7 +586,7 @@ impl Zeichner<'_> {
         let gewaehlt = gewaehlt.min(reiter.len() - 1);
         let mut neu = None;
         let leiste = ui
-            .horizontal(|ui| {
+            .horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = thema::SPACE_1;
                 for (i, (titel, icon, _)) in reiter.iter().enumerate() {
                     let titel = a2ui::als_text(&a2ui::aufloesen(titel, self.daten, lage.bereich));
@@ -460,8 +608,7 @@ impl Zeichner<'_> {
             self.ausloesen(b, lage.bereich);
         }
         ui.add_space(thema::SPACE_3);
-        let kind = reiter[neu.unwrap_or(gewaehlt)].2.clone();
-        self.baustein(ui, &kind, lage.tiefer());
+        neu.unwrap_or(gewaehlt)
     }
 
     pub(super) fn dialog(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
@@ -517,13 +664,63 @@ impl Zeichner<'_> {
                 });
                 ui.add_space(thema::SPACE_3);
                 if let Some(inhalt) = &inhalt {
-                    self.baustein(ui, inhalt, lage.tiefer());
+                    let hoehe = (ui.ctx().content_rect().height()
+                        - thema::SPACE_5 * 2.0
+                        - thema::SIZE_CONTROL_LG
+                        - thema::SPACE_6)
+                        .max(thema::SIZE_CONTROL_MD);
+                    egui::ScrollArea::vertical()
+                        .max_height(hoehe)
+                        .show(ui, |ui| {
+                            self.baustein(ui, inhalt, lage.tiefer());
+                        });
                 }
                 zu
             });
         if antwort.inner || antwort.should_close() {
             a2ui::setzen(self.daten, &pfad, Value::Bool(false));
         }
+    }
+
+    pub(super) fn leerzustand(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
+        let f = self.f;
+        let (symbol, farbe) = match self.wort(b, "kind", lage.bereich, "empty").as_str() {
+            "error" => ("circle-alert", f.status_error),
+            "noResults" => ("search", f.text_faint),
+            _ => ("folder", f.text_faint),
+        };
+        let icon = self.wort(b, "icon", lage.bereich, symbol);
+        let titel = self.text_von(b, "title", lage.bereich);
+        let beschreibung = self.text_von(b, "description", lage.bereich);
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(
+                thema::SPACE_4 as i8,
+                thema::SPACE_7 as i8,
+            ))
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = thema::SPACE_1;
+                    if let Some(bild) = stil::icon(&icon, thema::FONT_SIZE_LG, farbe) {
+                        ui.add(bild);
+                    }
+                    ui.label(
+                        egui::RichText::new(titel)
+                            .font(stil::schrift(thema::FONT_SIZE_MD, true))
+                            .color(f.text_default),
+                    );
+                    if !beschreibung.is_empty() {
+                        ui.label(
+                            egui::RichText::new(beschreibung)
+                                .font(stil::schrift(thema::FONT_SIZE_SM, false))
+                                .color(f.text_muted),
+                        );
+                    }
+                    if let Some(kind) = b.kind() {
+                        ui.add_space(thema::SPACE_2);
+                        self.baustein(ui, kind, lage.tiefer());
+                    }
+                });
+            });
     }
 
     pub(super) fn trenner(&mut self, ui: &mut egui::Ui, b: &Baustein) {

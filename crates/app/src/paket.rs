@@ -207,6 +207,21 @@ pub fn lesen(roh: &str) -> Result<App, String> {
         ));
     }
     for b in oberflaeche.bausteine.values() {
+        if b.art == "Grid" {
+            if let Some(wert) = b.eigenschaft("columns") {
+                if !wert.is_object() && !matches!(wert.as_u64(), Some(1..=12)) {
+                    return Err(format!("Grid „{}“ braucht für columns eine ganze Zahl von 1 bis 12 oder eine Bindung", b.id));
+                }
+            }
+            if let Some(wert) = b.eigenschaft("minColumnWidth") {
+                if !wert.is_object() && !matches!(wert.as_str(), Some("sm" | "md" | "lg")) {
+                    return Err(format!(
+                        "Grid „{}“ kennt für minColumnWidth sm, md und lg oder eine Bindung",
+                        b.id
+                    ));
+                }
+            }
+        }
         let felder: &[&str] = match b.art.as_str() {
             "Icon" => &["name"],
             "Avatar" => &[],
@@ -419,6 +434,21 @@ mod tests {
             Value::Object(aus),
             json!({"mailbox": "INBOX", "uid": 7, "unseen": true, "limit": 50})
         );
+    }
+
+    #[test]
+    fn raster_prueft_feste_spalten_und_erlaubt_bindungen() {
+        let mut a: Value = serde_json::from_str(MINI_MAIL).unwrap();
+        let kopf = &mut a["surface"]["components"][1];
+        assert_eq!(kopf["component"], "Grid");
+        kopf["columns"] = json!(0);
+        assert!(lesen(&a.to_string()).unwrap_err().contains("columns"));
+        a["surface"]["components"][1]["columns"] = json!({"@path":"/anzahl"});
+        assert!(lesen(&a.to_string()).is_ok());
+        a["surface"]["components"][1]["minColumnWidth"] = json!("240px");
+        assert!(lesen(&a.to_string())
+            .unwrap_err()
+            .contains("minColumnWidth"));
     }
 
     #[test]

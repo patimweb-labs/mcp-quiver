@@ -58,7 +58,7 @@ ab.
 Katalog: der ganze Basis-Katalog von A2UI – `Column`, `Row`, `List`, `Card`,
 `Tabs`, `Modal`, `Divider`, `Text`, `Icon`, `Image`, `Video`, `AudioPlayer`,
 `Button`, `TextField`, `CheckBox`, `ChoicePicker`, `Slider`, `DateTimeInput` –
-und Quiver-Bausteine: `Table` (sortierbar), `Chart` (Säulen gruppiert oder
+und Quiver-Bausteine: `Grid` (responsiv), `EmptyState` (Leerzustand mit Aktion), `Table` (sortierbar), `Chart` (Säulen gruppiert oder
 gestapelt, Balken, Linie und Fläche geglättet, Ring, Kuchen, Punktwolke,
 Sparkline), `Gauge`, `Stat` (mit Verlaufslinie), `Chip`, `Badge`, `Progress`,
 `Avatar`, `NavItem` (Navigation im Stil der Quiver-Seitenleiste), `Alert`,
@@ -76,6 +76,16 @@ Abläufe kennen drei Schritte: `call` (Tool, `args` mit `@path`/`@context`,
 `into`, `extract`, `done`), `set` und `run`. Tools mit `mode: act` laufen nur nach
 einer Rückfrage im Fenster und werden nie wiederholt. Liefert ein Tool nur Text,
 zieht `extract` (Regex mit benannten Gruppen, linear, begrenzt) Daten heraus.
+
+## Kleine Fenster
+
+[Mini-Mail](../../docs/bilder/app-mini-mail-dark-640.png) nutzt bei wenig
+Platz Reiter für Ordner, Liste und Lesebereich. Die
+[Galerie](../../docs/bilder/app-galerie-uebersicht-dark-640.png) verteilt
+Kennzahlen mit `Grid` auf mehrere Zeilen. Breite Tabellen scrollen horizontal,
+lange Dialoginhalte vertikal. Der [Komponentenvergleich](../../docs/quiver-apps.md) zeigt die Entsprechungen in Vue. Die [Anleitung](ANLEITUNG.md) beschreibt die
+Einstellungen. Für ältere Clients, deren Katalog `Grid` noch nicht enthält,
+bleibt `Row` die kompatible Wahl.
 
 ## Cheats dieses Spikes (vor einer Übernahme abbauen)
 

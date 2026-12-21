@@ -890,6 +890,14 @@ hundert Zeichen. Ein Programm-Token sieht noch alle Tools des Nutzers; eine
 Freigabeliste je Token ist ein späterer Schritt. Viele Tools liefern nur Text,
 den ein Programm zerlegen muss.
 
+**Layout der Quiver-Apps.** Die verfügbare Breite im jeweiligen Container
+bestimmt die Spaltenzahl von `Grid`. Gewichtete Zeilen behalten ihre
+Proportionen bis zur Mindestbreite. Danach verteilen sie ihre Kinder auf
+gleich breite Zellen. Ein App-Gerüst zeigt stattdessen einen Bereich pro
+Reiter. Die Auswahl liegt im Datenmodell. So bleiben Eingaben und Navigation
+beim Größenwechsel erhalten. Der Preis ist ein zusätzlicher Klick für den
+Bereichswechsel. `wrap: false` behält feste Anordnungen bei.
+
 ## 11. Härtung im Betrieb
 
 Diese Festlegungen gelten ohne Schalter; wer sie ändern will, ändert Code und

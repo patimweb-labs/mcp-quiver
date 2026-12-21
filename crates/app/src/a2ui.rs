@@ -20,9 +20,10 @@ pub const FASSUNG: &str = "1.0";
 pub const KATALOG: &str = "https://weppelmann.de/quiver/a2ui/v1/catalog.json";
 /// Die Bausteine, die der Renderer zeichnet: der Basis-Katalog von A2UI und
 /// die Quiver-Erweiterungen (Table, Chart, Stat, Chip, Progress, Avatar).
-pub const ARTEN: [&str; 34] = [
+pub const ARTEN: [&str; 36] = [
     "Column",
     "Row",
+    "Grid",
     "List",
     "Card",
     "Tabs",
@@ -49,6 +50,7 @@ pub const ARTEN: [&str; 34] = [
     "NavItem",
     "Badge",
     "Alert",
+    "EmptyState",
     "Accordion",
     "KeyValue",
     "Timeline",

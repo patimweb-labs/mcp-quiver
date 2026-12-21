@@ -13,6 +13,7 @@ mod diagramm;
 mod eingabe;
 mod layout;
 mod mehr;
+mod raster;
 mod tabelle;
 
 use quiver_oberflaeche::egui;
@@ -155,7 +156,7 @@ impl Zeichner<'_> {
         ui.push_id((id, lage.bereich), |ui| match b.art.as_str() {
             "Column" => self.spalte(ui, &b, lage),
             "Row" => self.zeile(ui, &b, lage),
-            "List" => self.liste(ui, &b, lage),
+            "List" | "Grid" => self.liste(ui, &b, lage),
             "Card" => self.karte(ui, &b, lage),
             "Tabs" => self.reiter(ui, &b, lage),
             "Modal" => self.dialog(ui, &b, lage),
@@ -179,6 +180,7 @@ impl Zeichner<'_> {
             "Gauge" => self.gauge(ui, &b, lage),
             "NavItem" => self.nav_item(ui, &b, lage),
             "Badge" => self.badge(ui, &b, lage),
+            "EmptyState" => self.leerzustand(ui, &b, lage),
             "Alert" => self.alert(ui, &b, lage),
             "Accordion" => self.accordion(ui, &b, lage),
             "KeyValue" => self.key_value(ui, &b, lage),

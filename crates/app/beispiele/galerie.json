@@ -571,7 +571,8 @@
       },
       {
         "id": "kennzahlen",
-        "component": "Row",
+        "component": "Grid",
+        "minColumnWidth": "sm",
         "gap": "md",
         "children": [
           "k1",
@@ -1359,8 +1360,16 @@
           "personenKarte",
           "hbarKarte",
           "linieKarte",
-          "kartenVarianten"
+          "kartenVarianten",
+          "keineTreffer"
         ]
+      },
+      {
+        "id": "keineTreffer",
+        "component": "EmptyState",
+        "kind": "noResults",
+        "title": "Keine Treffer",
+        "description": "Probiere einen anderen Suchbegriff."
       },
       {
         "id": "personenKarte",

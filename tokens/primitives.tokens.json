@@ -279,6 +279,11 @@
     "inhalt-max": {
       "$value": "1100px"
     },
+    "app-column-sm": { "$value": "192px" },
+    "app-column-md": { "$value": "288px" },
+    "app-column-lg": { "$value": "350px" },
+    "app-pane-min": { "$value": "128px" },
+    "app-table-column": { "$value": "128px" },
     "dialog": {
       "$value": "576px"
     }

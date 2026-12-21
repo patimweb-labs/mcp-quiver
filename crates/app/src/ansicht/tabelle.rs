@@ -49,7 +49,6 @@ fn formatiert(wert: &Value, format: &str) -> String {
 
 impl Zeichner<'_> {
     pub(super) fn tabelle(&mut self, ui: &mut egui::Ui, b: &Baustein, lage: Lage<'_>) {
-        let f = self.f;
         let Some(pfad) = self.bindung(b, "rows", lage.bereich) else {
             return;
         };
@@ -97,7 +96,29 @@ impl Zeichner<'_> {
         if spalten.is_empty() {
             return;
         }
-        let anzahl = a2ui::holen(self.daten, &pfad)
+        let minimum = thema::SIZE_APP_TABLE_COLUMN * spalten.len() as f32;
+        if minimum > ui.available_width() {
+            egui::ScrollArea::horizontal()
+                .id_salt(("tabelle", &b.id, lage.bereich))
+                .show(ui, |ui| {
+                    ui.set_width(minimum);
+                    self.tabelleninhalt(ui, b, lage, &pfad, &spalten);
+                });
+        } else {
+            self.tabelleninhalt(ui, b, lage, &pfad, &spalten);
+        }
+    }
+
+    fn tabelleninhalt(
+        &mut self,
+        ui: &mut egui::Ui,
+        b: &Baustein,
+        lage: Lage<'_>,
+        pfad: &str,
+        spalten: &[Spalte],
+    ) {
+        let f = self.f;
+        let anzahl = a2ui::holen(self.daten, pfad)
             .as_array()
             .map_or(0, Vec::len)
             .min(ZEILEN_MAX);
