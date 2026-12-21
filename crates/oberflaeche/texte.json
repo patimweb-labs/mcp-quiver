@@ -1406,5 +1406,89 @@
   "apps.offen": {
     "de": "offen",
     "en": "open"
+  },
+  "nav.uebersicht": {
+    "de": "Übersicht",
+    "en": "Overview"
+  },
+  "tools.suche": {
+    "de": "Tools suchen · Mod+K",
+    "en": "Search tools · Mod+K"
+  },
+  "tools.reset": {
+    "de": "Keine Treffer · Filter zurücksetzen",
+    "en": "No results · Reset filters"
+  },
+  "tools.favorit": {
+    "de": "Favorit",
+    "en": "Favorite"
+  },
+  "tools.favoriten": {
+    "de": "Favoriten",
+    "en": "Favorites"
+  },
+  "tools.bedarf": {
+    "de": "Handlungsbedarf",
+    "en": "Needs attention"
+  },
+  "tools.aus_filter": {
+    "de": "Aus",
+    "en": "Off"
+  },
+  "tools.kompakt": {
+    "de": "Kompakt",
+    "en": "Compact"
+  },
+  "tools.protokoll": {
+    "de": "Aufrufe",
+    "en": "Calls"
+  },
+  "tools.eins": {
+    "de": "Läuft · 1 Tool",
+    "en": "Running · 1 tool"
+  },
+  "tools.eins_anzeigen": {
+    "de": "1 Tool anzeigen",
+    "en": "Show 1 tool"
+  },
+  "start.sub": {
+    "de": "Verbindung, Tools und Aktivitäten auf diesem Gerät.",
+    "en": "Connection, tools and activity on this device."
+  },
+  "start.stand": {
+    "de": "Aktive Einträge {} / {} · Verbundene Agenten {} · Apps {}",
+    "en": "Running entries {} / {} · Connected agents {} · Apps {}"
+  },
+  "start.aktivitaet": {
+    "de": "Letzte Aufrufe",
+    "en": "Recent calls"
+  },
+  "start.kopie": {
+    "de": "Diagnose kopieren",
+    "en": "Copy diagnostics"
+  },
+  "start.export": {
+    "de": "Supportbericht speichern",
+    "en": "Save support report"
+  },
+  "start.datenschutz": {
+    "de": "Nur Version, Zustände und Anzahl. Ohne Namen, Adressen oder Inhalte.",
+    "en": "Version, states and counts only. No names, addresses or content."
+  },
+  "start.gespeichert": {
+    "de": "Supportbericht gespeichert",
+    "en": "Support report saved"
+  },
+  "agenten.rechte": {
+    "de": "Tool-Freigaben",
+    "en": "Tool permissions"
+  },
+  "agenten.alle": {
+    "de": "Alle aktuellen und zukünftigen Einträge",
+    "en": "All current and future entries"
+  },
+  "agenten.app": {
+    "de": "App · {} freigegebene Funktionen",
+    "en": "App · {} permitted functions"
   }
 }

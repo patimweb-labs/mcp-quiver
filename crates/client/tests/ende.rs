@@ -653,8 +653,14 @@ async fn abgeschalteter_eintrag_verschwindet_beim_agenten() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn eine_app_bekommt_einen_eigenen_agenten_mit_frischem_token() {
     let p = Pruefung::neu().await;
-    let erstes = p.kern.app_zugang("Mini-Mail").await.expect("Zugang");
-    let zweites = p.kern.app_zugang(" Mini-Mail ").await.expect("wieder");
+    let erstes = p
+        .kern
+        .app_zugang("mail", "Mini-Mail", Default::default())
+        .expect("Zugang");
+    let zweites = p
+        .kern
+        .app_zugang("mail", " Mini-Mail ", Default::default())
+        .expect("wieder");
     assert_ne!(erstes, zweites, "jedes Öffnen bringt ein neues Token");
     let agenten = p.kern.modell().borrow().agenten.clone();
     assert_eq!(agenten.len(), 1, "kein zweiter Agent für dieselbe App");
@@ -675,7 +681,18 @@ async fn eine_app_bekommt_einen_eigenen_agenten_mit_frischem_token() {
         }
     };
     assert_eq!(status(erstes).await, reqwest::StatusCode::UNAUTHORIZED);
-    assert_ne!(status(zweites).await, reqwest::StatusCode::UNAUTHORIZED);
+    assert_ne!(
+        status(zweites.clone()).await,
+        reqwest::StatusCode::UNAUTHORIZED
+    );
+    let anderes = p
+        .kern
+        .app_zugang("andere", "Mini-Mail", Default::default())
+        .unwrap();
+    assert_eq!(p.kern.modell().borrow().agenten.len(), 2);
+    p.kern.app_entziehen("mail");
+    assert_eq!(status(zweites).await, reqwest::StatusCode::UNAUTHORIZED);
+    assert_ne!(status(anderes).await, reqwest::StatusCode::UNAUTHORIZED);
 
     p.kern.beenden().await;
 }
@@ -967,4 +984,63 @@ async fn ohne_anmeldung_am_server_startet_kein_tool() {
     );
     assert!(!modell.abgelehnt, "nicht erreichbar ist nicht abgelehnt");
     zweiter.beenden().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn freigabe_gilt_fuer_liste_und_aufruf_auch_in_offenen_sitzungen() {
+    let p = Pruefung::neu().await;
+    let agent = eingebunden_mit_echo(&p).await;
+    let id = p.kern.modell().borrow().agenten[0].id.clone();
+    p.kern
+        .agent_auswahl(&id, Some(Default::default()))
+        .await
+        .unwrap();
+    let liste = agent.peer().list_tools(None).await.unwrap();
+    assert!(liste.tools.iter().all(|t| t.name.starts_with("quiver__")));
+    assert!(agent
+        .peer()
+        .call_tool(CallToolRequestParams::new("echo__echo"))
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("nicht freigegeben"));
+    p.kern
+        .agent_auswahl(&id, Some([EintragId::neu("echo")].into()))
+        .await
+        .unwrap();
+    assert!(agent
+        .peer()
+        .list_tools(None)
+        .await
+        .unwrap()
+        .tools
+        .iter()
+        .any(|t| t.name == "echo__echo"));
+    let token = p
+        .kern
+        .app_zugang("eins", "Echo", ["echo__echo".to_owned()].into())
+        .unwrap();
+    let (sender, _) = tokio::sync::mpsc::unbounded_channel();
+    let transport = StreamableHttpClientTransport::from_config(
+        StreamableHttpClientTransportConfig::with_uri(p.endpunkt()).auth_header(&token),
+    );
+    let app = Zeuge { meldungen: sender }.serve(transport).await.unwrap();
+    let liste = app.peer().list_tools(None).await.unwrap();
+    assert_eq!(liste.tools.len(), 1);
+    assert_eq!(liste.tools[0].name, "echo__echo");
+    assert!(app
+        .peer()
+        .call_tool(CallToolRequestParams::new("quiver__app_katalog"))
+        .await
+        .is_err());
+    let antwort = app
+        .peer()
+        .call_tool(
+            CallToolRequestParams::new("echo__echo")
+                .with_arguments(eingaben(json!({"text":"hallo"}))),
+        )
+        .await
+        .unwrap();
+    assert_eq!(text_aus(&antwort), "hallo");
+    p.kern.beenden().await;
 }

@@ -15,6 +15,16 @@ Installation per platform is in the [installation guide](installation.md).
 
 ## Start and tray
 
+On enrolled devices the **Overview** shows running entries, connected agents
+and the three most recent calls. Select an issue to open its entry, or launch
+an installed app directly.
+
+**Copy diagnostics** and **Save support report** provide the same local
+snapshot with the version, connection, endpoint and vault status, and counts.
+The report omits addresses, names, error messages and call contents. Quiver
+does not send it anywhere.
+
+
 After the first start the client sits in the tray; agents reach the tools at
 `http://127.0.0.1:8741/mcp`.
 
@@ -111,7 +121,18 @@ the token can be renewed at any time — the old one stops working immediately.
 Agents cannot switch tools off, sign in or trigger a setup. There is no tool
 for it.
 
+Under **Tool permissions**, clear **All current and future entries** for a
+paired agent. Uncheck any entries the agent should no longer use. **Save**
+applies the selection to open sessions too. With no entries selected, the
+built-in Quiver helpers remain available. Client-launched apps see only the
+tools listed in their package.
+
 ## The tools page
+
+**Mod+K** searches IDs, titles, descriptions and tool names. **Favorite**
+pins entries to the top and **Compact** collapses their details. Both settings
+persist locally. **Calls** opens the filtered protocol.
+
 
 Each card shows the entry, its state and what is missing. An entry can be
 switched off by the admin without being deleted (*Aktiv* in the editor or the

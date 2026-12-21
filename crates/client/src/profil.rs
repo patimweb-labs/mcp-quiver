@@ -23,6 +23,8 @@ pub struct Agent {
     /// Der Hash des Agent-Tokens (nie das Token selbst).
     #[serde(rename = "tokenHash", alias = "token_hash")]
     pub token_hash: String,
+    #[serde(default, rename = "access")]
+    pub zugriff: crate::Zugriff,
 }
 
 /// Der gespeicherte Stand.
@@ -265,6 +267,18 @@ fn zivil(tage: i64) -> (i64, u32, u32) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn alter_agent_startet_mit_allen_eintraegen_und_leere_auswahl_bleibt_leer() {
+        let mut a: Agent = serde_json::from_value(serde_json::json!({
+            "id": "test", "name": "Test", "tokenHash": ""
+        }))
+        .unwrap();
+        assert_eq!(a.zugriff, crate::Zugriff::Alle);
+        a.zugriff = crate::Zugriff::Auswahl(Default::default());
+        let neu: Agent = serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
+        assert_eq!(neu.zugriff, a.zugriff);
+    }
+
     fn ordner() -> PathBuf {
         // Zähler **und** Zeitstempel: zwei Tests im selben Prozess dürfen sich
         // niemals denselben Ordner teilen – sonst löscht einer dem anderen die
@@ -305,6 +319,7 @@ mod tests {
         profil.agenten.push(Agent {
             id: "a1".into(),
             name: "pi".into(),
+            zugriff: Default::default(),
             token_hash: "00".into(),
         });
         profil.protokoll_fuer_agenten = true;

@@ -30,7 +30,7 @@ pub fn startseite(modell: &Modell) -> Seite {
         | Verbindung::WartetAufBrowser { .. }
         | Verbindung::NeuAnmelden { .. }
         | Verbindung::AnmeldeFehler { .. } => Seite::Verbindung,
-        _ => Seite::Tools,
+        _ => Seite::Uebersicht,
     }
 }
 
@@ -82,6 +82,7 @@ pub fn zustand_ton(zustand: &EintragZustand) -> Ton {
 /// Text zeigt die Karte darunter (er kann lang sein).
 pub fn zustand_text(sprache: Sprache, zustand: &EintragZustand) -> String {
     match zustand {
+        EintragZustand::Laeuft { tools: 1 } => t(sprache, "tools.eins"),
         EintragZustand::Laeuft { tools } => tf(sprache, "tools.laeuft", &[tools]),
         EintragZustand::WartetAufWerte { felder } if !felder.is_empty() => {
             tf(sprache, "tools.wartet_mit", &[&felder.join(", ")])
@@ -324,6 +325,77 @@ pub fn laden_text(sprache: Sprache, zustand: &EintragZustand, anteil: Option<u8>
         }
         _ => zustand_text(sprache, zustand),
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolFilter {
+    #[default]
+    Alle,
+    Hinweis,
+    Aus,
+    Favoriten,
+}
+
+pub fn handlungsbedarf(e: &EintragSicht) -> bool {
+    !e.am_geraet_aus
+        && (matches!(
+            e.zustand,
+            EintragZustand::Fehler { .. } | EintragZustand::WartetAufWerte { .. }
+        ) || matches!(
+            e.anmeldung,
+            Some(
+                AnmeldeZustand::Abgemeldet
+                    | AnmeldeZustand::LaeuftAb { .. }
+                    | AnmeldeZustand::Fehler { .. }
+            )
+        ) || e.freigabe.is_some()
+            || e.nicht_installiert.is_some()
+            || e.nicht_fuer_system)
+}
+
+pub fn filtern(s: &crate::modell::Sicht) -> Vec<EintragSicht> {
+    let suche = s.suche.trim().to_lowercase();
+    let mut liste = sichtbare_eintraege(&s.modell.eintraege, s.nur_aktive);
+    liste.retain(|e| {
+        let passt = match s.tool_filter {
+            ToolFilter::Alle => true,
+            ToolFilter::Aus => e.am_geraet_aus,
+            ToolFilter::Hinweis => handlungsbedarf(e),
+            ToolFilter::Favoriten => s.favoriten.contains(e.id.als_str()),
+        };
+        passt
+            && (suche.is_empty()
+                || [e.id.als_str(), &e.titel, &e.beschreibung]
+                    .into_iter()
+                    .chain(e.tools.iter().map(String::as_str))
+                    .any(|x| x.to_lowercase().contains(&suche)))
+    });
+    liste.sort_by_key(|e| !s.favoriten.contains(e.id.als_str()));
+    liste
+}
+
+pub fn kennzahlen(m: &Modell) -> (usize, usize, usize) {
+    (
+        m.eintraege
+            .iter()
+            .filter(|e| !e.am_geraet_aus && matches!(e.zustand, EintragZustand::Laeuft { .. }))
+            .count(),
+        m.eintraege.len(),
+        m.agenten.iter().filter(|a| a.verbunden).count(),
+    )
+}
+
+/// Diagnose enthält nur feste Kategorien und Zähler, keine Meldungen oder Adressen.
+pub fn diagnose(m: &Modell) -> String {
+    let (aktiv, gesamt, verbunden) = kennzahlen(m);
+    let probleme = m.eintraege.iter().filter(|e| handlungsbedarf(e)).count();
+    format!(
+        "mcp-quiver {}\nserverConnected={}\nendpointConfigured={}\nvaultError={}\nentries={gesamt}\nrunning={aktiv}\nneedsAttention={probleme}\nconnectedAgents={verbunden}",
+        quiver_client::CLIENT_VERSION,
+        matches!(m.verbindung, Verbindung::Verbunden { .. }),
+        !m.endpunkt.is_empty(),
+        m.tresor_fehler.is_some()
+    )
 }
 
 /// Die Einträge, die der Filter „nur aktive“ durchlässt (Aufgabe 19).
@@ -1752,6 +1824,7 @@ mod tests {
             agenten: vec![AgentSicht {
                 id: "a1".into(),
                 name: "pi".into(),
+                zugriff: Default::default(),
                 verbunden: true,
             }],
             endpunkt: "http://127.0.0.1:8741/mcp".into(),
@@ -1831,13 +1904,13 @@ mod tests {
             startseite(&modell(Verbindung::NichtEingebunden)),
             Seite::Verbindung
         );
-        assert_eq!(startseite(&modell(verbunden())), Seite::Tools);
+        assert_eq!(startseite(&modell(verbunden())), Seite::Uebersicht);
         assert_eq!(
             startseite(&modell(Verbindung::Getrennt {
                 server: "http://x".into(),
                 fehler: "weg".into(),
             })),
-            Seite::Tools,
+            Seite::Uebersicht,
             "getrennt heißt nicht ungebunden"
         );
     }
@@ -1934,6 +2007,22 @@ mod tests {
     }
 
     /// Der Filter „nur aktive“ lässt abgeschaltete Karten weg (Aufgabe 19).
+    #[test]
+    fn suche_findet_werkzeuge_und_diagnose_bleibt_anonym() {
+        let mut m = modell(verbunden());
+        m.eintraege = vec![eintrag()];
+        m.eintraege[0].tools = vec!["MeinWerkzeug".into()];
+        let mut s = crate::modell::Sicht::neu(m, &Default::default());
+        s.suche = "  werkZEug ".into();
+        assert_eq!(filtern(&s).len(), 1);
+        s.tool_filter = ToolFilter::Favoriten;
+        assert!(filtern(&s).is_empty());
+        s.favoriten.insert("echo".into());
+        assert_eq!(filtern(&s).len(), 1);
+        let d = diagnose(&s.modell);
+        assert!(!d.contains("MeinWerkzeug") && !d.contains("http") && !d.contains("echo"));
+    }
+
     #[test]
     fn der_filter_nur_aktive_laesst_abgeschaltete_weg() {
         let mut aus = eintrag();
@@ -2861,6 +2950,7 @@ mod tests {
         m.agenten.push(AgentSicht {
             id: "a2".into(),
             name: "hermes".into(),
+            zugriff: Default::default(),
             verbunden: false,
         });
         assert_eq!(
@@ -2871,6 +2961,7 @@ mod tests {
         m.agenten.push(AgentSicht {
             id: "a3".into(),
             name: "claude".into(),
+            zugriff: Default::default(),
             verbunden: true,
         });
         assert!(

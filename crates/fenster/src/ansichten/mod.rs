@@ -11,6 +11,7 @@ pub mod kopf;
 pub mod protokoll;
 pub mod seitenleiste;
 pub mod tools;
+pub mod uebersicht;
 pub mod update;
 pub mod verbindung;
 

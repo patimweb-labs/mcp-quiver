@@ -504,6 +504,7 @@ fn modell(verbindung: Verbindung, eintraege: Vec<EintragSicht>) -> Modell {
         agenten: vec![AgentSicht {
             id: "a1".into(),
             name: "pi".into(),
+            zugriff: Default::default(),
             verbunden: true,
         }],
         endpunkt: ENDPUNKT.to_string(),
@@ -1200,9 +1201,12 @@ fn tools_seite_zeigt_drei_karten_mit_drei_zustaenden() {
     h.run();
     assert_eq!(
         h.state().0.sicht.seite,
-        Seite::Tools,
+        Seite::Uebersicht,
         "Startseite mit Server"
     );
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run();
+    assert_eq!(h.state().0.sicht.seite, Seite::Tools);
     for titel in ["Echo", "Dateien", "Microsoft 365"] {
         assert!(h.query_by_label(titel).is_some(), "{titel} fehlt");
     }
@@ -1226,6 +1230,9 @@ fn viele_felder_scrollen_und_speichern_bleibt_sichtbar() {
         (breite, hoehe),
     );
     h.run();
+    h.get_by_role_and_label(Role::Button, "Angaben ergänzen")
+        .scroll_to_me();
+    zur_ruhe(&mut h);
     h.get_by_role_and_label(Role::Button, "Angaben ergänzen")
         .click();
     h.run();
@@ -1935,6 +1942,32 @@ fn token_erneuern_fragt_nach() {
 }
 
 #[test]
+fn freigaben_werden_erst_beim_speichern_uebernommen() {
+    let mut h = fenster(
+        modell(verbunden(), eintraege()),
+        Some(Seite::Agenten),
+        Thema::Dunkel,
+        gross(),
+    );
+    h.run();
+    h.get_all_by_role_and_label(Role::Button, "Tool-Freigaben")
+        .next()
+        .unwrap()
+        .click();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Alle aktuellen und zukünftigen Einträge")
+        .click();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Echo").click();
+    h.run();
+    assert!(h.state().1.aktionen.borrow().is_empty());
+    h.get_by_role_and_label(Role::Button, "Speichern").click();
+    h.run();
+    assert!(h.state().1.aktionen.borrow().iter().any(|a| matches!(a,
+        Aktion::AgentAuswahl(id, Some(ids)) if id == "a1" && ids.len() == 2 && !ids.contains(&quiver_domain::EintragId::neu("echo")))));
+}
+
+#[test]
 fn agent_entfernen_fragt_nach() {
     let mut h = fenster(
         modell(verbunden(), Vec::new()),
@@ -1980,6 +2013,11 @@ fn hand_cursor_ueber_jedem_knopf_der_toolsseite() {
     let anzahl = h.query_all(By::new().role(Role::Button)).count();
     assert!(anzahl >= 8, "nur {anzahl} Knöpfe gefunden");
     for i in 0..anzahl {
+        h.query_all(By::new().role(Role::Button))
+            .nth(i)
+            .unwrap()
+            .scroll_to_me();
+        zur_ruhe(&mut h);
         let name = {
             let knoten = h
                 .query_all(By::new().role(Role::Button))
@@ -2411,6 +2449,7 @@ fn alle_seiten_in_allen_themes() {
     for thema in Thema::ALLE {
         for (name, seite) in [
             ("verbindung", Seite::Verbindung),
+            ("uebersicht", Seite::Uebersicht),
             ("tools", Seite::Tools),
             ("agenten", Seite::Agenten),
             ("protokoll", Seite::Protokoll),
@@ -3268,7 +3307,7 @@ fn leere_zugangsliste_sagt_das_und_der_eintrag_laeuft() {
     );
     h.run();
     // Ein Eintrag mit `mehrfach`, aber ohne Zugang, läuft trotzdem.
-    assert!(h.query_by_label("Läuft · 1 Tools").is_some());
+    assert!(h.query_by_label("Läuft · 1 Tool").is_some());
     assert!(h.query_by_label("Verbindungen (0)").is_some());
     h.get_by_role_and_label(Role::Button, "Verbindungen (0)")
         .click();
@@ -3526,6 +3565,9 @@ fn bildschirmfoto_der_zugaenge() {
             );
             zur_ruhe(&mut h);
             h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
+                .scroll_to_me();
+            zur_ruhe(&mut h);
+            h.get_by_role_and_label(Role::Button, "Verbindungen (2)")
                 .click();
             zur_ruhe(&mut h);
             h.get_all_by_role_and_label(Role::Button, "Bearbeiten")
@@ -3541,6 +3583,10 @@ fn bildschirmfoto_der_zugaenge() {
                 groesse.px,
                 h.state().0.sicht.dialog
             );
+            // Für die Prüfung der Oberkante die Liste hinter dem Dialog zurückscrollen.
+            h.get_by_role_and_label(Role::Button, "Exportieren")
+                .scroll_to_me();
+            zur_ruhe(&mut h);
             nichts_ragt_heraus(&h, groesse.masse.0, "zugaenge");
             foto(&mut h, &ziel, "zugaenge", thema, groesse.px);
         }

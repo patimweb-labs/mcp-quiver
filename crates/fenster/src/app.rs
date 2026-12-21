@@ -62,9 +62,16 @@ pub trait KernZugang {
     fn tools_aktualisieren(&self) -> anyhow::Result<()> {
         Ok(())
     }
+    /// Den flüchtigen Zugang der beendeten App zurücknehmen.
+    fn app_entziehen(&self, _id: &str) {}
     /// Zugang für eine Quiver-App, die das Fenster öffnet: ein frisches Token
     /// für den Agenten „App · <Name>“. Standard: keiner (Attrappen).
-    fn app_zugang(&self, _app_name: &str) -> anyhow::Result<String> {
+    fn app_zugang(
+        &self,
+        _id: &str,
+        _app_name: &str,
+        _tools: std::collections::BTreeSet<String>,
+    ) -> anyhow::Result<String> {
         anyhow::bail!("kein Kern")
     }
 }
@@ -72,22 +79,32 @@ pub trait KernZugang {
 /// Eine Anweisung des Fensters an den Kern.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Aktion {
+    Diagnose,
     /// Hinter „Weiter“: welche Anmeldewege bietet dieser Server?
-    Anmeldewege { server: String },
+    Anmeldewege {
+        server: String,
+    },
     /// Mit Microsoft anmelden: der Client öffnet die Seite des Servers und
     /// wartet auf genau eine Antwort auf `127.0.0.1` (Aufgabe 22).
-    AnmeldenMicrosoft { server: String },
+    AnmeldenMicrosoft {
+        server: String,
+    },
     /// Eine laufende Browser-Anmeldung abbrechen (Knopf „Abbrechen“).
     AnmeldungAbbrechen,
     /// Ohne Entra: eine Anmeldung beim Admin anfragen (Aufgabe 40). Der Client
     /// zeigt danach den Code und wartet auf die Bestätigung.
-    AnfrageStellen { server: String },
+    AnfrageStellen {
+        server: String,
+    },
     /// Die laufende Anfrage abbrechen (Knopf „Abbrechen“).
     AnfrageAbbrechen,
     /// Die Anmeldeseite erneut im Standardbrowser öffnen.
     BrowserOeffnen(String),
     /// Gerät mit Server-Adresse und Einmal-Code einbinden.
-    Einbinden { server: String, code: String },
+    Einbinden {
+        server: String,
+        code: String,
+    },
     /// Gerät abmelden (Token weg, nichts läuft mehr).
     Abmelden,
     /// Werte eines Eintrags setzen; leere Geheimnisse bleiben unverändert.
@@ -97,23 +114,39 @@ pub enum Aktion {
         geheim: Werte,
     },
     /// Einen Agenten koppeln; das Token kommt als [`Meldung::Token`] zurück.
-    AgentKoppeln { name: String },
+    AgentKoppeln {
+        name: String,
+    },
     /// Ein neues Token für einen gekoppelten Agenten; es kommt wie beim
     /// Koppeln als [`Meldung::Token`] zurück.
-    AgentTokenErneuern { id: String },
+    AgentTokenErneuern {
+        id: String,
+    },
     /// Einem Agenten den Zugang nehmen.
-    AgentEntfernen { id: String },
+    AgentEntfernen {
+        id: String,
+    },
+    /// Agenten-ID und erlaubte Einträge. None schließt künftige Einträge ein.
+    AgentAuswahl(String, Option<std::collections::BTreeSet<EintragId>>),
     /// Die Anmeldung eines Eintrags im Browser starten (nie ein Agent).
-    EintragAnmelden { eintrag: EintragId },
+    EintragAnmelden {
+        eintrag: EintragId,
+    },
     /// Die Anmeldung eines Eintrags **erneut prüfen** („Erneut prüfen“,
     /// Aufgabe 35, §5): derselbe Status-Befehl wie beim Nachsehen im
     /// Hintergrund, ohne Browser und ohne Ablauf.
-    AnmeldungPruefen { eintrag: EintragId },
+    AnmeldungPruefen {
+        eintrag: EintragId,
+    },
     /// Die Anmeldung eines Eintrags beenden (nach der Rückfrage im Dialog).
-    EintragAbmelden { eintrag: EintragId },
+    EintragAbmelden {
+        eintrag: EintragId,
+    },
     /// Die Einrichtung eines Eintrags im Browser starten (Aufgabe 11): das
     /// Tool öffnet seine Seite selbst, ein Agent löst sie nie aus.
-    EintragEinrichten { eintrag: EintragId },
+    EintragEinrichten {
+        eintrag: EintragId,
+    },
     /// **„Verbindung testen“** (Aufgabe 42): den Zugang mit den Werten im
     /// Formular prüfen – dasselbe Programm, dieselbe Umgebung wie beim Start.
     /// `zugang: None` heißt: der Eintrag selbst (ohne Zugangsliste).
@@ -139,7 +172,10 @@ pub enum Aktion {
         geheim: Werte,
     },
     /// Einen Zugang samt seiner Geheimnisse entfernen.
-    ZugangLoeschen { eintrag: EintragId, name: String },
+    ZugangLoeschen {
+        eintrag: EintragId,
+        name: String,
+    },
     /// Ein einzelnes Geheimnis eines Zugangs entfernen – etwa das
     /// Anmelde-Passwort, nachdem der Schlüssel eingerichtet ist.
     ZugangGeheimLoeschen {
@@ -155,7 +191,9 @@ pub enum Aktion {
     },
     /// Eine Sicherung prüfen: der Kern antwortet mit
     /// [`Meldung::EinstellungenVorschau`].
-    EinstellungenPruefen { pfad: PathBuf },
+    EinstellungenPruefen {
+        pfad: PathBuf,
+    },
     /// Eine geprüfte Sicherung übernehmen.
     EinstellungenImportieren {
         pfad: PathBuf,
@@ -168,24 +206,35 @@ pub enum Aktion {
     /// „Erneut versuchen“ auf einer Karte (Nachtrag zu Aufgabe 37): den
     /// Eintrag neu starten; ein Programm, das nicht geladen werden konnte,
     /// wird dabei erneut geholt.
-    EintragNeuVersuchen { eintrag: EintragId },
+    EintragNeuVersuchen {
+        eintrag: EintragId,
+    },
     /// Einen Eintrag auf **diesem** Gerät abschalten oder wieder einschalten
     /// (Aufgabe 19). Aus beendet den Prozess, an startet ihn sofort.
-    EintragSchalten { eintrag: EintragId, an: bool },
+    EintragSchalten {
+        eintrag: EintragId,
+        an: bool,
+    },
     /// Das Protokoll leeren — Speicher und Dateien (Aufgabe 17).
     ProtokollLeeren,
     /// Dürfen Agenten Inhalte im Protokoll sehen? Wird in `state.json`
     /// gespeichert (Aufgabe 17).
-    ProtokollFuerAgenten { an: bool },
+    ProtokollFuerAgenten {
+        an: bool,
+    },
     /// Anonyme Nutzungsstatistik senden? Wird in `state.json` gespeichert
     /// (Aufgabe 41); die Vorgabe der Firma geht vor.
-    Nutzungsstatistik { an: bool },
+    Nutzungsstatistik {
+        an: bool,
+    },
     /// Der Tresor ist nicht lesbar: mit einem leeren beginnen (Paket 3). Die
     /// alten Dateien bleiben als `.broken-<time>` liegen.
     TresorNeuBeginnen,
     /// Eine laufende Einrichtung abbrechen (Paket 3): der Prozess endet, der
     /// Zustand geht zurück auf „Bereit“.
-    EinrichtungAbbrechen { eintrag: EintragId },
+    EinrichtungAbbrechen {
+        eintrag: EintragId,
+    },
     /// Beim Server nach einer neuen Version fragen (Aufgabe 34).
     UpdatePruefen,
     /// Das angebotene Update laden, prüfen und einspielen (Aufgabe 39).
@@ -193,27 +242,45 @@ pub enum Aktion {
     /// „Diesem Programm vertrauen“ nach der Rückfrage: genau diese Prüfsumme
     /// im Profil bestätigen. Nur das Fenster kann das – der Server und der
     /// MCP-Endpunkt haben keinen Weg dorthin.
-    ProgrammVertrauen { eintrag: EintragId },
+    ProgrammVertrauen {
+        eintrag: EintragId,
+    },
     /// „Diesem Befehl vertrauen“ nach der Rückfrage: den Fingerabdruck
     /// bestätigen, der auf der Karte stand.
-    BefehlVertrauen { eintrag: EintragId },
+    BefehlVertrauen {
+        eintrag: EintragId,
+    },
     /// Eine Quiver-App als eigenes Fenster öffnen. Das Fenster holt dafür
     /// beim Kern ein frisches Token (Agent „App · <Name>“).
-    AppOeffnen { id: String },
+    AppOeffnen {
+        id: String,
+    },
     /// Eine App-Datei wählen (oder `Sicht.datei`) und installieren.
     AppHinzufuegen,
     /// Den Eintrag im Startmenü anlegen (`quiver --app <id>`).
-    AppInsStartmenue { id: String },
+    AppInsStartmenue {
+        id: String,
+    },
     /// Den Ordner der App im Dateimanager zeigen.
-    AppOrdnerOeffnen { id: String },
+    AppOrdnerOeffnen {
+        id: String,
+    },
     /// Ablage und Startmenü-Eintrag entfernen.
-    AppEntfernen { id: String },
+    AppEntfernen {
+        id: String,
+    },
 }
 
 /// Ein Bild: Kopf, Navigation, Seite, Dialog. Gibt die Aktionen zurück, die
 /// aus den Eingaben dieses Bildes folgen.
 pub fn render(ui: &mut egui::Ui, sicht: &mut Sicht) -> Vec<Aktion> {
     let mut aktionen = Vec::new();
+    if sicht.dialog == crate::modell::Dialog::Keiner
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K))
+    {
+        sicht.seite = Seite::Tools;
+        ui.memory_mut(|m| m.request_focus(egui::Id::unique("tools-suche")));
+    }
     ansichten::kopf::zeigen(ui, sicht);
     ansichten::seitenleiste::zeigen(ui, sicht);
     egui::CentralPanel::default()
@@ -222,6 +289,7 @@ pub fn render(ui: &mut egui::Ui, sicht: &mut Sicht) -> Vec<Aktion> {
         .frame(egui::Frame::new().fill(sicht.thema.farben().bg_canvas))
         .show(ui, |ui| match sicht.seite {
             Seite::Verbindung => ansichten::verbindung::zeigen(ui, sicht, &mut aktionen),
+            Seite::Uebersicht => ansichten::uebersicht::zeigen(ui, sicht, &mut aktionen),
             Seite::Tools => ansichten::tools::zeigen(ui, sicht, &mut aktionen),
             Seite::Apps => ansichten::apps::zeigen(ui, sicht, &mut aktionen),
             Seite::Agenten => ansichten::agenten::zeigen(ui, sicht, &mut aktionen),
@@ -567,6 +635,16 @@ impl<K: KernZugang> Fenster<K> {
     /// nur wenn sie offen ist und nur, wenn sich Zähler oder Filter geändert
     /// haben. Hat der User gescrollt, bleibt die Liste stehen.
     fn protokoll_nachladen(&mut self) {
+        if self.sicht.seite == Seite::Uebersicht {
+            let stand = self.kern.protokoll_stand();
+            if self.sicht.letzte_version != Some(stand) {
+                self.sicht.letzte = self.kern.protokoll(&quiver_client::protokoll::Filter {
+                    anzahl: Some(3),
+                    ..Default::default()
+                });
+                self.sicht.letzte_version = Some(stand);
+            }
+        }
         if self.sicht.seite != Seite::Protokoll {
             return;
         }
@@ -637,6 +715,25 @@ impl<K: KernZugang> Fenster<K> {
             // `OpenUrl` aus), nicht am Kern. Damit braucht es keine weitere
             // Abhängigkeit.
             match &aktion {
+                Aktion::Diagnose => {
+                    if let Some(pfad) = self.sicht.datei.take().or_else(|| {
+                        rfd::FileDialog::new()
+                            .set_file_name("quiver-diagnose.txt")
+                            .save_file()
+                    }) {
+                        match quiver_client::rechte::schreiben_atomar(
+                            &pfad,
+                            crate::logik::diagnose(&self.sicht.modell).as_bytes(),
+                        ) {
+                            Ok(()) => {
+                                self.sicht.ergebnis =
+                                    Some(crate::texte::t(self.sicht.sprache, "start.gespeichert"))
+                            }
+                            Err(e) => self.sicht.hinweis = Some(e.to_string()),
+                        }
+                    }
+                    continue;
+                }
                 // Weglegen und Beenden gehören dem Fenster, nicht dem Kern (#96).
                 Aktion::InDenTray => {
                     self.weglegen(ui.ctx());
@@ -680,7 +777,10 @@ impl<K: KernZugang> Fenster<K> {
         if self.profil.is_none() {
             return;
         }
-        if self.sicht.seite != Seite::Apps {
+        for id in self.apps.beendete() {
+            self.kern.app_entziehen(&id);
+        }
+        if !matches!(self.sicht.seite, Seite::Apps | Seite::Uebersicht) {
             self.apps_veraltet = true;
             return;
         }
@@ -720,12 +820,17 @@ impl<K: KernZugang> Fenster<K> {
             } else {
                 Some(
                     self.kern
-                        .app_zugang(&app.datei.name)
+                        .app_zugang(
+                            id,
+                            &app.datei.name,
+                            app.datei.tools.iter().map(|w| w.name.clone()).collect(),
+                        )
                         .map_err(|e| format!("{e:#}"))?,
                 )
             };
             self.apps
                 .starten(id, &self.sicht.modell.endpunkt, token.as_deref())
+                .inspect_err(|_| self.kern.app_entziehen(id))
         });
         if let Err(fehler) = ergebnis {
             self.sicht.hinweis = Some(fehler);
@@ -765,6 +870,7 @@ impl<K: KernZugang> Fenster<K> {
                                 None,
                                 verknuepfung::Start::UeberClient,
                             )?;
+                            self.kern.app_entziehen(&app.datei.id);
                             Ok(Some(crate::texte::tf(
                                 sprache,
                                 "apps.hinzugefuegt",
@@ -797,6 +903,7 @@ impl<K: KernZugang> Fenster<K> {
             }
             Aktion::AppEntfernen { id } => {
                 let name = name_von(&id);
+                self.kern.app_entziehen(&id);
                 verknuepfung::entfernen(&id)
                     .map(|()| Some(crate::texte::tf(sprache, "apps.entfernt", &[&name])))
             }

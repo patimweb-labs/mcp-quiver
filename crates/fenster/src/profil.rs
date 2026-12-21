@@ -23,6 +23,14 @@ const DATEI: &str = quiver_client::migration::UI;
 /// stehen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Einstellungen {
+    #[serde(
+        default,
+        rename = "favorites",
+        skip_serializing_if = "std::collections::BTreeSet::is_empty"
+    )]
+    pub favoriten: std::collections::BTreeSet<String>,
+    #[serde(default, rename = "compact")]
+    pub kompakt: bool,
     /// `dark`, `light` oder `mono`.
     #[serde(rename = "theme", alias = "thema", default)]
     pub thema: String,
@@ -53,6 +61,8 @@ impl Einstellungen {
             sprache: sprache.code().to_string(),
             dismissed_update_version: None,
             close_hint_shown: false,
+            favoriten: Default::default(),
+            kompakt: false,
         }
     }
 
@@ -113,9 +123,12 @@ mod tests {
     fn rundlauf() {
         let ordner = ordner();
         assert_eq!(Einstellungen::laden(&ordner), Einstellungen::default());
-        let e = Einstellungen::neu(Thema::Mono, Sprache::En);
+        let mut e = Einstellungen::neu(Thema::Mono, Sprache::En);
+        e.kompakt = true;
+        e.favoriten.insert("mail".to_string());
         e.speichern(&ordner).expect("schreibbar");
         let zurueck = Einstellungen::laden(&ordner);
+        assert_eq!(zurueck, e);
         assert_eq!(zurueck.thema(), Thema::Mono);
         assert_eq!(zurueck.sprache(), Sprache::En);
         std::fs::remove_dir_all(&ordner).ok();

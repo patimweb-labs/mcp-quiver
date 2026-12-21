@@ -127,13 +127,17 @@ impl KernZugang for EchterKern {
         self.kern.tools_aktualisieren()
     }
 
-    fn app_zugang(&self, app_name: &str) -> anyhow::Result<String> {
-        // Kurz: Hash bilden und den Stand speichern. Der Aufruf kommt aus dem
-        // Fenster-Faden, nicht aus der Laufzeit des Kerns.
-        let kern = self.kern.clone();
-        let name = app_name.to_string();
-        self.laufzeit
-            .block_on(async move { kern.app_zugang(&name).await })
+    fn app_zugang(
+        &self,
+        id: &str,
+        name: &str,
+        tools: std::collections::BTreeSet<String>,
+    ) -> anyhow::Result<String> {
+        self.kern.app_zugang(id, name, tools)
+    }
+
+    fn app_entziehen(&self, id: &str) {
+        self.kern.app_entziehen(id);
     }
 
     fn ausfuehren(&self, aktion: Aktion) {
@@ -191,6 +195,8 @@ impl KernZugang for EchterKern {
                             .push(Meldung::Token { name, token });
                     })
                 }
+                Aktion::Diagnose => Ok(()),
+                Aktion::AgentAuswahl(id, auswahl) => kern.agent_auswahl(&id, auswahl).await,
                 Aktion::AgentEntfernen { id } => kern.agent_entfernen(&id).await,
                 Aktion::EintragAnmelden { eintrag } => kern.anmelden(&eintrag).await,
                 Aktion::AnmeldungPruefen { eintrag } => kern.anmeldung_pruefen(&eintrag).await,

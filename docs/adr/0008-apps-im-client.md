@@ -30,7 +30,9 @@ Agenten koppeln und das Token hinterlegen, und ein Token lag auf der Platte.
    unter macOS mit dem weggelegten Client aus Dock und Cmd+Tab.
 3. **Die Anmeldung übernimmt der Client.** Beim Öffnen holt das Fenster beim
    Kern ein frisches Token für den Agenten „App · <Name>“
-   (`Kern::app_zugang`); gespeichert wird wie bei jedem Agenten nur der Hash.
+   (`Kern::app_zugang`). Der Hash bleibt nur im Arbeitsspeicher. Die App-ID
+   trennt auch gleichnamige Apps. Der Endpunkt prüft die vollständigen
+   Tool-Namen beim Auflisten und Aufrufen.
    Der Prozess der App bekommt Adresse und Token über **stdin** – nicht als
    Argument und nicht in der Umgebung, die andere Prozesse lesen können. Die
    App ruft Tools über den normalen MCP-Endpunkt auf – mit Herkunftsprüfung,
@@ -46,8 +48,8 @@ Agenten koppeln und das Token hinterlegen, und ein Token lag auf der Platte.
 
 ## Preis
 
-- Ein App-Agent sieht alle Tools des Nutzers; an die Freigabeliste hält sich
-  nur die Laufzeit. Der Endpunkt sollte die Liste je Agent prüfen (offen).
+- Nach jedem Neustart muss der Client einen neuen App-Zugang erzeugen.
+  Entfernen oder Ersetzen einer App entzieht dem alten Prozess den Zugang.
 - `crates/fenster` hängt an `crates/app` und damit an einem zweiten
   MCP-Client (rmcp, über HTTP zum eigenen Endpunkt). Dafür bleibt der Weg der
   Aufrufe derselbe wie bei jedem Agenten.

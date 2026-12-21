@@ -41,6 +41,8 @@ pub mod migration;
 mod netz;
 pub mod nutzung;
 mod profil;
+mod zugriff;
+pub use zugriff::Zugriff;
 pub mod protokoll;
 pub mod rechte;
 pub mod schluesselspeicher;
@@ -355,6 +357,8 @@ pub struct ZugaengeSicht {
 /// Ein gekoppelter Agent, wie ihn das Fenster zeigt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentSicht {
+    #[serde(default)]
+    pub zugriff: Zugriff,
     pub id: String,
     pub name: String,
     /// Der Agent hat gerade eine offene Sitzung am Endpunkt.
@@ -742,6 +746,7 @@ impl Stand {
                 .agenten
                 .iter()
                 .map(|agent| AgentSicht {
+                    zugriff: agent.zugriff.clone(),
                     id: agent.id.clone(),
                     name: agent.name.clone(),
                     verbunden: verbunden.contains(&agent.id),
@@ -780,7 +785,12 @@ impl Stand {
                 .iter()
                 .map(|(id, liste)| (id.als_str().to_string(), liste.clone()))
                 .collect(),
-            agenten: self.agenten.clone(),
+            agenten: self
+                .agenten
+                .iter()
+                .filter(|a| !matches!(a.zugriff, Zugriff::App(_)))
+                .cloned()
+                .collect(),
             soll: Some(self.soll.clone()),
             protokoll_fuer_agenten: self.protokoll_fuer_agenten,
             usage_report: self.nutzungsstatistik,
@@ -3663,7 +3673,12 @@ impl Kern {
                 .map(|(id, liste)| (EintragId::neu(id.clone()), liste.clone()))
                 .collect(),
             zugang_geheim: BTreeMap::new(),
-            agenten: gespeichert.agenten.clone(),
+            agenten: gespeichert
+                .agenten
+                .iter()
+                .filter(|a| !a.name.starts_with("App · ") && !a.id.starts_with("app:"))
+                .cloned()
+                .collect(),
             soll: gespeichert
                 .soll
                 .clone()
@@ -5151,88 +5166,6 @@ impl Kern {
         soll.eintrag
             .mehrfach
             .ok_or_else(|| anyhow::anyhow!("Eintrag {eintrag} führt keine Zugangsliste"))
-    }
-
-    /// Einen Agenten koppeln. Das Token kommt **einmal** zurück; gespeichert
-    /// wird nur sein Hash.
-    ///
-    /// Jeder Agent nur einmal: ein Name, den es schon gibt (ohne Groß-/
-    /// Kleinschreibung und ohne Leerzeichen am Rand), wird abgelehnt. Mehrere
-    /// *Sitzungen* desselben Agenten sind davon nicht betroffen – sie teilen
-    /// sich das eine Token.
-    pub async fn agent_koppeln(&self, name: &str) -> anyhow::Result<String> {
-        let name = name.trim();
-        if name.is_empty() {
-            anyhow::bail!("Name fehlt");
-        }
-        let vergeben = name_vergeben(&self.innen.stand().agenten, name);
-        if vergeben {
-            anyhow::bail!("Agent {name} ist schon gekoppelt");
-        }
-        let token = hilfen::token_erzeugen();
-        let id = hilfen::kennung_erzeugen();
-        {
-            let mut stand = self.innen.stand();
-            stand.agenten.push(profil::Agent {
-                id,
-                name: name.to_string(),
-                token_hash: hilfen::hash(&token),
-            });
-        }
-        self.innen.speichern();
-        self.innen.modell_schicken();
-        Ok(token)
-    }
-
-    /// Neues Token für einen gekoppelten Agenten. Das alte gilt sofort nicht
-    /// mehr: offene Sitzungen werden beim nächsten Aufruf mit 401 abgewiesen.
-    pub async fn agent_token_erneuern(&self, id: &str) -> anyhow::Result<String> {
-        let token = hilfen::token_erzeugen();
-        let hash = hilfen::hash(&token);
-        {
-            let mut stand = self.innen.stand();
-            let agent = stand
-                .agenten
-                .iter_mut()
-                .find(|agent| agent.id == id)
-                .ok_or_else(|| anyhow::anyhow!("Agent {id} ist nicht gekoppelt"))?;
-            agent.token_hash = hash;
-        }
-        self.innen.speichern();
-        self.innen.modell_schicken();
-        Ok(token)
-    }
-
-    /// Zugang für eine Quiver-App, die der Client selbst öffnet: ein Agent
-    /// „App · <Name>“, bei jedem Öffnen mit frischem Token. Das Token lebt nur
-    /// im Speicher des Fensters – gespeichert wird wie immer nur der Hash, und
-    /// in der Agentenliste steht sichtbar, welche App Zugang hat.
-    pub async fn app_zugang(&self, app_name: &str) -> anyhow::Result<String> {
-        let name = format!("App · {}", app_name.trim());
-        let vorhanden = {
-            let stand = self.innen.stand();
-            let schluessel = name.trim().to_lowercase();
-            stand
-                .agenten
-                .iter()
-                .find(|agent| agent.name.trim().to_lowercase() == schluessel)
-                .map(|agent| agent.id.clone())
-        };
-        match vorhanden {
-            Some(id) => self.agent_token_erneuern(&id).await,
-            None => self.agent_koppeln(&name).await,
-        }
-    }
-
-    /// Einem Agenten den Zugang nehmen.
-    pub async fn agent_entfernen(&self, id: &str) -> anyhow::Result<()> {
-        {
-            let mut stand = self.innen.stand();
-            stand.agenten.retain(|agent| agent.id != id);
-        }
-        self.innen.speichern();
-        self.innen.modell_schicken();
-        Ok(())
     }
 
     // ------------------------------------------------------------ Updates

@@ -16,6 +16,18 @@ was privat bleibt. Die Installation je Plattform steht in der
 
 ## Start und Tray
 
+Auf eingebundenen Geräten zeigt die **Übersicht** laufende Einträge, verbundene
+Agenten und die letzten drei Aufrufe. Ein Klick unter **Handlungsbedarf** öffnet
+den passenden Eintrag. Installierte Apps lassen sich direkt starten.
+
+**Diagnose kopieren** und **Supportbericht speichern** liefern dieselbe lokale
+Momentaufnahme mit Version, Verbindung, Endpunkt- und Tresorstatus sowie
+Zählern. Der Bericht enthält keine Adressen, Namen, Fehlermeldungen oder
+Aufrufinhalte. Quiver verschickt ihn nicht.
+
+![Übersicht](bilder/fenster-dark-uebersicht-800.png)
+
+
 Nach dem ersten Start sitzt der Client im Tray; Agenten erreichen die Tools
 unter `http://127.0.0.1:8741/mcp`.
 
@@ -117,7 +129,19 @@ nicht mehr.
 Agenten können nichts abschalten, sich nicht anmelden und keine Einrichtung
 auslösen. Dafür gibt es kein Werkzeug.
 
+Mit **Tool-Freigaben** kannst du je Agent die Option **Alle aktuellen und
+zukünftigen Einträge** abwählen. Entferne die Haken bei den Einträgen, die der
+Agent nicht verwenden soll. Nach **Speichern** gelten die Rechte auch für
+offene Sitzungen. Ohne Haken bleiben die eingebauten Quiver-Hilfen verfügbar.
+Vom Client gestartete Apps sehen nur die in ihrer Datei aufgeführten Tools.
+
 ## Die Tools-Seite
+
+**Mod+K** öffnet die Suche nach Kennung, Titel, Beschreibung und Tool-Namen.
+**Favorit** verschiebt einen Eintrag nach oben, **Kompakt** zeigt zunächst nur
+die Kurzfassung. Beide Einstellungen bleiben lokal erhalten. **Aufrufe** öffnet
+das gefilterte Protokoll.
+
 
 Jede Karte zeigt den Eintrag, seinen Zustand und was fehlt. Auf der Admin-Seite
 lässt sich ein Eintrag abschalten, ohne ihn zu löschen (*Aktiv* im

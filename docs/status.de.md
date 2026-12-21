@@ -31,8 +31,8 @@ bekannter Lücken und bewusster Cheats steht in [offen.md](offen.md).
   Arbeitsplatz.
 - **Kein Flatpak, keine Mobil-Apps, keine WASM-Laufzeit.** Das Datenmodell hält
   Platz für WASM; umgesetzt ist es nicht.
-- **Noch keine Tool-Filterung je Agent.** Jeder gekoppelte Agent sieht alle
-  Tools, die das Gerät ausführen darf.
+- **Agentenrechte gelten je Eintrag.** Einzelne Funktionen eines Eintrags lassen
+  sich nur bei vom Client gestarteten Apps getrennt freigeben.
 - **Kein Export des Protokolls** — die JSONL-Dateien lassen sich von Hand lesen.
 - **Manche Agenten-Schnipsel sind ungeprüft.** Die Texte für OpenCode, GitHub
   Copilot und die Header-Form von Hermes stammen aus deren Dokumentation, nicht
