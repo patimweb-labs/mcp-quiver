@@ -8,6 +8,13 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.19.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.18.2...v0.19.0) (2026-12-21)
+
+
+### Neu
+
+* **app:** Quiver-Apps an schmale Fenster anpassen und Leerzustände ergänzen ([#110](https://github.com/patimweb-labs/mcp-quiver/issues/110)) ([3e7ed7c](https://github.com/patimweb-labs/mcp-quiver/commit/3e7ed7c4da305a9b906889e6131c307007d64d9b))
+
 ## [0.18.2](https://github.com/patimweb-labs/mcp-quiver/compare/v0.18.1...v0.18.2) (2026-12-15)
 
 
