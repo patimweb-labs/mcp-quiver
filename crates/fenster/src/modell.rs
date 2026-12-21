@@ -349,10 +349,17 @@ pub struct Eingaben {
 /// Rückmeldung des Kerns, die nicht im Modell steht (Fehler, frisches Token).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Meldung {
+    AppKatalog(u64, AppKatalog),
     /// Ein Agent wurde gekoppelt; das Token ist **einmal** sichtbar.
-    Token { name: String, token: String },
+    Token {
+        name: String,
+        token: String,
+    },
     /// Eine Sicherung ist geprüft: der Import-Dialog zeigt die Vorschau.
-    EinstellungenVorschau { pfad: PathBuf, vorschau: Vorschau },
+    EinstellungenVorschau {
+        pfad: PathBuf,
+        vorschau: Vorschau,
+    },
     /// Export oder Import sind durch: der Hinweis oben sagt, was geschah.
     EinstellungenFertig {
         importiert: bool,
@@ -439,6 +446,63 @@ pub struct Sicht {
     /// Die installierten Quiver-Apps – gelesen vom Fenster (Ablage der Apps),
     /// nie von der Ansicht.
     pub apps: Vec<AppKarte>,
+    pub katalog: AppKatalog,
+    pub katalog_anfrage: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppKatalog {
+    Leer,
+    Laedt,
+    Fertig(Vec<Angebot>),
+    Fehler,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Angebot {
+    pub id: String,
+    pub name: String,
+    pub beschreibung: String,
+    pub rechte: Vec<(String, quiver_app::paket::Modus)>,
+    pub paket: String,
+    pub(crate) lokal: Option<String>,
+    pub stand: PaketStand,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaketStand {
+    Neu,
+    Gleich,
+    Anders,
+}
+
+impl Angebot {
+    pub fn lesen(
+        roh: String,
+        lokal_lesen: impl FnOnce(&str) -> Result<Option<String>, String>,
+    ) -> Result<Self, String> {
+        let d = quiver_app::paket::lesen(&roh)?.datei;
+        let lokal = lokal_lesen(&d.id)?;
+        let stand = match lokal.as_deref() {
+            None => PaketStand::Neu,
+            Some(alt)
+                if serde_json::from_str::<serde_json::Value>(alt).ok()
+                    == serde_json::from_str(&roh).ok() =>
+            {
+                PaketStand::Gleich
+            }
+            _ => PaketStand::Anders,
+        };
+        Ok(Self {
+            id: d.id,
+            name: d.name,
+            beschreibung: d.description,
+            rechte: d.tools.into_iter().map(|w| (w.name, w.mode)).collect(),
+            paket: roh,
+            lokal,
+            stand,
+        })
+    }
 }
 
 /// Eine installierte Quiver-App, wie die Seite „Apps“ sie zeigt.
@@ -537,6 +601,8 @@ impl Sicht {
             geschlossener_update_fehler: None,
             schliessen_erklaert: einstellungen.close_hint_shown,
             apps: Vec::new(),
+            katalog: AppKatalog::Leer,
+            katalog_anfrage: 0,
         }
     }
 
@@ -603,6 +669,11 @@ impl Sicht {
     /// Eine Meldung des Kerns verarbeiten — reine Funktion über dem Modell.
     pub fn melden(&mut self, meldung: Meldung) {
         match meldung {
+            Meldung::AppKatalog(nr, katalog) => {
+                if nr == self.katalog_anfrage && matches!(self.katalog, AppKatalog::Laedt) {
+                    self.katalog = katalog;
+                }
+            }
             Meldung::Token { name, token } => self.dialog = Dialog::Token { name, token },
             Meldung::EinstellungenVorschau { pfad, vorschau } => {
                 self.dialog = Dialog::Import {
@@ -680,6 +751,10 @@ impl Sicht {
     pub fn modell_setzen(&mut self, neu: Modell) {
         if self.modell == neu {
             return;
+        }
+        if self.modell.verbindung != neu.verbindung {
+            self.katalog = AppKatalog::Leer;
+            self.katalog_anfrage += 1;
         }
         self.seite =
             logik::seite_nach_wechsel(&self.modell.verbindung, &neu.verbindung, self.seite);

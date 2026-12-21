@@ -5039,6 +5039,7 @@ dependencies = [
  "hyper-util",
  "jsonwebtoken",
  "libc",
+ "quiver-app",
  "quiver-bibliothek",
  "quiver-domain",
  "quiver-protocol",

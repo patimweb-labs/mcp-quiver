@@ -2657,3 +2657,35 @@ async fn vorschau_berechnet_den_verlust_ohne_den_satz_zu_aendern() {
     );
     assert_eq!(vorher, p.soll(&geraet.token).await);
 }
+
+#[tokio::test]
+async fn app_katalog_ist_nur_fuer_die_gruppen_des_geraets() {
+    let p = Pruefung::neu().await;
+    let geraet = p.aufbau().await;
+    let pfad = "/geraet/apps";
+    let token = Some(geraet.token.as_str());
+    assert_eq!(
+        p.anfrage("GET", pfad, None, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(p.anfrage("GET", pfad, token, None).await.1, json!([]));
+    let app: Value =
+        serde_json::from_str(include_str!("../../app/beispiele/galerie.json")).unwrap();
+    let datei = p.ordner.join("apps.json");
+    let angebot = json!({"groups":["team"], "app":app});
+    std::fs::write(
+        &datei,
+        json!([{"groups":["fremd"],"app":app},angebot]).to_string(),
+    )
+    .unwrap();
+    let (status, ergebnis) = p.anfrage("GET", pfad, token, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let liste: Vec<String> = als(&ergebnis);
+    assert_eq!(liste.len(), 1);
+    assert_eq!(serde_json::from_str::<Value>(&liste[0]).unwrap(), app);
+    std::fs::write(&datei, json!([angebot, angebot]).to_string()).unwrap();
+    assert_eq!(
+        p.anfrage("GET", pfad, token, None).await.0,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}

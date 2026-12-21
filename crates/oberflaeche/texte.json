@@ -1490,5 +1490,49 @@
   "agenten.app": {
     "de": "App · {} freigegebene Funktionen",
     "en": "App · {} permitted functions"
+  },
+  "apps.katalog": {
+    "de": "Serverkatalog laden",
+    "en": "Load server catalog"
+  },
+  "apps.laedt": {
+    "de": "Lade App-Katalog …",
+    "en": "Loading app catalog …"
+  },
+  "apps.keine": {
+    "de": "Keine Apps zugewiesen.",
+    "en": "No apps assigned."
+  },
+  "apps.fehler": {
+    "de": "App-Katalog nicht verfügbar. Server und Pakete prüfen.",
+    "en": "App catalog unavailable. Check the server and packages."
+  },
+  "apps.schreiben": {
+    "de": "Ändern · {}",
+    "en": "Modify · {}"
+  },
+  "apps.lesen": {
+    "de": "Lesen · {}",
+    "en": "Read · {}"
+  },
+  "apps.gleich": {
+    "de": "Bereits installiert",
+    "en": "Already installed"
+  },
+  "apps.schliessen": {
+    "de": "Zum Ersetzen zuerst die App schließen.",
+    "en": "Close the app before replacing it."
+  },
+  "apps.installieren": {
+    "de": "App installieren",
+    "en": "Install app"
+  },
+  "apps.ersetzen": {
+    "de": "Lokale Version ersetzen",
+    "en": "Replace local version"
+  },
+  "apps.katalog_geaendert": {
+    "de": "Lokale App geändert. Katalog neu laden.",
+    "en": "Local app changed. Reload the catalog."
   }
 }

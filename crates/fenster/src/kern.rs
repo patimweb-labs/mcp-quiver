@@ -265,8 +265,29 @@ impl KernZugang for EchterKern {
                 // Den Browser öffnet, weglegen und beenden tut das Fenster
                 // selbst (siehe `Fenster::bild`): hier gibt es nichts zu tun.
                 Aktion::LinkOeffnen(_) | Aktion::InDenTray | Aktion::Beenden => Ok(()),
+                Aktion::AppKatalog(nr) => {
+                    use crate::modell::{Angebot, AppKatalog};
+                    let katalog = match kern.app_katalog().await {
+                        Ok(pakete) => tokio::task::spawn_blocking(move || {
+                            let liste = pakete
+                                .into_iter()
+                                .map(|roh| Angebot::lesen(roh, crate::apps::lokales_paket))
+                                .collect::<Result<Vec<_>, String>>();
+                            liste.map_or(AppKatalog::Fehler, AppKatalog::Fertig)
+                        })
+                        .await
+                        .unwrap_or(AppKatalog::Fehler),
+                        Err(_) => AppKatalog::Fehler,
+                    };
+                    meldungen
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(Meldung::AppKatalog(nr, katalog));
+                    Ok(())
+                }
                 // Apps verwaltet das Fenster selbst (`Fenster::app_aktion`).
                 Aktion::AppOeffnen { .. }
+                | Aktion::AppBeziehen(_)
                 | Aktion::AppHinzufuegen
                 | Aktion::AppInsStartmenue { .. }
                 | Aktion::AppOrdnerOeffnen { .. }

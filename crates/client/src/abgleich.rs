@@ -392,6 +392,29 @@ pub(crate) async fn freigabe_abfragen(
         .context("Antwort der Abfrage")
 }
 
+impl crate::Kern {
+    /// Nur auf Wunsch abrufen und niemals an ein anderes Profil weiterreichen.
+    pub async fn app_katalog(&self) -> anyhow::Result<Vec<String>> {
+        let (Some(server), Some(token)) = self.innen.zugang() else {
+            anyhow::bail!("Gerät nicht eingebunden");
+        };
+        let antwort = netz::frist(
+            self.innen
+                .http
+                .get(format!("{server}{}", v2::DEVICE_APPS))
+                .bearer_auth(&token),
+        )
+        .send()
+        .await?;
+        let pakete = netz::json_begrenzt(pruefen(antwort).await?, v2::APP_CATALOG_BYTES).await?;
+        anyhow::ensure!(
+            self.innen.zugang() == (Some(server), Some(token)),
+            "Anmeldung geändert"
+        );
+        Ok(pakete)
+    }
+}
+
 /// Den Soll-Zustand des eigenen Geräts holen.
 ///
 /// Das System und die Architektur gehen mit (Aufgabe 37): nur so nennt der

@@ -1044,3 +1044,23 @@ async fn freigabe_gilt_fuer_liste_und_aufruf_auch_in_offenen_sitzungen() {
     assert_eq!(text_aus(&antwort), "hallo");
     p.kern.beenden().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn katalog_transport_erhaelt_app_feldnamen_und_bindungen() {
+    let p = Pruefung::neu().await;
+    assert!(p.kern.app_katalog().await.is_err());
+    let _agent = eingebunden_mit_echo(&p).await;
+    let app: serde_json::Value =
+        serde_json::from_str(include_str!("../../app/beispiele/mini-mail.json")).unwrap();
+    let pfad = p.ordner.join("server/apps.json");
+    std::fs::write(&pfad, json!([{"groups":["team"], "app":app}]).to_string()).unwrap();
+    let liste = p.kern.app_katalog().await.unwrap();
+    assert_eq!(liste.len(), 1);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&liste[0]).unwrap(),
+        app
+    );
+    std::fs::write(&pfad, "[]").unwrap();
+    assert!(p.kern.app_katalog().await.unwrap().is_empty());
+    p.kern.beenden().await;
+}

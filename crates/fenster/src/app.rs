@@ -257,6 +257,8 @@ pub enum Aktion {
     },
     /// Eine App-Datei wählen (oder `Sicht.datei`) und installieren.
     AppHinzufuegen,
+    AppKatalog(u64),
+    AppBeziehen(String),
     /// Den Eintrag im Startmenü anlegen (`quiver --app <id>`).
     AppInsStartmenue {
         id: String,
@@ -750,6 +752,7 @@ impl<K: KernZugang> Fenster<K> {
                 // Apps verwaltet das Fenster selbst: Ablage und Fenster
                 // gehören zu diesem Gerät, nicht zum Kern.
                 Aktion::AppOeffnen { .. }
+                | Aktion::AppBeziehen(_)
                 | Aktion::AppHinzufuegen
                 | Aktion::AppInsStartmenue { .. }
                 | Aktion::AppOrdnerOeffnen { .. }
@@ -852,6 +855,34 @@ impl<K: KernZugang> Fenster<K> {
                 self.app_oeffnen(ctx, &id);
                 Ok(None)
             }
+            Aktion::AppBeziehen(id) => {
+                let crate::modell::AppKatalog::Fertig(liste) = &self.sicht.katalog else {
+                    return;
+                };
+                let Some(angebot) = liste.iter().find(|a| a.id == id) else {
+                    return;
+                };
+                if self.apps.ist_offen(&id) {
+                    return;
+                }
+                if crate::apps::lokales_paket(&id).as_ref() != Ok(&angebot.lokal) {
+                    Err(crate::texte::t(sprache, "apps.katalog_geaendert"))
+                } else {
+                    verknuepfung::installieren(
+                        &angebot.paket,
+                        None,
+                        verknuepfung::Start::UeberClient,
+                    )
+                    .map(|_| {
+                        self.kern.app_entziehen(&id);
+                        Some(crate::texte::tf(
+                            sprache,
+                            "apps.hinzugefuegt",
+                            &[&angebot.name],
+                        ))
+                    })
+                }
+            }
             Aktion::AppHinzufuegen => {
                 let pfad = self.sicht.datei.take().or_else(|| {
                     rfd::FileDialog::new()
@@ -909,6 +940,10 @@ impl<K: KernZugang> Fenster<K> {
             }
             _ => Ok(None),
         };
+        if matches!(ergebnis, Ok(Some(_))) {
+            self.sicht.katalog = crate::modell::AppKatalog::Leer;
+            self.sicht.katalog_anfrage += 1;
+        }
         match ergebnis {
             Ok(Some(text)) => self.sicht.ergebnis = Some(text),
             Ok(None) => {}

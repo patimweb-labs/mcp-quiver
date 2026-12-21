@@ -25,6 +25,7 @@ pub const PFADE: &[(&str, &str)] = &[
     ("/api/v1/auth/root", v2::AUTH_ROOT),
     ("/api/v1/auth/geraet/tausch", v2::AUTH_DEVICE_EXCHANGE),
     // Gerät.
+    ("/api/v1/geraet/apps", v2::DEVICE_APPS),
     ("/api/v1/geraet/soll", v2::DEVICE_DESIRED),
     ("/api/v1/geraet/tools/{name}", v2::DEVICE_TOOLS),
     ("/api/v1/geraet/ereignisse", v2::DEVICE_EVENTS),

@@ -18,6 +18,8 @@ path = "src/main.rs"
 
 [dependencies]
 quiver-domain.workspace = true
+# Gleicher Paketprüfer wie im Client, ohne Fenster oder Laufzeit.
+quiver-app = { workspace = true, default-features = false }
 quiver-protocol.workspace = true
 quiver-bibliothek.workspace = true
 anyhow.workspace = true

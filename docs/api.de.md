@@ -64,6 +64,7 @@ Recht.
 | Methode | v1 | v2 | Wer |
 | --- | --- | --- | --- |
 | POST | `/anmelden` | `/sign-in` | offen (Einmal-Code) |
+| GET | `/geraet/apps` | `/device/apps` | Gerät |
 | GET | `/geraet/soll` | `/device/desired` | Gerät, `?system=…&arch=…` |
 | GET | `/geraet/tools/{name}` | `/device/tools/{name}` | Gerät, `?system=…&arch=…` |
 | GET | `/geraet/ereignisse` | `/device/events` | Gerät (SSE) |
@@ -72,6 +73,10 @@ Recht.
 | GET | `/geraet/updates` | `/device/updates` | Gerät |
 | GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | Gerät |
 | POST | `/geraet/nutzung` | `/device/usage` | Gerät |
+
+Der [App-Katalog](quiver-apps.md#apps-über-den-server-verteilen) liefert
+ein JSON-Array mit je einem JSON-Text pro zugewiesener App. So bleiben die
+Feldnamen und Bindungen der App auch bei der API-Übersetzung erhalten.
 
 Das SSE-Ereignis heißt in v1 `soll` und in v2 `desired`. Seine Nutzlast ist die
 Revision.

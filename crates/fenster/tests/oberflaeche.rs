@@ -6087,6 +6087,68 @@ fn der_schliessen_dialog_in_allen_themes() {
     }
 }
 
+#[test]
+fn serverkatalog_unterscheidet_neu_gleich_und_geaendert() {
+    use quiver_fenster::modell::{Angebot, AppKatalog, Meldung, PaketStand};
+    let roh = include_str!("../../app/beispiele/mini-mail.json");
+    let angebot = Angebot::lesen(roh.into(), |_| Ok(None)).unwrap();
+    assert_eq!(angebot.stand, PaketStand::Neu);
+    assert_eq!(
+        Angebot::lesen(roh.into(), |_| Ok(Some(format!(" {roh}"))))
+            .unwrap()
+            .stand,
+        PaketStand::Gleich
+    );
+    assert_eq!(
+        Angebot::lesen(roh.into(), |_| Ok(Some("{}".into())))
+            .unwrap()
+            .stand,
+        PaketStand::Anders
+    );
+    for thema in Thema::ALLE {
+        let mut h = fenster(
+            modell(verbunden(), eintraege()),
+            Some(Seite::Apps),
+            thema,
+            gross(),
+        );
+        h.run();
+        h.get_by_role_and_label(Role::Button, "Serverkatalog laden")
+            .click();
+        h.run();
+        assert!(h
+            .state()
+            .1
+            .aktionen
+            .borrow()
+            .contains(&Aktion::AppKatalog(1)));
+        h.state_mut()
+            .0
+            .sicht
+            .melden(Meldung::AppKatalog(0, AppKatalog::Fehler));
+        assert_eq!(h.state().0.sicht.katalog, AppKatalog::Laedt);
+        h.state_mut().0.sicht.melden(Meldung::AppKatalog(
+            1,
+            AppKatalog::Fertig(vec![angebot.clone()]),
+        ));
+        zur_ruhe(&mut h);
+        assert!(h.query_by_label("Ändern · email__email_send").is_some());
+        if let Some(ziel) = bilder_ordner() {
+            std::fs::create_dir_all(&ziel).unwrap();
+            foto(&mut h, &ziel, "katalog", thema, gross().0 as u32);
+        }
+        h.get_by_role_and_label(Role::Button, "App installieren")
+            .click();
+        h.run();
+        assert!(h
+            .state()
+            .1
+            .aktionen
+            .borrow()
+            .contains(&Aktion::AppBeziehen("mini-mail".into())));
+    }
+}
+
 /// Die Seite „Apps“: jede App mit Öffnen, Startmenü, Ordner, Entfernen –
 /// jeder Knopf mit Hand-Cursor, und „Öffnen“ wird zur Aktion.
 #[test]

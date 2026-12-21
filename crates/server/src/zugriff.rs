@@ -97,6 +97,7 @@ pub const ROUTEN: &[Route] = &[
     offen("POST", "/api/v1/auth/geraet/tausch"),
     offen("GET", "/api/v1/anmeldearten"),
     // Gerät: das Geräte-Token ist die Anmeldung.
+    geraet("GET", "/api/v1/geraet/apps"),
     geraet("GET", "/api/v1/geraet/soll"),
     geraet("GET", "/api/v1/geraet/tools/{name}"),
     geraet("GET", "/api/v1/geraet/ereignisse"),

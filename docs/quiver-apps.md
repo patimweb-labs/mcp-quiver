@@ -8,6 +8,34 @@ kann deshalb auf eine einzelne Spalte zurückfallen.
 | --- | --- |
 | ![Ordner, Nachrichten und Lesebereich als Reiter](bilder/app-mini-mail-dark-640.png) | ![Vier Kennzahlen in zwei Zeilen](bilder/app-galerie-uebersicht-dark-640.png) |
 
+## Apps über den Server verteilen
+
+Im Datenverzeichnis des Servers liegt optional `apps.json`. Jeder Eintrag
+enthält eine Liste von Gruppenkennungen und ein vollständiges App-Objekt.
+Dieses Beispiel erzeugt aus der Galerie eine Datei für die Gruppe `team`.
+
+```bash
+jq '[{groups: ["team"], app: .}]' crates/app/beispiele/galerie.json > apps.json
+```
+
+Der Betreiber prüft die Pakete vor der Freigabe und legt die Datei nur für
+berechtigte Personen schreibbar ab. Keine Anmeldedaten oder persönlichen
+Beispieldaten einbetten. Der Server liest die Datei bei jeder Abfrage neu.
+Mindestens eine Gruppe muss zum Gerät gehören. Eine fehlende Datei oder
+fehlende Zuordnung ergibt eine leere Liste. Doppelte IDs im Ergebnis oder
+ungültige zugewiesene Pakete brechen die Abfrage ab. Datei und Antwort dürfen
+jeweils höchstens 8 MiB groß sein.
+
+![Katalog und deklarierte Rechte](bilder/fenster-dark-katalog-1200.png)
+
+**Apps → Serverkatalog laden** zeigt die deklarierten Lese- und Änderungsrechte.
+Der lokale Endpunkt begrenzt die App auf die genannten Tools. Der Katalog
+erteilt keine zusätzlichen Tool-Rechte. Die Modi stammen aus dem Paket.
+Ein Vergleich der JSON-Inhalte erkennt Änderungen unabhängig von Leerzeichen.
+**Lokale Version ersetzen** kann auch eine ältere Fassung einspielen. Offene
+Apps zuerst schließen. Der Entzug einer Gruppenzuweisung entfernt das Angebot
+bei der nächsten Abfrage. Lokal installierte Kopien bleiben bestehen.
+
 ## Das passende Layout wählen
 
 - **Gleich große Kacheln** gehören in ein `Grid`. `columns` setzt die Obergrenze

@@ -61,6 +61,7 @@ Bearer …`), `session` = session cookie, `right` = required right.
 | Method | v1 | v2 | Who |
 | --- | --- | --- | --- |
 | POST | `/anmelden` | `/sign-in` | open (one-time code) |
+| GET | `/geraet/apps` | `/device/apps` | device |
 | GET | `/geraet/soll` | `/device/desired` | device, `?system=…&arch=…` |
 | GET | `/geraet/tools/{name}` | `/device/tools/{name}` | device, `?system=…&arch=…` |
 | GET | `/geraet/ereignisse` | `/device/events` | device (SSE) |
@@ -69,6 +70,15 @@ Bearer …`), `session` = session cookie, `right` = required right.
 | GET | `/geraet/updates` | `/device/updates` | device |
 | GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | device |
 | POST | `/geraet/nutzung` | `/device/usage` | device |
+
+For app distribution, place `apps.json` in the server data directory. Each
+array item contains `groups` (group IDs) and `app` (a complete Quiver app
+object). The device endpoint returns a JSON array of JSON strings containing
+only packages matching at least one device group. No file means an empty
+catalog. Both the file and response are limited to 8 MiB. Duplicate IDs in
+one device’s catalog or invalid assigned packages fail the entire request.
+Installing a copy does not grant access to new tools. Removing an assignment
+stops distribution and leaves local copies in place.
 
 The SSE event is called `soll` in v1 and `desired` in v2. Its payload is the
 revision.

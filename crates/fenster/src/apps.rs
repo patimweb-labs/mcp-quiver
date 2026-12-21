@@ -26,6 +26,19 @@ pub struct Apps {
     laufend: BTreeMap<String, Child>,
 }
 
+/// Fehlende Pakete und nicht lesbare Installationen unterscheiden. Eine
+/// veränderte lokale Datei darf die Vorschau nicht still überschreiben.
+pub(crate) fn lokales_paket(id: &str) -> Result<Option<String>, String> {
+    let pfad = verknuepfung::ordner(id)
+        .ok_or("kein Datenordner")?
+        .join("app.json");
+    match std::fs::read_to_string(pfad) {
+        Ok(roh) => Ok(Some(roh)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 impl Apps {
     pub fn beendete(&mut self) -> Vec<String> {
         let mut ids = Vec::new();

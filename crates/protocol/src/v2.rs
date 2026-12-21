@@ -34,6 +34,10 @@ pub const DEVICE_APPROVAL_REQUEST: &str = "/api/v2/device/approval-requests";
 pub const DEVICE_APPROVAL_POLL: &str = "/api/v2/device/approval-requests/poll";
 /// Der Soll-Zustand des Geräts.
 pub const DEVICE_DESIRED: &str = "/api/v2/device/desired";
+/// App-Pakete als unveränderte JSON-Texte für die Gruppen des Geräts.
+pub const DEVICE_APPS: &str = "/api/v2/device/apps";
+/// Obergrenze für den gesamten Katalog einschließlich JSON-Escaping.
+pub const APP_CATALOG_BYTES: usize = 8 * 1024 * 1024;
 /// Ein Programm für das Gerät.
 pub const DEVICE_TOOLS: &str = "/api/v2/device/tools/{name}";
 /// Ereignis-Strom des Geräts (SSE, Ereignis [`crate::EREIGNIS_DESIRED`]).
