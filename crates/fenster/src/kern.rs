@@ -54,7 +54,10 @@ impl EchterKern {
             .worker_threads(2)
             .enable_all()
             .build()?;
-        let kern = laufzeit.block_on(Kern::starten(konfig))?;
+        let kern = laufzeit.block_on(Kern::starten_mit_updatemodus(
+            konfig,
+            quiver_client::update::UpdateModus::NachKlick,
+        ))?;
         let stand = Arc::new(Mutex::new(kern.modell().borrow().clone()));
         let meldungen: Arc<Mutex<Vec<Meldung>>> = Arc::new(Mutex::new(Vec::new()));
         let wecker: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));

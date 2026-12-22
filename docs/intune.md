@@ -266,8 +266,9 @@ starts the new version as `quiver --selbsttest` and only then swaps it. The
 profile (settings, vault, device token, tool sign-ins) stays untouched; the
 running tools are stopped first, and the client restarts itself.
 
-Since task 44 the client installs the update **without a click** as soon as no
-tool call is running (`UpdateAutomatic`, default on). Exactly **one** party
+The desktop waits for **Update now** by default. With
+`UpdateAutomatic=true` it installs eligible packages automatically as soon as no
+tool call is running. Exactly **one** party
 should own the version on a device:
 
 - **The client** (recommended if the fleet should always be current): Intune

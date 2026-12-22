@@ -205,7 +205,9 @@ pub fn lage_aus(
     if !version_neuer(neueste, laufend) {
         return UpdateLage::Keins;
     }
-    let vorlage = match (&vorgaben.update_hinweis, vorgaben.verwaltet()) {
+    let wahl = angebot_waehlen(angebot, vorgaben, aufstellung);
+    let ueber_verwaltung = vorgaben.verwaltet() && matches!(wahl, Angebot::Keins { .. });
+    let vorlage = match (&vorgaben.update_hinweis, ueber_verwaltung) {
         (Some(text), _) => text.as_str(),
         (None, true) => TEXT_MIT_VERWALTUNG,
         (None, false) => TEXT_OHNE_VERWALTUNG,
@@ -219,7 +221,7 @@ pub fn lage_aus(
             .aenderungen
             .clone()
             .filter(|link| link.starts_with("https://")),
-        angebot: angebot_waehlen(angebot, vorgaben, aufstellung),
+        angebot: wahl,
     }
 }
 
@@ -507,10 +509,24 @@ pub fn selbsttest(programm: &Path) -> bool {
 
 // ------------------------------------------------------------ Hintergrund
 
+/// Standard ohne Firmenvorgabe. Die Prüfung selbst läuft in beiden Modi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateModus {
+    NachKlick,
+    Automatisch,
+}
+
+impl UpdateModus {
+    fn automatisch(self, vorgaben: &Vorgaben) -> bool {
+        vorgaben.update_automatisch()
+            && (self == Self::Automatisch || vorgaben.update_automatisch == Some(true))
+    }
+}
+
 /// Fragt im Hintergrund, ob eine neuere Version veröffentlicht ist – gleich
 /// nach dem Start und dann alle [`ABSTAND`]. Steht ein Paket bereit, spielt
 /// die Automatik es ein (Aufgabe 44).
-pub(crate) async fn lauf(innen: std::sync::Arc<Innen>) {
+pub(crate) async fn lauf(innen: std::sync::Arc<Innen>, modus: UpdateModus) {
     let mut naechste = tokio::time::Instant::now();
     loop {
         if innen.ende.ist_abgebrochen() {
@@ -527,8 +543,10 @@ pub(crate) async fn lauf(innen: std::sync::Arc<Innen>) {
                 Duration::from_secs(rand::random::<u64>() % STREUUNG.as_secs().max(1))
             };
             naechste = jetzt + ABSTAND + streuung;
-            if let Some(warten) = automatisch(&innen).await {
-                naechste = tokio::time::Instant::now() + warten;
+            if modus.automatisch(&innen.konfig.vorgaben) {
+                if let Some(warten) = automatisch(&innen).await {
+                    naechste = tokio::time::Instant::now() + warten;
+                }
             }
         }
         tokio::select! {

@@ -5320,6 +5320,46 @@ fn der_update_toast_bietet_jetzt_an_und_laesst_sich_schliessen() {
         0,
         "der Toast ist weg"
     );
+    h.get_by_role_and_label(Role::Button, "Update anzeigen")
+        .click();
+    zur_ruhe(&mut h);
+    assert!(h.state().0.sicht.geschlossene_update_version.is_none());
+    assert!(h.query_by_label_contains("Jetzt aktualisieren").is_some());
+}
+
+#[test]
+fn ein_spaeteres_update_paket_oeffnet_das_angebot_derselben_version() {
+    use quiver_client::update::{Angebot, AngebotGrund};
+    let mut m = modell(verbunden(), eintraege());
+    m.update = update_verfuegbar(Angebot::Keins {
+        grund: AngebotGrund::KeinPaket,
+    });
+    let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, GROESSEN[0].masse);
+    zur_ruhe(&mut h);
+    assert!(h.query_by_label_contains("Jetzt aktualisieren").is_none());
+    h.get_by_role_and_label(Role::Button, "Hinweis schließen")
+        .click();
+    zur_ruhe(&mut h);
+    assert!(h
+        .state()
+        .0
+        .sicht
+        .einstellungen()
+        .dismissed_update_version
+        .is_none());
+    h.state().1.modell.borrow_mut().update = update_verfuegbar(Angebot::MitRechten {
+        paket: update_paket(),
+    });
+    zur_ruhe(&mut h);
+    h.get_by_role_and_label(Role::Button, "Jetzt aktualisieren")
+        .click();
+    h.run();
+    assert!(h
+        .state()
+        .1
+        .aktionen
+        .borrow()
+        .contains(&Aktion::UpdateInstallieren));
 }
 
 /// Geschlossen heißt: diese Version bleibt weg, eine neuere kommt wieder
@@ -6223,7 +6263,25 @@ fn mit_rechten_gibt_es_den_knopf_und_den_hinweis_aufs_passwort() {
     });
     let mut h = fenster(m, Some(Seite::Tools), Thema::Dunkel, gross());
     h.run();
-    assert!(h.query_by_label_contains("Jetzt aktualisieren").is_some());
+    zur_ruhe(&mut h);
+    let knopf = h.get_by_role_and_label(Role::Button, "Jetzt aktualisieren");
+    knopf.hover();
+    h.run();
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        CursorIcon::PointingHand
+    );
+    h.get_by_role_and_label(Role::Button, "Jetzt aktualisieren")
+        .focus();
+    h.run();
+    h.key_press(egui::Key::Space);
+    h.run();
+    assert!(h
+        .state()
+        .1
+        .aktionen
+        .borrow()
+        .contains(&Aktion::UpdateInstallieren));
     assert!(
         h.query_all(By::new().label_contains("fragt das System nach deinem Passwort"))
             .count()
@@ -6239,16 +6297,19 @@ fn bildschirmfoto_des_update_toasts() {
         return;
     };
     std::fs::create_dir_all(&ziel).expect("Bilderordner");
-    for thema in BILDER_THEMEN {
-        let mut m = modell(verbunden(), eintraege());
-        m.update = update_verfuegbar_in(
-            "0.17.4",
-            quiver_client::update::Angebot::MitRechten {
-                paket: update_paket(),
-            },
-        );
-        let mut h = fenster(m, Some(Seite::Tools), thema, gross());
-        zur_ruhe(&mut h);
-        foto(&mut h, &ziel, "update", thema, gross().0 as u32);
+    for thema in Thema::ALLE {
+        for groesse in GROESSEN {
+            let mut m = modell(verbunden(), eintraege());
+            m.update = update_verfuegbar_in(
+                "0.20.0",
+                quiver_client::update::Angebot::MitRechten {
+                    paket: update_paket(),
+                },
+            );
+            let mut h = fenster(m, Some(Seite::Tools), thema, groesse.masse);
+            zur_ruhe(&mut h);
+            nichts_ragt_heraus(&h, groesse.masse.0, "update-rechte");
+            foto(&mut h, &ziel, "update-rechte", thema, groesse.px);
+        }
     }
 }

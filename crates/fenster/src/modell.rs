@@ -639,6 +639,24 @@ impl Sicht {
         logik::update_toast(self.sprache, &self.modell.update, geschlossen)
     }
 
+    fn update_ohne_paket(&self) -> bool {
+        matches!(
+            self.modell.update,
+            quiver_client::UpdateLage::Verfuegbar {
+                angebot: quiver_client::update::Angebot::Keins {
+                    grund: quiver_client::update::AngebotGrund::KeinPaket
+                },
+                ..
+            }
+        )
+    }
+
+    /// Ein geschlossenes Angebot bleibt über die Kopfzeile erreichbar.
+    pub fn update_eingeklappt(&self) -> bool {
+        matches!(&self.modell.update, quiver_client::UpdateLage::Verfuegbar {version,..}
+            if self.geschlossene_update_version.as_ref() == Some(version))
+    }
+
     /// Das Kreuz am Toast: was gerade dasteht, nicht mehr zeigen.
     ///
     /// Bei einer verfügbaren Version gilt das dauerhaft (das Profil merkt sie
@@ -658,7 +676,12 @@ impl Sicht {
     /// Was in der Einstellungsdatei landet.
     pub fn einstellungen(&self) -> Einstellungen {
         Einstellungen {
-            dismissed_update_version: self.geschlossene_update_version.clone(),
+            // Eine Meldung ohne Paket darf kein späteres Angebot verdecken.
+            dismissed_update_version: if self.update_ohne_paket() {
+                None
+            } else {
+                self.geschlossene_update_version.clone()
+            },
             close_hint_shown: self.schliessen_erklaert,
             favoriten: self.favoriten.clone(),
             kompakt: self.kompakt,
@@ -801,6 +824,18 @@ impl Sicht {
         };
         if verschwunden {
             self.dialog = Dialog::Keiner;
+        }
+        if self.update_ohne_paket()
+            && self.update_eingeklappt()
+            && !matches!(
+                neu.update,
+                quiver_client::UpdateLage::Verfuegbar {
+                    angebot: quiver_client::update::Angebot::Keins { .. },
+                    ..
+                }
+            )
+        {
+            self.geschlossene_update_version = None;
         }
         self.modell = neu;
     }

@@ -106,6 +106,10 @@ docker logs -f quiver        # shows the one-time setup code
 [latest release](https://github.com/patimweb-labs/mcp-quiver/releases/latest):
 `.dmg` for macOS, `.msi` for Windows, `.deb`, `.rpm` or AppImage for Linux.
 
+**Client updates** are checked automatically. Select **Update now** to install
+the version and restart Quiver. The download icon in the header reopens a
+dismissed [update prompt](docs/updates.md).
+
 **Agent** — open quiver, *Agents → Pair agent*, paste the snippet.
 
 Step by step, with Entra ID: [Getting started](docs/getting-started.md) ·
