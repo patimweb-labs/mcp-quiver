@@ -248,8 +248,7 @@ impl Welt {
         Self::neu_voll(version, falsche_summe, false).await
     }
 
-    /// Wie [`Welt::neu_mit`]; `automatisch` lässt die Automatik (Aufgabe 44)
-    /// an. Die übrigen Tests drücken den Knopf selbst und schalten sie ab.
+    /// Desktop mit optional ausdrücklich aktivierter Automatik.
     async fn neu_voll(version: &str, falsche_summe: bool, automatisch: bool) -> Self {
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
         let nummer = ZAEHLER.fetch_add(1, Ordering::SeqCst);
@@ -298,23 +297,26 @@ impl Welt {
         std::fs::write(&programm, ALT).expect("alte Fassung");
         rechte_setzen(&programm);
 
-        let kern = Kern::starten(KernKonfig {
-            profil: profil.clone(),
-            datenorte: quiver_client::Datenorte::unter(&profil),
-            mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
-            tresor: Arc::new(SpeicherTresor::neu()),
-            browser: Arc::new(quiver_client::SystemBrowser),
-            vorgaben: quiver_client::Vorgaben {
-                update_automatisch: (!automatisch).then_some(false),
-                ..quiver_client::Vorgaben::default()
+        let kern = Kern::starten_mit_updatemodus(
+            KernKonfig {
+                profil: profil.clone(),
+                datenorte: quiver_client::Datenorte::unter(&profil),
+                mcp_adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
+                tresor: Arc::new(SpeicherTresor::neu()),
+                browser: Arc::new(quiver_client::SystemBrowser),
+                vorgaben: quiver_client::Vorgaben {
+                    update_automatisch: automatisch.then_some(true),
+                    ..quiver_client::Vorgaben::default()
+                },
+                freigabe_basis: Some(freigabe_basis),
+                aufstellung: Aufstellung {
+                    art: Installationsart::Zip,
+                    programm,
+                    schreibbar: true,
+                },
             },
-            freigabe_basis: Some(freigabe_basis),
-            aufstellung: Aufstellung {
-                art: Installationsart::Zip,
-                programm,
-                schreibbar: true,
-            },
-        })
+            quiver_client::update::UpdateModus::NachKlick,
+        )
         .await
         .expect("Kern startet");
         let mut welt = Self {
@@ -406,9 +408,7 @@ async fn der_client_bietet_das_update_an_und_tauscht_sich_selbst() {
         panic!("erwartet: verfügbar");
     };
     assert_eq!(version, "9.0.0");
-    // Die Welt schaltet die Automatik per Vorgabe ab (sonst käme sie dem
-    // Knopf zuvor); eine Vorgabe heißt „verwaltet“, daher dieser Text.
-    assert_eq!(hinweis, "Version 9.0.0 kommt über die Geräteverwaltung");
+    assert_eq!(hinweis, "Version 9.0.0 ist verfügbar");
     let Angebot::Bereit { paket } = angebot else {
         panic!("erwartet: ein Angebot");
     };

@@ -33,6 +33,7 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht) {
     let mut neue_sprache = sicht.sprache;
     let kompakt = bausteine::eng(ui);
 
+    let mut update_oeffnen = false;
     bausteine::kopf(
         ui,
         &f,
@@ -51,6 +52,16 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht) {
             // diese Seite von rechts nach links. Also erst die Sprache,
             // daneben das Farbschema — wie „Abmelden" in der Verwaltung.
             ui.spacing_mut().item_spacing.x = thema::SPACE_3;
+            if sicht.update_eingeklappt() {
+                update_oeffnen = bausteine::icon_knopf(
+                    ui,
+                    &f,
+                    Icon::Herunterladen,
+                    &texte::t(sprache, "update.oeffnen"),
+                    false,
+                )
+                .clicked();
+            }
             if kompakt {
                 let antwort = bausteine::icon_knopf(
                     ui,
@@ -98,6 +109,9 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht) {
         },
     );
 
+    if update_oeffnen {
+        sicht.geschlossene_update_version = None;
+    }
     sicht.thema = neues_thema;
     sicht.sprache = neue_sprache;
 }

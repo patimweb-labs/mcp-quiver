@@ -249,15 +249,23 @@ pub fn update_toast(
             angebot,
         } => {
             let titel = tf(sprache, "update.titel", &[version]);
-            // Der Satz des Betreibers steht nur darunter, wenn er etwas
-            // anderes sagt als die Überschrift.
             let text = match angebot {
                 Angebot::Keins { grund } => Some(angebot_grund_text(sprache, *grund)),
-                // Das System fragt nach dem Passwort: das steht vorher da, damit
-                // der Dialog keine Überraschung ist.
-                Angebot::MitRechten { .. } => Some(t(sprache, "update.mit_rechten")),
-                Angebot::Bereit { .. } if *hinweis != titel => Some(hinweis.clone()),
-                Angebot::Bereit { .. } => None,
+                Angebot::Bereit { .. } | Angebot::MitRechten { .. } => {
+                    let mut saetze = vec![tf(sprache, "update.installation", &[version])];
+                    if matches!(angebot, Angebot::MitRechten { .. }) {
+                        saetze.push(t(sprache, "update.mit_rechten"));
+                    }
+                    // Der Kern liefert den Standardhinweis auf Deutsch, auch bei englischer Oberfläche.
+                    let standard = quiver_domain::updates::hinweis_text(
+                        quiver_domain::updates::TEXT_OHNE_VERWALTUNG,
+                        version,
+                    );
+                    if !hinweis.is_empty() && *hinweis != standard && *hinweis != titel {
+                        saetze.push(hinweis.clone());
+                    }
+                    Some(saetze.join(" "))
+                }
             };
             UpdateToast {
                 titel,
@@ -3324,7 +3332,7 @@ mod tests {
             (AngebotGrund::Vorgabe, "abgeschaltet"),
             (AngebotGrund::KeinSchreibrecht, "Programmordner"),
             (AngebotGrund::BrauchtRechte, "Administratorrechte"),
-            (AngebotGrund::KeinPaket, "kein Paket"),
+            (AngebotGrund::KeinPaket, "Erneut prüfen"),
             (AngebotGrund::Unbekannt, "nicht selbst"),
         ] {
             assert!(
@@ -3476,7 +3484,7 @@ mod tests {
             Some("Updates sind von deiner Firma abgeschaltet.")
         );
 
-        // Ohne Sondertext bleibt es bei der Überschrift allein.
+        // Auch ohne Sondertext ist die Auswirkung des Klicks klar.
         let schlicht = verfuegbar(
             "0.12.0",
             Angebot::Bereit {
@@ -3490,7 +3498,13 @@ mod tests {
         );
         let toast = update_toast(Sprache::De, &schlicht, None).expect("sichtbar");
         assert_eq!(toast.titel, "Version 0.12.0 ist verfügbar");
-        assert_eq!(toast.text, None);
+        assert!(toast.text.unwrap().contains("Quiver startet danach neu"));
+        let en = update_toast(Sprache::En, &schlicht, None)
+            .unwrap()
+            .text
+            .unwrap();
+        assert!(en.contains("Install version 0.12.0 now?"));
+        assert!(!en.contains("ist verfügbar"));
         assert_eq!(toast.ton, Ton::Leise);
 
         // Der Fehler nennt sich selbst und trägt den Text darunter.

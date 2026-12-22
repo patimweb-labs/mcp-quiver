@@ -9,7 +9,7 @@
     Autostart      REG_DWORD 1 = an, 0 = aus
     UpdateHinweis  REG_SZ    Text des Hinweises; {version} wird ersetzt
     UpdateAngebot  REG_DWORD 1 = Client darf selbst einspielen, 0 = nur Hinweis
-    UpdateAutomatisch REG_DWORD 1 = Client spielt ohne Knopf ein (Standard), 0 = nur Knopf
+    UpdateAutomatisch REG_DWORD 1 = Client spielt ohne Knopf ein, 0 = nur Knopf (Desktop-Standard)
     UsageReport    REG_DWORD 1 = anonyme Nutzungsstatistik senden, 0 = aus
 
   Platzhalter `https://quiver.example.test` vor dem Ausrollen ersetzen.

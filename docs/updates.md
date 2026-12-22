@@ -4,7 +4,7 @@ Deutsch: [updates.de.md](updates.de.md)
 
 The server learns that a newer version exists and shows it in the
 administration. The client learns it **from its server** and offers the update:
-"Update now" or "Later". The client never asks the internet. Whoever runs no
+"Update now" or dismiss the prompt. The client verifies the checksum directly with GitHub. Whoever runs no
 device management can still update by hand from the release packages; the design
 is in [ADR 0005](adr/0005-client-update.md), the step-by-step for Intune is in
 [intune.md](intune.md).
@@ -20,7 +20,7 @@ is in [ADR 0005](adr/0005-client-update.md), the step-by-step for Intune is in
 | Server keeps | the package under `<data>/updates/<version>/`, checked against `SHA256SUMS` |
 | Client asks | only its own server (`GET /api/v1/geraet/updates`, `…/updates/paket/{name}`) |
 | Client shows | window and tray: version, operator's text, link to the changes, "Update now" / "Later" |
-| Client installs | itself — after checksum, size and self-test (see below), **without a click** as soon as no tool call is running (task 44) |
+| Client installs | itself — after checksum, size and self-test (see below), by default after clicking **Update now** |
 | Administration shows | `GET /api/v1/admin/updates`: newest client version, newer server version, devices with older clients |
 | Device management | MSI or `.pkg` via Intune — [intune.md](intune.md) |
 
@@ -74,19 +74,22 @@ the newest published version, the link and the packages for its system. If the
 version is newer than the running client, a hint appears as a **toast in the
 bottom right corner** over the content and in the tray line:
 
-* without device management: `Version X is available`,
-* with device management (any policy present): `Version X comes via device
-  management`,
-* always overridable by the operator's `UpdateHinweis` text.
+The tray shows the version. On managed devices, it only refers to device
+management if the client cannot offer installation. A custom `UpdateNotice`
+takes precedence.
 
 The toast is about 360 px wide (narrower when the window plus its margins
-cannot fit that), floats over the page — the content does not move — and always
-carries a **close cross** in its top right corner. That works in every state,
-including when there is no package and the device is managed through Intune: in
-that case only the reason is shown (updates switched off by the operator, folder
-belongs to the system, `deb`/`rpm` need root, no package for this installation).
+cannot fit that), floats over the page — the content does not move — and can be closed using the cross at the top right.
+During installation the card shows progress and cannot be closed.
 
-Closed means **per version**: the version is stored as `dismissedUpdateVersion`
+**Update now** installs the update and restarts Quiver. The **Show update**
+download icon in the header reopens a dismissed prompt. If the package is
+missing, use **Check again**. When the server supplies a matching package,
+the prompt reopens even for the same version.
+
+![Update requiring system confirmation](bilder/fenster-light-update-rechte-560.png)
+
+Installable offers are dismissed **per version**. The version is stored as `dismissedUpdateVersion`
 in the profile (`ui.json`), so the toast stays away across restarts — until a
 **newer** version appears. The tray line keeps its hint; the cross only clears
 the toast.
@@ -150,7 +153,7 @@ The server never updates itself; if it is older, it is rebuilt and redeployed
 
 ## Automatic (task 44)
 
-The user does nothing. Right after start and then every six hours the client
+With `UpdateAutomatic=true` or by default in headless mode, no click is needed. Right after start and then every six hours the client
 asks its server. If a package for **its** installation is ready, it installs it
 by itself: the same path as the button (download, size and SHA-256, checksum at
 GitHub, self-test, swap), then it restarts. While a tool call is running it
@@ -185,13 +188,12 @@ installation, unknown installation). Switch off: `UpdateAutomatic=false`
 
 ## Policies
 
-The four operator settings (`ServerUrl`, `Autostart`, `UpdateNotice`,
-`UpdateOffer`; until 0.7 `UpdateHinweis`, `UpdateAngebot`, still read) are read only from the managed area of the platform, never
+The operator settings (`ServerUrl`, `Autostart`, `UpdateNotice`,
+`UpdateOffer`, `UpdateAutomatic`; until 0.7 `UpdateHinweis`, `UpdateAngebot`, still read) are read only from the managed area of the platform, never
 written by quiver: `HKLM\Software\Policies\mcp-quiver` on Windows, the managed
 preferences for `de.weppelmann.mcp-quiver` on macOS, `/etc/mcp-quiver/policy.json`
 on Linux (root-owned, not world-writable). `UpdateOffer=false` switches the
-offer off, `UpdateAutomatic=false` only the installation without a click; both
-default to on. Templates with a placeholder address are in
+offer off, `UpdateAutomatic=false` only the installation without a click. Offers are on by default. Templates with a placeholder address are in
 `verteilung/vorgaben/`; how to roll them out is in [intune.md](intune.md).
 
 ## Migration from 0.7 to 0.8

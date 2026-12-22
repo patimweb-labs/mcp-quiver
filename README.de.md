@@ -107,6 +107,10 @@ docker logs -f quiver        # zeigt den Einmal-Code der Ersteinrichtung
 laden: `.dmg` für macOS, `.msi` für Windows, `.deb`, `.rpm` oder AppImage für
 Linux.
 
+**Client-Updates** werden automatisch gesucht. Mit **Jetzt aktualisieren** installierst
+du die Version und startest Quiver neu. Das Download-Symbol in der Kopfzeile
+öffnet einen geschlossenen [Update-Hinweis](docs/updates.de.md) wieder.
+
 **Agent** — quiver öffnen, *Agenten → Agent koppeln*, Schnipsel einfügen.
 
 Schritt für Schritt, mit Entra ID: [Erste Schritte](docs/getting-started.de.md) ·
