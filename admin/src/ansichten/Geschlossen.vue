@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Die Ersteinrichtung ist zu (Aufgabe 25): Das Fenster von 15 Minuten nach dem
 // Start des Servers ist vorbei. Ohne Root kommt niemand hinein – also bleibt
 // nur, den Server neu zu starten. Der Befehl steht da, damit die Seite nicht
@@ -13,25 +15,18 @@ const emit = defineEmits<{ erneut: [] }>();
 
 <template>
   <Karte
-    titel="Die Ersteinrichtung ist geschlossen"
+    :titel="ue('Die Ersteinrichtung ist geschlossen')"
     titel_als="h1"
-    unter="Der Server läuft länger als 15 Minuten."
+    :unter="ue('Der Server läuft länger als 15 Minuten.')"
   >
     <div class="geschlossen">
-      <p>
-        Ein Server ohne Root lässt sich nur direkt nach dem Start einrichten.
-        Starte ihn neu und lade diese Seite dann noch einmal.
-      </p>
+      <p> {{ ue('Ein Server ohne Root lässt sich nur direkt nach dem Start einrichten. Starte ihn neu und lade diese Seite dann noch einmal.') }} </p>
       <p class="geschlossen__befehl">
         <code>docker restart quiver</code>
       </p>
-      <p class="geschlossen__hinweis">
-        Ohne Container: den Prozess <code>quiver-server</code> beenden und neu
-        starten. Ein bereits gesetzter Root bleibt bestehen – dann erscheint
-        hier die Anmeldung.
-      </p>
+      <p class="geschlossen__hinweis"> {{ ue('Ohne Container: den Prozess') }} <code>quiver-server</code> {{ ue('beenden und neu starten. Ein bereits gesetzter Root bleibt bestehen – dann erscheint hier die Anmeldung.') }} </p>
       <div class="geschlossen__aktion">
-        <WpButton label="Erneut versuchen" :icon="RefreshCw" @press="emit('erneut')" />
+        <WpButton :label="ue('Erneut versuchen')" :icon="RefreshCw" @press="emit('erneut')" />
       </div>
     </div>
   </Karte>

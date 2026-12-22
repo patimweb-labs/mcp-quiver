@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Die Zähler der Überblicksseite als Daten. Die Ansicht zeichnet nur.
 
 import type { Seite, Ueberblick } from "../api/typen";
@@ -14,37 +15,37 @@ export function kennzahlen(ueberblick: Ueberblick): Kennzahl[] {
   return [
     {
       schluessel: "eintraege",
-      titel: "Einträge",
+      titel: ue("Einträge"),
       wert: String(ueberblick.eintraege),
       seite: "bibliothek",
     },
     {
       schluessel: "saetze",
-      titel: "Sätze",
+      titel: ue("Sätze"),
       wert: String(ueberblick.saetze),
       seite: "saetze",
     },
     {
       schluessel: "gruppen",
-      titel: "Gruppen",
+      titel: ue("Gruppen"),
       wert: String(ueberblick.gruppen),
       seite: "gruppen",
     },
     {
       schluessel: "geraete",
-      titel: "Geräte",
+      titel: ue("Geräte"),
       wert: String(ueberblick.geraete),
       seite: "geraete",
     },
     {
       schluessel: "verbunden",
-      titel: "Verbunden",
+      titel: ue("Verbunden"),
       wert: `${ueberblick.geraete_verbunden} / ${ueberblick.geraete}`,
       seite: "geraete",
     },
     {
       schluessel: "server",
-      titel: "Server-Version",
+      titel: ue("Server-Version"),
       wert: ueberblick.server_version,
       seite: "ueberblick",
     },

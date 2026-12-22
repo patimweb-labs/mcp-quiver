@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "./sprache";
+
 // Die Verwaltung: Anmeldung, Kopf, Navigation links, Seite rechts.
 //
 // Alles, was die Seite ausmacht, steht im Modell: die Lage vor der Anmeldung
@@ -40,6 +42,7 @@ import {
   seite_titel,
   startseite,
 } from "./logik/navigation";
+import type { GeraeteZiel } from "./logik/geraet";
 import { anzahl_offen } from "./logik/anfragen";
 import { darf_verwalten } from "./logik/rollen";
 import { thema_aus_wert, THEMA_SPEICHER } from "./logik/thema";
@@ -153,7 +156,7 @@ watch(
 // Der Fenstertitel folgt dem Modell: vor der Anmeldung die Lage, danach die
 // Seite. Eine Seite ohne Namen wäre für Screenreader und Verlauf nichts.
 watch(
-  [seite, lage],
+  [seite, lage, sprache],
   () => {
     const titel =
       lage.value.art === "bereit"
@@ -167,6 +170,15 @@ watch(
 function beimHash(): void {
   seite.value = seite_aus_hash(window.location.hash);
 }
+
+const geraeteZiel = ref<GeraeteZiel>();
+function oeffneZiel(wert: Seite, ziel?: GeraeteZiel): void {
+  geraeteZiel.value = ziel;
+  waehleSeite(wert);
+}
+watch(seite, (wert) => {
+  if (wert !== "geraete") geraeteZiel.value = undefined;
+});
 
 function waehleSeite(wert: Seite): void {
   // Das Menü zeigt nur erlaubte Seiten; ein Klick kann trotzdem auf eine
@@ -215,7 +227,7 @@ async function ausweis_laden(): Promise<void> {
   try {
     ausweis.value = await client.entraAusweis();
   } catch (fehler) {
-    console.warn("Stand des Entra-Ausweises nicht lesbar:", fehlertext(fehler));
+    console.warn(ue("Stand des Entra-Ausweises nicht lesbar:"), fehlertext(fehler));
     ausweis.value = null;
   }
 }
@@ -250,7 +262,7 @@ async function abmelden(): Promise<void> {
   } catch (fehler) {
     // Die Sitzung ist auch ohne den Server zu erreichen weg; kein Grund,
     // die Anmeldung zu verweigern.
-    console.warn("Abmelden am Server gescheitert:", fehlertext(fehler));
+    console.warn(ue("Abmelden am Server gescheitert:"), fehlertext(fehler));
   }
   ausweis.value = null;
   lage.value = anmeldung_lage(kennt_entra.value);
@@ -306,6 +318,13 @@ onBeforeUnmount(() => {
             :seite="gesperrteSeite"
             @zurueck="zurueck"
           />
+          <Ueberblick
+            v-else-if="ansicht === Ueberblick"
+            :client="client"
+            :offene-anfragen="offeneAnfragen"
+            @ziel="oeffneZiel"
+          />
+          <Geraete v-else-if="ansicht === Geraete" :client="client" :ziel="geraeteZiel" />
           <component :is="ansicht" v-else :client="client" />
         </main>
       </div>

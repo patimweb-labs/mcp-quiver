@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Navigation links: Abschnittsname, darunter eine Zeile je Seite mit Zeichen
 // und Name. Dasselbe Muster wie `bausteine::seitenleiste` im Client-Fenster:
 // Zeilenhöhe `size.navzeile`, gewählt = ruhige Fläche + Akzentbalken links.
@@ -64,8 +66,8 @@ function waehle(wert: Seite): void {
 
 <template>
   <aside class="seitenleiste">
-    <nav class="nav" aria-label="Verwaltung">
-      <p class="nav__titel">Verwaltung</p>
+    <nav class="nav" :aria-label="ue('Verwaltung')">
+      <p class="nav__titel">{{ ue('Verwaltung') }}</p>
       <button
         v-for="eintrag in eintraege"
         :key="eintrag.id"
@@ -74,12 +76,12 @@ function waehle(wert: Seite): void {
         :aria-current="eintrag.id === seite ? 'page' : undefined"
         :aria-label="
           eintrag.zahl > 0
-            ? `${eintrag.name}, ${eintrag.zahl} offene Anfragen`
+            ? ue('{0}, {1} offene Anfragen', eintrag.name, eintrag.zahl)
             : eintrag.name
         "
         :title="
           eintrag.zahl > 0
-            ? `${eintrag.name} · ${eintrag.zahl} offene Anfragen`
+            ? ue('{0} · {1} offene Anfragen', eintrag.name, eintrag.zahl)
             : eintrag.name
         "
         @click="waehle(eintrag.id)"

@@ -61,6 +61,7 @@ Bearer …`), `session` = session cookie, `right` = required right.
 | Method | v1 | v2 | Who |
 | --- | --- | --- | --- |
 | POST | `/anmelden` | `/sign-in` | open (one-time code) |
+| GET | `/geraet/apps` | `/device/apps` | device |
 | GET | `/geraet/soll` | `/device/desired` | device, `?system=…&arch=…` |
 | GET | `/geraet/tools/{name}` | `/device/tools/{name}` | device, `?system=…&arch=…` |
 | GET | `/geraet/ereignisse` | `/device/events` | device (SSE) |
@@ -69,6 +70,15 @@ Bearer …`), `session` = session cookie, `right` = required right.
 | GET | `/geraet/updates` | `/device/updates` | device |
 | GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | device |
 | POST | `/geraet/nutzung` | `/device/usage` | device |
+
+For app distribution, place `apps.json` in the server data directory. Each
+array item contains `groups` (group IDs) and `app` (a complete Quiver app
+object). The device endpoint returns a JSON array of JSON strings containing
+only packages matching at least one device group. No file means an empty
+catalog. Both the file and response are limited to 8 MiB. Duplicate IDs in
+one device’s catalog or invalid assigned packages fail the entire request.
+Installing a copy does not grant access to new tools. Removing an assignment
+stops distribution and leaves local copies in place.
 
 The SSE event is called `soll` in v1 and `desired` in v2. Its payload is the
 revision.
@@ -170,6 +180,7 @@ the open path, and length limits on every field (name ≤ 80, version ≤ 64,
 | GET, PUT, DELETE | `/admin/eintraege/{id}` | `/admin/entries/{id}` | manage |
 | GET | `/admin/saetze` | `/admin/sets` | manage |
 | GET, PUT, DELETE | `/admin/saetze/{id}` | `/admin/sets/{id}` | manage |
+| POST | `/admin/saetze/{id}/vorschau` | `/admin/sets/{id}/preview` | manage |
 | GET | `/admin/gruppen` | `/admin/groups` | manage |
 | GET, PUT, DELETE | `/admin/gruppen/{id}` | `/admin/groups/{id}` | manage |
 | PUT | `/admin/gruppen/{id}/rolle` | `/admin/groups/{id}/role` | assign roles |
@@ -192,6 +203,12 @@ the open path, and length limits on every field (name ≤ 80, version ≤ 64,
 | GET | `/admin/pruefspur` | `/admin/audit` | see audit |
 | GET | `/admin/pruefspur/stand` | `/admin/audit/status` | see audit |
 | GET | `/admin/nutzung` | `/admin/usage` | manage, `?from=YYYY-MM-DD&to=YYYY-MM-DD` |
+
+The preview accepts the same set as PUT and uses the usual Origin and CSRF
+checks. It does not save the draft. All counts refer to devices. `changed`
+counts changed desired states. `gained` and `lost` count devices gaining or
+losing at least one entry and may overlap. `conflicts` separately counts
+devices for which the new desired state cannot be computed.
 
 ### Browser pages of sign-in
 

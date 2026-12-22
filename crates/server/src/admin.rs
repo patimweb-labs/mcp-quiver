@@ -241,6 +241,73 @@ pub(crate) async fn satz_holen(
     mit_etag(satz)
 }
 
+#[derive(Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Wirkung {
+    gained: usize,
+    lost: usize,
+    changed: usize,
+    conflicts: usize,
+}
+
+/// Gleiche Soll-Berechnung wie beim Abgleich. Nur Geräte zählen, keine
+/// konfigurierten Werte oder Benutzerinformationen an den Browser senden.
+pub(crate) async fn satz_vorschau(
+    State(zustand): State<Arc<Zustand>>,
+    Path(id): Path<String>,
+    Koerper(mut satz): Koerper<Satz>,
+) -> Ergebnis<Json<Wirkung>> {
+    if satz.id.als_str() != id {
+        return Err(FehlerAntwort::ungueltig("Falsche Satzkennung".to_string()));
+    }
+    let (bestand, geraete) = db(&zustand, |conn| {
+        Ok((speicher::bestand(conn)?, speicher::alle_geraete(conn)?))
+    })
+    .await?;
+    crate::grenzen::satz_pruefen(&satz, &bestand.eintraege)
+        .map_err(FehlerAntwort::unverarbeitbar)?;
+    schalter_normalisieren(&mut satz, &bestand.eintraege);
+    let mut neu = bestand.saetze.clone();
+    if let Some(alt) = neu.iter_mut().find(|s| s.id == satz.id) {
+        *alt = satz;
+    } else {
+        neu.push(satz);
+    }
+    let mut anzahl = Wirkung::default();
+    for zeile in geraete {
+        let g = &zeile.geraet;
+        if !bestand.gruppen.iter().any(|gruppe| {
+            g.gruppen.contains(&gruppe.id) && gruppe.saetze.iter().any(|s| s.als_str() == id)
+        }) {
+            continue;
+        }
+        let alt = soll_aus(&bestand, g);
+        let Ok(neu) = quiver_domain::soll_berechnen(g, &bestand.gruppen, &neu, &bestand.eintraege)
+        else {
+            anzahl.conflicts += 1;
+            continue;
+        };
+        let Ok(alt) = alt else {
+            anzahl.changed += 1;
+            continue;
+        };
+        if alt.revision == neu.revision {
+            continue;
+        }
+        anzahl.changed += 1;
+        let ids = |s: &quiver_domain::Soll| {
+            s.eintraege
+                .iter()
+                .map(|e| e.eintrag.id.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let (vorher, nachher) = (ids(&alt), ids(&neu));
+        anzahl.gained += usize::from(!nachher.is_subset(&vorher));
+        anzahl.lost += usize::from(!vorher.is_subset(&nachher));
+    }
+    Ok(Json(anzahl))
+}
+
 pub(crate) async fn satz_setzen(
     State(zustand): State<Arc<Zustand>>,
     Path(id): Path<String>,

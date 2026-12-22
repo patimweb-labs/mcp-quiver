@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Geräte lesen: Was läuft, was fehlt, was hinkt hinterher. Reine Funktionen,
 // damit die Hinweise testbar sind und die Ansicht nur zeichnet.
 
@@ -7,8 +8,11 @@ import type {
   GeraetStand,
   Gruppe,
   GruppeId,
+  Satz,
 } from "../api/typen";
 import type { Ton } from "./ton";
+
+export type GeraeteZiel = { art: "geraet"; id: string } | { art: "anfragen" };
 
 /** Farbe des Zustands: grün läuft, orange braucht Angaben, rot Fehler.
  *
@@ -40,26 +44,26 @@ export function zustand_ton(zustand: EintragZustand): Ton {
 export function zustand_text(zustand: EintragZustand): string {
   switch (zustand.zustand) {
     case "laeuft":
-      return `Läuft · ${zustand.tools} ${zustand.tools === 1 ? "Tool" : "Tools"}`;
+      return ue("Läuft · {0} {1}", zustand.tools, zustand.tools === 1 ? "Tool" : "Tools");
     case "wartet-auf-werte":
       return zustand.felder.length === 0
-        ? "Braucht Angaben"
-        : `Braucht Angaben: ${zustand.felder.join(", ")}`;
+        ? ue("Braucht Angaben")
+        : ue("Braucht Angaben: {0}", zustand.felder.join(", "));
     case "startet":
-      return "Startet …";
+      return ue("Startet …");
     // Dieselben Wörter wie auf der Karte im Client (Nachtrag zu Aufgabe 37).
     case "wird-geladen":
-      return "Wird vom Server geladen …";
+      return ue("Wird vom Server geladen …");
     case "aktualisiert":
-      return "Aktualisiert";
+      return ue("Aktualisiert");
     case "am-geraet-aus":
-      return "am Gerät abgeschaltet";
+      return ue("am Gerät abgeschaltet");
     case "fehler":
-      return `Fehler: ${zustand.text}`;
+      return ue("Fehler: {0}", zustand.text);
     case "unbekannt":
-      return "Unbekannt";
+      return ue("Unbekannt");
     default:
-      return "Unbekannt";
+      return ue("Unbekannt");
   }
 }
 
@@ -85,22 +89,26 @@ export function zustand_eintraege(
  * zuletzt gemeldet hat. Ohne Meldung gibt es nichts zu vergleichen.
  */
 export function wird_aktualisiert(stand: GeraetStand): boolean {
-  return stand.meldung !== null && stand.meldung.revision !== stand.soll_revision;
+  return stand.verbunden && !stand.geraet.gesperrt && stand.meldung !== null && stand.meldung.revision !== stand.soll_revision;
 }
 
 /** Kurzer Stand in Worten für die Übersicht. */
 export function stand_text(stand: GeraetStand): string {
-  if (stand.geraet.gesperrt) return "gesperrt";
-  if (!stand.meldung) return "noch keine Meldung";
-  if (wird_aktualisiert(stand)) return "wird aktualisiert";
-  return "aktuell";
+  if (stand.geraet.gesperrt) return ue("gesperrt");
+  if (!stand.meldung) return ue("noch keine Meldung");
+  if (!stand.verbunden) {
+    return stand.meldung.revision === stand.soll_revision
+      ? ue("zuletzt synchron") : ue("Abgleich ausstehend");
+  }
+  if (wird_aktualisiert(stand)) return ue("wird aktualisiert");
+  return ue("aktuell");
 }
 
 /** Farbe des Gerätestands: gesperrt rot, hinkt nach orange, sonst leise. */
 export function stand_ton(stand: GeraetStand): Ton {
   if (stand.geraet.gesperrt) return "fehler";
   if (wird_aktualisiert(stand)) return "warnung";
-  if (!stand.meldung) return "leise";
+  if (!stand.verbunden || !stand.meldung) return "leise";
   return "gut";
 }
 
@@ -141,19 +149,19 @@ export function geraet_name(stand: GeraetStand): string {
  */
 export function besitzer_text(stand: GeraetStand): string {
   const besitzer = stand.besitzer;
-  if (!besitzer) return "ohne Benutzer (Code)";
-  if (typeof besitzer === "string") return besitzer.trim() || "unbekannt";
+  if (!besitzer) return ue("ohne Benutzer (Code)");
+  if (typeof besitzer === "string") return besitzer.trim() || ue("unbekannt");
   const name = besitzer.name?.trim();
   if (name) return name;
   const email = besitzer.email?.trim();
   if (email) return email;
-  return besitzer.oid || "unbekannt";
+  return besitzer.oid || ue("unbekannt");
 }
 
 /** Ein Satz für den Hinweis am Besitzer; `null` heißt: Besitzer ist bekannt. */
 export function besitzer_hinweis(stand: GeraetStand): string | null {
   if (stand.besitzer) return null;
-  return "Der Server nennt zu diesem Gerät keinen Besitzer (etwa ein Altgerät mit Einmal-Code).";
+  return ue("Der Server nennt zu diesem Gerät keinen Besitzer (etwa ein Altgerät mit Einmal-Code).");
 }
 
 /** Kurze Revision für die Anzeige (die volle steht im Hinweis). */
@@ -164,4 +172,19 @@ export function revision_kurz(revision: string): string {
 /** Anzahl der Geräte mit Problemen. */
 export function anzahl_mit_problemen(geraete: GeraetStand[]): number {
   return geraete_mit_problemen(geraete).length;
+}
+
+/** Konfigurierte Wege, einschließlich überstimmter Sätze. Keine Feldwerte. */
+export function zuweisungen(stand: GeraetStand, gruppen: Gruppe[], saetze: Satz[]): string[] {
+  const nachId = new Map(saetze.map(s => [s.id, s]));
+  return gruppen.filter(g => stand.geraet.gruppen.includes(g.id)).flatMap(g =>
+    g.saetze.flatMap(id => {
+      const s = nachId.get(id);
+      if (!s) return [ue("{0} → {1} (Satz fehlt)", g.titel, id)];
+      return s.eintraege.map(e => {
+        const fest = e.fest?.length ? ue(" · fest vorgegeben ({0})", e.fest.join(", ")) : "";
+        return ue("{0} → {1} (Priorität {2}) → {3}{4}", g.titel, s.titel, s.prioritaet, e.eintrag, fest);
+      });
+    }),
+  );
 }

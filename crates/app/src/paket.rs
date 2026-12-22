@@ -207,6 +207,24 @@ pub fn lesen(roh: &str) -> Result<App, String> {
         ));
     }
     for b in oberflaeche.bausteine.values() {
+        if b.art == "ActionMenu" {
+            let ids = b.kinder();
+            if b.eigenschaft("label").is_none()
+                || ids.is_empty()
+                || ids.iter().any(|id| {
+                    !oberflaeche.bausteine.get(id).is_some_and(|k| {
+                        k.art == "Button"
+                            && k.eigenschaft("label").is_some()
+                            && k.eigenschaft("action").is_some()
+                    })
+                })
+            {
+                return Err(format!(
+                    "ActionMenu „{}“ braucht ein label und Buttons mit label und action",
+                    b.id
+                ));
+            }
+        }
         if b.art == "Grid" {
             if let Some(wert) = b.eigenschaft("columns") {
                 if !wert.is_object() && !matches!(wert.as_u64(), Some(1..=12)) {

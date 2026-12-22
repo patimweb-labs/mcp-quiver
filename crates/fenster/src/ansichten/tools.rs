@@ -34,6 +34,37 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
             return;
         }
         // Filter „nur aktive“ (Aufgabe 19): abgeschaltete Karten verschwinden.
+        let f = *sicht.thema.farben();
+        let sprache = sicht.sprache;
+        use logik::ToolFilter;
+        bausteine::leiste(ui, |ui| {
+            let suchtext = t(sprache, "tools.suche");
+            ui.add(
+                bausteine::eingabefeld(&mut sicht.suche)
+                    .id(egui::Id::unique("tools-suche"))
+                    .desired_width(thema::SIZE_APP_COLUMN_SM)
+                    .hint_text(&suchtext),
+            )
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &suchtext));
+            bausteine::haken(ui, &mut sicht.kompakt, &t(sprache, "tools.kompakt"));
+        });
+        bausteine::leiste(ui, |ui| {
+            if bausteine::segmentauswahl(
+                ui,
+                &f,
+                &mut sicht.tool_filter,
+                &[
+                    (ToolFilter::Alle, t(sprache, "protokoll.filter.alle")),
+                    (ToolFilter::Hinweis, t(sprache, "tools.bedarf")),
+                    (ToolFilter::Aus, t(sprache, "tools.aus_filter")),
+                    (ToolFilter::Favoriten, t(sprache, "tools.favoriten")),
+                ],
+            ) && sicht.tool_filter == ToolFilter::Aus
+            {
+                sicht.nur_aktive = false;
+            }
+        });
+        abstand(ui);
         // Die Zeile gibt es nur, wenn es etwas zu filtern gibt – sonst nähme sie
         // den Karten Platz weg (Aufgabe 18).
         if sicht
@@ -43,15 +74,30 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
             .any(|eintrag| eintrag.am_geraet_aus)
         {
             bausteine::leiste(ui, |ui| {
-                bausteine::haken(
+                if bausteine::haken(
                     ui,
                     &mut sicht.nur_aktive,
                     &t(sicht.sprache, "tools.nur_aktive"),
-                );
+                )
+                .changed()
+                    && sicht.nur_aktive
+                    && sicht.tool_filter == ToolFilter::Aus
+                {
+                    sicht.tool_filter = ToolFilter::Alle;
+                }
             });
             ui.add_space(thema::SPACE_4);
         }
-        let sichtbar = logik::sichtbare_eintraege(&sicht.modell.eintraege, sicht.nur_aktive);
+        let sichtbar = logik::filtern(sicht);
+        if sichtbar.is_empty() && (!sicht.suche.is_empty() || sicht.tool_filter != ToolFilter::Alle)
+        {
+            if bausteine::knopf(ui, &f, Icon::Schliessen, &t(sprache, "tools.reset")).clicked() {
+                sicht.suche.clear();
+                sicht.nur_aktive = false;
+                sicht.tool_filter = ToolFilter::Alle;
+            }
+            return;
+        }
         if sichtbar.is_empty() {
             leer(
                 ui,
@@ -62,6 +108,31 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
             return;
         }
         for eintrag in sichtbar {
+            if sicht.kompakt {
+                let offen = sicht.ausgeklappt.contains(&eintrag.id);
+                if bausteine::icon_text_knopf(
+                    ui,
+                    &f,
+                    Icon::Paket,
+                    &format!(
+                        "{} · {}",
+                        eintrag.titel,
+                        logik::zustand_text(sprache, &eintrag.zustand)
+                    ),
+                    offen,
+                )
+                .clicked()
+                {
+                    if offen {
+                        sicht.ausgeklappt.remove(&eintrag.id);
+                    } else {
+                        sicht.ausgeklappt.insert(eintrag.id.clone());
+                    }
+                }
+                if !offen {
+                    continue;
+                }
+            }
             karte(ui, sicht, &eintrag, aktionen);
             abstand(ui);
         }
@@ -709,7 +780,11 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
             let beschriftung = if offen {
                 t(sprache, "tools.verbergen")
             } else {
-                tf(sprache, "tools.anzeigen", &[&anzahl])
+                if anzahl == 1 {
+                    t(sprache, "tools.eins_anzeigen")
+                } else {
+                    tf(sprache, "tools.anzeigen", &[&anzahl])
+                }
             };
             if bausteine::icon_text_knopf(ui, &f, Icon::Satz, &beschriftung, offen).clicked() {
                 aufklappen = true;
@@ -744,20 +819,36 @@ fn karte(ui: &mut egui::Ui, sicht: &mut Sicht, eintrag: &EintragSicht, aktionen:
             );
         }
         ui.add_space(thema::SPACE_2);
-        egui::Sides::new()
-            .height(thema::SIZE_CONTROL_SM)
-            .shrink_left()
-            .truncate()
-            .show(
+        bausteine::leiste(ui, |ui| {
+            let mut fav = sicht.favoriten.contains(eintrag.id.als_str());
+            if bausteine::haken(ui, &mut fav, &t(sprache, "tools.favorit")).changed() {
+                if fav {
+                    sicht.favoriten.insert(eintrag.id.als_str().to_owned());
+                } else {
+                    sicht.favoriten.remove(eintrag.id.als_str());
+                }
+            }
+            if bausteine::icon_text_knopf(
                 ui,
-                |_ui| {},
-                |ui| {
-                    let mut an = !aus;
-                    if bausteine::haken(ui, &mut an, &t(sprache, "tools.aktiv")).changed() {
-                        schalten = Some(an);
-                    }
-                },
-            );
+                &f,
+                Icon::Protokoll,
+                &t(sprache, "tools.protokoll"),
+                false,
+            )
+            .clicked()
+            {
+                sicht.protokoll_eingaben = crate::modell::ProtokollEingaben {
+                    eintrag: eintrag.id.als_str().to_owned(),
+                    ..Default::default()
+                };
+                sicht.protokoll_reiter = crate::modell::ProtokollReiter::Aufrufe;
+                sicht.seite = crate::modell::Seite::Protokoll;
+            }
+            let mut an = !aus;
+            if bausteine::haken(ui, &mut an, &t(sprache, "tools.aktiv")).changed() {
+                schalten = Some(an);
+            }
+        });
     });
 
     if angaben || bearbeiten {

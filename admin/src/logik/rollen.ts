@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Rollen als Daten (Aufgabe 24). Die Ansichten zählen keine Rollen auf und
 // prüfen keine Namen: Sie lesen diese Tabelle. Kommt eine Rolle dazu, wird
 // hier ein Eintrag ergänzt – Filter, Anzeige und Rang folgen von selbst.
@@ -44,7 +45,7 @@ export const ROLLEN: readonly RollenEintrag[] = [
   {
     wert: "root",
     titel: "Root",
-    unter: "Notzugang ohne Entra; nicht änderbar",
+    get unter() { return ue("Notzugang ohne Entra; nicht änderbar"); },
     rang: 2,
     fest: true,
     ton: "akzent",
@@ -54,7 +55,7 @@ export const ROLLEN: readonly RollenEintrag[] = [
   {
     wert: "admin",
     titel: "Admin",
-    unter: "darf Bibliothek, Gruppen, Geräte und Benutzer verwalten",
+    get unter() { return ue("darf Bibliothek, Gruppen, Geräte und Benutzer verwalten"); },
     rang: 1,
     fest: false,
     ton: "normal",
@@ -63,8 +64,8 @@ export const ROLLEN: readonly RollenEintrag[] = [
   },
   {
     wert: "benutzer",
-    titel: "Mitarbeiter",
-    unter: "sieht eigene Geräte und zugewiesene Tools",
+    get titel() { return ue("Mitarbeiter"); },
+    get unter() { return ue("sieht eigene Geräte und zugewiesene Tools"); },
     rang: 0,
     fest: false,
     ton: "leise",
@@ -135,7 +136,7 @@ export interface Herkunftstraeger {
 export function rolle_herkunft_text(stand: Herkunftstraeger): string {
   const herkunft = stand.rolle_herkunft;
   if (!herkunft) return "";
-  return `${rollen_text(stand.rolle)} über Gruppe ${herkunft}`;
+  return ue("{0} über Gruppe {1}", rollen_text(stand.rolle), herkunft);
 }
 
 /** Die höhere von zwei Rollen (der Server nimmt die höchste). */

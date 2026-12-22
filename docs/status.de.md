@@ -31,21 +31,21 @@ bekannter Lücken und bewusster Cheats steht in [offen.md](offen.md).
   Arbeitsplatz.
 - **Kein Flatpak, keine Mobil-Apps, keine WASM-Laufzeit.** Das Datenmodell hält
   Platz für WASM; umgesetzt ist es nicht.
-- **Noch keine Tool-Filterung je Agent.** Jeder gekoppelte Agent sieht alle
-  Tools, die das Gerät ausführen darf.
+- **Agentenrechte gelten je Eintrag.** Einzelne Funktionen eines Eintrags lassen
+  sich nur bei vom Client gestarteten Apps getrennt freigeben.
 - **Kein Export des Protokolls** — die JSONL-Dateien lassen sich von Hand lesen.
 - **Manche Agenten-Schnipsel sind ungeprüft.** Die Texte für OpenCode, GitHub
   Copilot und die Header-Form von Hermes stammen aus deren Dokumentation, nicht
   aus einem Lauf gegen die CLI; pi, Claude Code und die Sitzungsform von Hermes
   sind geprüft.
-- **Die Verwaltung ist nur deutsch.** Das Client-Fenster spricht Deutsch und
-  Englisch; die Verwaltung hat noch keinen Sprachumschalter.
+- **Servermeldungen bleiben in der Originalsprache.** Die Texte der Verwaltung
+  lassen sich auf Deutsch und Englisch umstellen.
 
 ## Entscheidungen, keine Lücken
 
 - **Keine zentrale Ausführung.** Der Server führt nie ein Tool aus
   ([SPEC.md](../SPEC.md) §2).
-- **Unsignierte Pakete.** Gatekeeper und SmartScreen fragen einmal nach; siehe
+- **Paketsignaturen.** Je nach Signatur können Gatekeeper und SmartScreen warnen. Details unter
   [release.de.md](release.de.md#was-unsigniert-bedeutet).
 - **Die Tools sind ein eigenes Projekt**
   ([quiver-tools](https://github.com/patimweb-labs/quiver-tools)); dieses

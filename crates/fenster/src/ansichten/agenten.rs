@@ -76,6 +76,12 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
                     } else {
                         (Ton::Blass, t(sprache, "verbindung.getrennt"))
                     };
+                    if let quiver_client::Zugriff::App(namen) = &agent.zugriff {
+                        ui.label(super::fett(&agent.name));
+                        ui.label(crate::texte::tf(sprache, "agenten.app", &[&namen.len()]));
+                        ui.label(namen.iter().cloned().collect::<Vec<_>>().join(", "));
+                        continue;
+                    }
                     let mut weg = false;
                     let mut neu = false;
                     egui::Sides::new()
@@ -118,6 +124,76 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
                                 });
                             },
                         );
+                    if bausteine::icon_text_knopf(
+                        ui,
+                        &f,
+                        Icon::Schloss,
+                        &t(sprache, "agenten.rechte"),
+                        sicht.rechte.as_ref().is_some_and(|(id, _)| id == &agent.id),
+                    )
+                    .clicked()
+                    {
+                        sicht.rechte = Some((
+                            agent.id.clone(),
+                            match &agent.zugriff {
+                                quiver_client::Zugriff::Auswahl(ids) => Some(ids.clone()),
+                                _ => None,
+                            },
+                        ));
+                    }
+                    let mut schliessen = false;
+                    if let Some((id, auswahl)) =
+                        sicht.rechte.as_mut().filter(|(id, _)| id == &agent.id)
+                    {
+                        let mut alle = auswahl.is_none();
+                        if bausteine::haken(ui, &mut alle, &t(sprache, "agenten.alle")).changed() {
+                            *auswahl = if alle {
+                                None
+                            } else {
+                                Some(
+                                    sicht
+                                        .modell
+                                        .eintraege
+                                        .iter()
+                                        .map(|e| e.id.clone())
+                                        .collect(),
+                                )
+                            };
+                        }
+                        if let Some(ids) = auswahl {
+                            for e in &sicht.modell.eintraege {
+                                let mut an = ids.contains(&e.id);
+                                if bausteine::haken(ui, &mut an, &e.titel).changed() {
+                                    if an {
+                                        ids.insert(e.id.clone());
+                                    } else {
+                                        ids.remove(&e.id);
+                                    }
+                                }
+                            }
+                        }
+                        bausteine::leiste(ui, |ui| {
+                            if bausteine::hauptknopf(ui, &f, &t(sprache, "tools.speichern"))
+                                .clicked()
+                            {
+                                aktionen.push(Aktion::AgentAuswahl(id.clone(), auswahl.clone()));
+                                schliessen = true;
+                            }
+                            if bausteine::knopf(
+                                ui,
+                                &f,
+                                Icon::Schliessen,
+                                &t(sprache, "allg.abbrechen"),
+                            )
+                            .clicked()
+                            {
+                                schliessen = true;
+                            }
+                        });
+                    }
+                    if schliessen {
+                        sicht.rechte = None;
+                    }
                     if neu {
                         erneuern = Some((agent.id.clone(), agent.name.clone()));
                     }

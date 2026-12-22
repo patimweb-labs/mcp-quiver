@@ -126,6 +126,14 @@ Quiver hat eine klare, eckige Formensprache (IBM Plex, keine Rundungen,
 Akzentbalken). Farben, Abstände und Größen kommen aus den Tokens – du gibst
 **nie** Farben oder Pixel an, nur Namen (`tone`, `gap`, `size`, `variant`).
 
+Mit `ActionMenu` bündelst du seltene Aktionen. Gib dem Menü ein `label` und
+verweise in `children` auf Buttons mit `label` und `action`. Die Pfeiltasten
+überspringen gesperrte Einträge. Enter löst den markierten Befehl aus.
+
+Für lange Auswahllisten verwende `ChoicePicker` mit `display: "combobox"`.
+Die Suche filtert die Beschriftungen. Erst die Auswahl schreibt den Wert in
+die Bindung. Mit den Pfeiltasten und Enter lässt sich ein Treffer auswählen.
+
 **Gerüst wählen:**
 
 - *Arbeits-App* (Mail, Tickets, Aufgaben): `root` = Column(gap md) mit

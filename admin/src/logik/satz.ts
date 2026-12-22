@@ -1,3 +1,4 @@
+import { ue, sprache } from "../sprache";
 // Sätze und Gruppen: Vorlagen anlegen, Einträge hinzufügen, Werte vorbelegen.
 // Reine Funktionen mit neuen Objekten (kein Zustand wird an Ort und Stelle
 // verändert). Seit Aufgabe 36 gilt je Wert ein Vorgabe-Modus: Vorschlag
@@ -20,13 +21,13 @@ export function neue_gruppe(id = ""): Gruppe {
 export function satz_pruefen(satz: Satz): Record<string, string> {
   const fehler: Record<string, string> = {};
   if (satz.id.trim().length === 0) {
-    fehler.id = "Kennung fehlt.";
+    fehler.id = ue("Kennung fehlt.");
   } else if (!gueltige_kennung(satz.id)) {
-    fehler.id = "Nur a–z, 0–9 und Bindestriche, nicht mit einem Bindestrich beginnen.";
+    fehler.id = ue("Nur a–z, 0–9 und Bindestriche, nicht mit einem Bindestrich beginnen.");
   }
-  if (satz.titel.trim().length === 0) fehler.titel = "Titel fehlt.";
+  if (satz.titel.trim().length === 0) fehler.titel = ue("Titel fehlt.");
   if (!Number.isInteger(satz.prioritaet)) {
-    fehler.prioritaet = "Priorität muss eine ganze Zahl sein.";
+    fehler.prioritaet = ue("Priorität muss eine ganze Zahl sein.");
   }
   return fehler;
 }
@@ -34,11 +35,11 @@ export function satz_pruefen(satz: Satz): Record<string, string> {
 export function gruppe_pruefen(gruppe: Gruppe): Record<string, string> {
   const fehler: Record<string, string> = {};
   if (gruppe.id.trim().length === 0) {
-    fehler.id = "Kennung fehlt.";
+    fehler.id = ue("Kennung fehlt.");
   } else if (!gueltige_kennung(gruppe.id)) {
-    fehler.id = "Nur a–z, 0–9 und Bindestriche, nicht mit einem Bindestrich beginnen.";
+    fehler.id = ue("Nur a–z, 0–9 und Bindestriche, nicht mit einem Bindestrich beginnen.");
   }
-  if (gruppe.titel.trim().length === 0) fehler.titel = "Titel fehlt.";
+  if (gruppe.titel.trim().length === 0) fehler.titel = ue("Titel fehlt.");
   return fehler;
 }
 
@@ -182,7 +183,7 @@ function ohne(zeile: SatzEintrag, name: string): string[] {
 export function saetze_sortiert(saetze: Satz[]): Satz[] {
   return [...saetze].sort((a, b) => {
     if (b.prioritaet !== a.prioritaet) return b.prioritaet - a.prioritaet;
-    return a.titel.localeCompare(b.titel, "de", { sensitivity: "base" });
+    return a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" });
   });
 }
 

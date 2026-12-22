@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Die Ersteinrichtung (Aufgabe 25): Es gibt noch keinen Root, und nur dieses
 // Zeitfenster (15 Minuten nach dem Start des Servers) kann einen anlegen.
 // Danach meldet der Server den neuen Root gleich an; diese Seite kommt nie
@@ -77,7 +79,7 @@ async function senden(): Promise<void> {
 
 function eingerichtet_oder_fehler(wert: unknown): string {
   if (wert instanceof ApiFehler && wert.status === 404) {
-    return "Dieser Server ist schon eingerichtet. Bitte anmelden.";
+    return ue("Dieser Server ist schon eingerichtet. Bitte anmelden.");
   }
   return fehlertext(wert);
 }
@@ -86,25 +88,22 @@ function eingerichtet_oder_fehler(wert: unknown): string {
 <template>
   <div class="einrichtung">
     <header class="einrichtung__kopf">
-      <h1 class="einrichtung__titel">Willkommen bei mcp-quiver</h1>
-      <p class="einrichtung__text">
-        Dieser Server hat noch keinen Root-Benutzer. Lege ihn jetzt an – er ist
-        der Notzugang, wenn Microsoft nicht erreichbar ist. Es gibt genau einen.
-      </p>
+      <h1 class="einrichtung__titel">{{ ue('Willkommen bei mcp-quiver') }}</h1>
+      <p class="einrichtung__text"> {{ ue('Dieser Server hat noch keinen Root-Benutzer. Lege ihn jetzt an – er ist der Notzugang, wenn Microsoft nicht erreichbar ist. Es gibt genau einen.') }} </p>
     </header>
 
     <Karte
-      titel="Root anlegen"
-      unter="Danach bist du angemeldet und diese Seite verschwindet."
+      :titel="ue('Root anlegen')"
+      :unter="ue('Danach bist du angemeldet und diese Seite verschwindet.')"
     >
       <form class="einrichtung__form" novalidate @submit.prevent="senden">
-        <Feld beschriftung="E-Mail" :fehler="emailFehler">
+        <Feld :beschriftung="ue('E-Mail')" :fehler="emailFehler">
           <template #default="{ id }">
             <WpInput
               :id="id"
               v-model="felder.email"
               type="text"
-              placeholder="du@example.test"
+              :placeholder="ue('du@example.test')"
               autocomplete="username"
               autocapitalize="none"
               spellcheck="false"
@@ -115,8 +114,8 @@ function eingerichtet_oder_fehler(wert: unknown): string {
         </Feld>
 
         <Feld
-          beschriftung="Passwort"
-          :hinweis="`Mindestens ${PASSWORT_MIN} Zeichen.`"
+          :beschriftung="ue('Passwort')"
+          :hinweis="ue('Mindestens {0} Zeichen.', PASSWORT_MIN)"
           :fehler="passwortFehler"
         >
           <template #default="{ id }">
@@ -130,7 +129,7 @@ function eingerichtet_oder_fehler(wert: unknown): string {
               />
               <WpIconButton
                 :icon="sichtbar ? EyeOff : Eye"
-                :label="sichtbar ? 'Passwort verbergen' : 'Passwort anzeigen'"
+                :label="sichtbar ? ue('Passwort verbergen') : ue('Passwort anzeigen')"
                 :active="sichtbar"
                 variant="ghost"
                 size="sm"
@@ -141,7 +140,7 @@ function eingerichtet_oder_fehler(wert: unknown): string {
         </Feld>
 
         <Feld
-          beschriftung="Passwort wiederholen"
+          :beschriftung="ue('Passwort wiederholen')"
           :fehler="wiederholungFehler"
         >
           <template #default="{ id }">
@@ -159,15 +158,15 @@ function eingerichtet_oder_fehler(wert: unknown): string {
              Einmal-Code, dass wer hier sitzt an den Server kommt. -->
         <Feld
           v-if="code_noetig"
-          beschriftung="Einmal-Code"
-          hinweis="Steht in der Log-Ausgabe des Servers (im Container: docker logs <container>, mit Compose: docker compose logs quiver). Er wird bei jedem Start neu erzeugt."
+          :beschriftung="ue('Einmal-Code')"
+          :hinweis="ue('Steht in der Log-Ausgabe des Servers (im Container: docker logs <container>, mit Compose: docker compose logs quiver). Er wird bei jedem Start neu erzeugt.')"
         >
           <template #default="{ id }">
             <WpInput
               :id="id"
               v-model="felder.code"
               type="text"
-              placeholder="Code aus dem Server-Log"
+              :placeholder="ue('Code aus dem Server-Log')"
               autocomplete="one-time-code"
               autocapitalize="none"
               spellcheck="false"
@@ -181,7 +180,7 @@ function eingerichtet_oder_fehler(wert: unknown): string {
 
         <div class="einrichtung__aktion">
           <WpButton
-            label="Root anlegen und anmelden"
+            :label="ue('Root anlegen und anmelden')"
             variant="primary"
             :state="laedt ? 'busy' : 'default'"
             @press="senden"

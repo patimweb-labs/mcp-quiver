@@ -91,8 +91,8 @@ bleibt `Row` die kompatible Wahl.
 
 - Eigenständig (`quiver-app`) noch mit Token aus `QUIVER_TOKEN` oder einer
   Datei im App-Ordner; im Client gibt es das nicht mehr.
-- Ein App-Agent darf alle Tools des Nutzers, nicht nur die Freigabeliste der
-  App (die Laufzeit hält sich daran, der Endpunkt prüft es noch nicht).
+- Der Client begrenzt den App-Zugang auf die im Paket genannten Tools.
+  Eigenständig gilt der Zugriff des übergebenen Tokens.
 - Windows und macOS sind gegen die APIs gebaut (Windows-Teil mit dem Ziel
   `x86_64-pc-windows-msvc` geprüft), aber noch nicht auf echten Geräten
   ausprobiert.

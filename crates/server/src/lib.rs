@@ -377,6 +377,7 @@ fn router(zustand: Arc<Zustand>, dist: Option<PathBuf>) -> Router {
 /// in [`pfade::PFADE`].
 fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> {
     let geraete = Router::new()
+        .route("/apps", get(geraet::apps))
         .route(fassung.weg("/soll", "/desired"), get(geraet::soll))
         .route("/tools/{name}", get(geraet::tools))
         .route(
@@ -447,6 +448,10 @@ fn api_fassung(fassung: Fassung, zustand: Arc<Zustand>) -> Router<Arc<Zustand>> 
                 .put(admin::eintrag_setzen)
                 .delete(admin::eintrag_loeschen)
                 .layer(DefaultBodyLimit::max(RUMPF_EINTRAEGE)),
+        )
+        .route(
+            fassung.weg("/saetze/{id}/vorschau", "/sets/{id}/preview"),
+            post(admin::satz_vorschau),
         )
         .route(fassung.weg("/saetze", "/sets"), get(admin::saetze_liste))
         .route(

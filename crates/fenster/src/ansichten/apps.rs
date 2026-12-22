@@ -10,7 +10,7 @@ use eframe::egui::{self, RichText};
 use crate::ansichten::{abstand, ergebnis, hinweis, leer, seitenkopf, text};
 use crate::app::Aktion;
 use crate::bausteine::{self, Icon};
-use crate::modell::{AppKarte, Sicht};
+use crate::modell::{AppKarte, AppKatalog, PaketStand, Sicht};
 use crate::texte::{t, tf};
 use crate::thema::{self, Farben, Ton};
 
@@ -26,6 +26,13 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
             aktionen.push(Aktion::AppHinzufuegen);
         }
         abstand(ui);
+        if matches!(
+            sicht.modell.verbindung,
+            quiver_client::Verbindung::Verbunden { .. }
+        ) {
+            katalog(ui, &f, sicht, aktionen);
+            abstand(ui);
+        }
         if sicht.apps.is_empty() {
             bausteine::karte(ui, &f, &t(sprache, "nav.apps"), None, |ui| {
                 leer(
@@ -44,6 +51,59 @@ pub fn zeigen(ui: &mut egui::Ui, sicht: &mut Sicht, aktionen: &mut Vec<Aktion>) 
             karte(ui, &f, sicht, app, aktionen);
         }
     });
+}
+
+fn katalog(ui: &mut egui::Ui, f: &Farben, s: &mut Sicht, aktionen: &mut Vec<Aktion>) {
+    let l = s.sprache;
+    if matches!(s.katalog, AppKatalog::Laedt) {
+        ui.label(t(l, "apps.laedt"));
+        return;
+    }
+    if bausteine::knopf(ui, f, Icon::Neuladen, &t(l, "apps.katalog")).clicked() {
+        s.katalog_anfrage += 1;
+        s.katalog = AppKatalog::Laedt;
+        aktionen.push(Aktion::AppKatalog(s.katalog_anfrage));
+        return;
+    }
+    match &s.katalog {
+        AppKatalog::Fehler => {
+            ui.label(t(l, "apps.fehler"));
+        }
+        AppKatalog::Fertig(liste) if liste.is_empty() => {
+            ui.label(t(l, "apps.keine"));
+        }
+        AppKatalog::Fertig(liste) => {
+            for a in liste {
+                abstand(ui);
+                bausteine::karte(ui, f, &a.name, Some(&a.id), |ui| {
+                    ui.label(&a.beschreibung);
+                    for (name, modus) in &a.rechte {
+                        let art = if *modus == quiver_app::paket::Modus::Act {
+                            "apps.schreiben"
+                        } else {
+                            "apps.lesen"
+                        };
+                        ui.label(tf(l, art, &[name]));
+                    }
+                    if a.stand == PaketStand::Gleich {
+                        ui.label(t(l, "apps.gleich"));
+                    } else if s.apps.iter().any(|k| k.id == a.id && k.offen) {
+                        ui.label(t(l, "apps.schliessen"));
+                    } else {
+                        let key = if a.stand == PaketStand::Neu {
+                            "apps.installieren"
+                        } else {
+                            "apps.ersetzen"
+                        };
+                        if bausteine::knopf(ui, f, Icon::Paket, &t(l, key)).clicked() {
+                            aktionen.push(Aktion::AppBeziehen(a.id.clone()));
+                        }
+                    }
+                });
+            }
+        }
+        _ => {}
+    }
 }
 
 fn karte(ui: &mut egui::Ui, f: &Farben, sicht: &Sicht, app: &AppKarte, aktionen: &mut Vec<Aktion>) {

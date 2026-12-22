@@ -26,17 +26,35 @@ pub struct Apps {
     laufend: BTreeMap<String, Child>,
 }
 
+/// Fehlende Pakete und nicht lesbare Installationen unterscheiden. Eine
+/// veränderte lokale Datei darf die Vorschau nicht still überschreiben.
+pub(crate) fn lokales_paket(id: &str) -> Result<Option<String>, String> {
+    let pfad = verknuepfung::ordner(id)
+        .ok_or("kein Datenordner")?
+        .join("app.json");
+    match std::fs::read_to_string(pfad) {
+        Ok(roh) => Ok(Some(roh)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 impl Apps {
-    /// Läuft die App noch? Beendete Prozesse fallen dabei weg.
-    pub fn ist_offen(&mut self, id: &str) -> bool {
-        let beendet = match self.laufend.get_mut(id) {
-            None => return false,
-            Some(kind) => !matches!(kind.try_wait(), Ok(None)),
-        };
-        if beendet {
-            self.laufend.remove(id);
-        }
-        !beendet
+    pub fn beendete(&mut self) -> Vec<String> {
+        let mut ids = Vec::new();
+        self.laufend.retain(|id, kind| {
+            if matches!(kind.try_wait(), Ok(None)) {
+                true
+            } else {
+                ids.push(id.clone());
+                false
+            }
+        });
+        ids
+    }
+    /// Nur beendete() entfernt Prozesse, damit der Kern jeden Zugang widerruft.
+    pub fn ist_offen(&self, id: &str) -> bool {
+        self.laufend.contains_key(id)
     }
 
     /// Den Prozess einer App starten und ihm den Zugang geben.

@@ -443,11 +443,13 @@ fn agent_wird_ueber_den_token_hash_gefunden() {
         Agent {
             id: "a1".into(),
             name: "pi".into(),
+            zugriff: Default::default(),
             token_hash: hilfen::hash("anderes-token"),
         },
         Agent {
             id: "a2".into(),
             name: "hermes".into(),
+            zugriff: Default::default(),
             token_hash: hilfen::hash(&token),
         },
     ];
@@ -462,11 +464,13 @@ fn jeder_agent_nur_einmal() {
         Agent {
             id: "a1".into(),
             name: "pi".into(),
+            zugriff: Default::default(),
             token_hash: "00".into(),
         },
         Agent {
             id: "a2".into(),
             name: "Claude Code".into(),
+            zugriff: Default::default(),
             token_hash: "01".into(),
         },
     ];
@@ -945,6 +949,7 @@ fn verbunden_folgt_aus_den_offenen_sitzungen() {
         agenten: vec![profil::Agent {
             id: "a1".into(),
             name: "pi".into(),
+            zugriff: Default::default(),
             token_hash: "00".into(),
         }],
         ..stand_mit(&soll, &aus)

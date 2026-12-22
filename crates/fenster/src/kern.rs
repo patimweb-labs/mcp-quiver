@@ -127,13 +127,17 @@ impl KernZugang for EchterKern {
         self.kern.tools_aktualisieren()
     }
 
-    fn app_zugang(&self, app_name: &str) -> anyhow::Result<String> {
-        // Kurz: Hash bilden und den Stand speichern. Der Aufruf kommt aus dem
-        // Fenster-Faden, nicht aus der Laufzeit des Kerns.
-        let kern = self.kern.clone();
-        let name = app_name.to_string();
-        self.laufzeit
-            .block_on(async move { kern.app_zugang(&name).await })
+    fn app_zugang(
+        &self,
+        id: &str,
+        name: &str,
+        tools: std::collections::BTreeSet<String>,
+    ) -> anyhow::Result<String> {
+        self.kern.app_zugang(id, name, tools)
+    }
+
+    fn app_entziehen(&self, id: &str) {
+        self.kern.app_entziehen(id);
     }
 
     fn ausfuehren(&self, aktion: Aktion) {
@@ -191,6 +195,8 @@ impl KernZugang for EchterKern {
                             .push(Meldung::Token { name, token });
                     })
                 }
+                Aktion::Diagnose => Ok(()),
+                Aktion::AgentAuswahl(id, auswahl) => kern.agent_auswahl(&id, auswahl).await,
                 Aktion::AgentEntfernen { id } => kern.agent_entfernen(&id).await,
                 Aktion::EintragAnmelden { eintrag } => kern.anmelden(&eintrag).await,
                 Aktion::AnmeldungPruefen { eintrag } => kern.anmeldung_pruefen(&eintrag).await,
@@ -259,8 +265,29 @@ impl KernZugang for EchterKern {
                 // Den Browser öffnet, weglegen und beenden tut das Fenster
                 // selbst (siehe `Fenster::bild`): hier gibt es nichts zu tun.
                 Aktion::LinkOeffnen(_) | Aktion::InDenTray | Aktion::Beenden => Ok(()),
+                Aktion::AppKatalog(nr) => {
+                    use crate::modell::{Angebot, AppKatalog};
+                    let katalog = match kern.app_katalog().await {
+                        Ok(pakete) => tokio::task::spawn_blocking(move || {
+                            let liste = pakete
+                                .into_iter()
+                                .map(|roh| Angebot::lesen(roh, crate::apps::lokales_paket))
+                                .collect::<Result<Vec<_>, String>>();
+                            liste.map_or(AppKatalog::Fehler, AppKatalog::Fertig)
+                        })
+                        .await
+                        .unwrap_or(AppKatalog::Fehler),
+                        Err(_) => AppKatalog::Fehler,
+                    };
+                    meldungen
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(Meldung::AppKatalog(nr, katalog));
+                    Ok(())
+                }
                 // Apps verwaltet das Fenster selbst (`Fenster::app_aktion`).
                 Aktion::AppOeffnen { .. }
+                | Aktion::AppBeziehen(_)
                 | Aktion::AppHinzufuegen
                 | Aktion::AppInsStartmenue { .. }
                 | Aktion::AppOrdnerOeffnen { .. }

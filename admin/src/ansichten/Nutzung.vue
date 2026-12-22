@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Nutzung (Aufgabe 41): welche Werkzeuge in einem Zeitraum benutzt wurden –
 // und welche nicht. Nur Summen: kein Gerät, kein Benutzer, kein einzelner
 // Aufruf. Die Zahlen kommen einmal am Tag von den Clients.
@@ -53,14 +55,14 @@ const stand = computed(() =>
 
 const zeitOptionen = ZEITRAEUME.map((wert) => ({
   wert: String(wert),
-  name: `${wert} Tage`,
+  name: ue("{0} Tage", wert),
 }));
 
 const sortierOptionen = [
-  { wert: "aufrufe", name: "Aufrufe" },
-  { wert: "eintrag", name: "Eintrag" },
-  { wert: "fehlerquote", name: "Fehlerquote" },
-  { wert: "dauer", name: "Dauer" },
+  { wert: "aufrufe", name: ue("Aufrufe") },
+  { wert: "eintrag", name: ue("Eintrag") },
+  { wert: "fehlerquote", name: ue("Fehlerquote") },
+  { wert: "dauer", name: ue("Dauer") },
 ];
 
 /** Die Zeilen in der gewählten Ordnung. */
@@ -163,26 +165,26 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Nutzung"
-      unter="Welche Werkzeuge genutzt werden und welche nicht – als Summe, ohne Gerät und ohne Person."
+      :titel="ue('Nutzung')"
+      :unter="ue('Welche Werkzeuge genutzt werden und welche nicht – als Summe, ohne Gerät und ohne Person.')"
     />
 
     <div class="werkzeuge">
       <Segmentauswahl
         :wert="String(tage)"
         :moeglichkeiten="zeitOptionen"
-        label="Zeitraum"
+        :label="ue('Zeitraum')"
         @waehle="setzeZeitraum"
       />
       <div class="werkzeuge__rechts">
         <Segmentauswahl
           :wert="schluessel"
           :moeglichkeiten="sortierOptionen"
-          label="Sortierung"
+          :label="ue('Sortierung')"
           @waehle="setzeSortierung"
         />
         <WpButton
-          label="Neu laden"
+          :label="ue('Neu laden')"
           :icon="RefreshCw"
           :state="laedtNeu ? 'busy' : 'default'"
           @press="neuLaden"
@@ -191,42 +193,40 @@ onMounted(laden);
     </div>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Die Summen werden geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Die Summen werden geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="neuLaden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="neuLaden" />
       </Karte>
     </template>
 
     <template v-else-if="stand && ist_leer(stand)">
       <Leer
-        titel="Noch keine Zahlen"
-        erklaerung="Clients senden einmal täglich; erste Zahlen ab morgen."
+        :titel="ue('Noch keine Zahlen')"
+        :erklaerung="ue('Clients senden einmal täglich; erste Zahlen ab morgen.')"
       />
     </template>
 
     <template v-else>
       <Karte
-        titel="Aufrufe"
-        :unter="`${stand?.anfang} bis ${stand?.ende} · Summen aller Geräte`"
+        :titel="ue('Aufrufe')"
+        :unter="ue('{0} bis {1} · Summen aller Geräte', stand?.anfang, stand?.ende)"
       >
         <div class="tabelle__rahmen">
           <table class="tabelle">
             <thead>
               <tr>
-                <th scope="col">Eintrag</th>
-                <th scope="col">Werkzeug</th>
+                <th scope="col">{{ ue('Eintrag') }}</th>
+                <th scope="col">{{ ue('Werkzeug') }}</th>
                 <th scope="col">
                   <button
                     type="button"
                     class="sortierknopf"
                     :aria-sort="aria_sort('aufrufe')"
                     @click="sortiereNach('aufrufe')"
-                  >
-                    Aufrufe
-                  </button>
+                  > {{ ue('Aufrufe') }} </button>
                 </th>
                 <th scope="col">Trend</th>
                 <th scope="col">
@@ -235,11 +235,9 @@ onMounted(laden);
                     class="sortierknopf"
                     :aria-sort="aria_sort('fehlerquote')"
                     @click="sortiereNach('fehlerquote')"
-                  >
-                    Fehlerquote
-                  </button>
+                  > {{ ue('Fehlerquote') }} </button>
                 </th>
-                <th scope="col">Dauer</th>
+                <th scope="col">{{ ue('Dauer') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -255,8 +253,7 @@ onMounted(laden);
                     </Klappknopf>
                   </th>
                   <td class="tabelle__leise">
-                    {{ gruppe.werkzeuge.length }} Werkzeuge
-                  </td>
+                    {{ gruppe.werkzeuge.length }} {{ ue('Werkzeuge') }} </td>
                   <td>{{ gruppe.aufrufe }}</td>
                   <td />
                   <td>
@@ -286,7 +283,7 @@ onMounted(laden);
                         width="48"
                         height="16"
                         role="img"
-                        :aria-label="`Verlauf über ${verlaufsTage} Tage`"
+                        :aria-label="ue('Verlauf über {0} Tage', verlaufsTage)"
                       >
                         <path :d="linie(eintrag)" />
                       </svg>
@@ -305,9 +302,9 @@ onMounted(laden);
                       <span
                         class="dauer"
                         role="img"
-                        :aria-label="`Dauer: ${stuecke(eintrag)
+                        :aria-label="ue('Dauer: {0}', stuecke(eintrag)
                           .map((stueck) => `${stueck.name} ${Math.round(stueck.anteil * 100)} %`)
-                          .join(', ')}`"
+                          .join(', '))"
                       >
                         <span
                           v-for="(stueck, i) in stuecke(eintrag)"
@@ -325,28 +322,21 @@ onMounted(laden);
             </tbody>
           </table>
         </div>
-        <p class="hinweis">
-          Die Dauer steht als Klasse, nicht als Median: nur Klassen lassen sich
-          über Geräte hinweg addieren.
-        </p>
+        <p class="hinweis"> {{ ue('Die Dauer steht als Klasse, nicht als Median: nur Klassen lassen sich über Geräte hinweg addieren.') }} </p>
       </Karte>
 
       <Karte
-        titel="Nicht genutzt"
-        :unter="`Einträge der Bibliothek ohne einen Aufruf zwischen ${stand?.anfang} und ${stand?.ende}`"
+        :titel="ue('Nicht genutzt')"
+        :unter="ue('Einträge der Bibliothek ohne einen Aufruf zwischen {0} und {1}', stand?.anfang, stand?.ende)"
       >
-        <p v-if="ungenutzt.length === 0" class="hinweis">
-          Alles aus der Bibliothek wurde im Zeitraum benutzt.
-        </p>
+        <p v-if="ungenutzt.length === 0" class="hinweis"> {{ ue('Alles aus der Bibliothek wurde im Zeitraum benutzt.') }} </p>
         <ul v-else class="liste">
           <li v-for="eintrag in ungenutzt" :key="eintrag">{{ eintrag }}</li>
         </ul>
       </Karte>
 
-      <Karte titel="Anteil je Agent" unter="Wer die Werkzeuge aufgerufen hat">
-        <p v-if="agenten.length === 0" class="hinweis">
-          In diesem Zeitraum hat kein Agent etwas aufgerufen.
-        </p>
+      <Karte :titel="ue('Anteil je Agent')" :unter="ue('Wer die Werkzeuge aufgerufen hat')">
+        <p v-if="agenten.length === 0" class="hinweis"> {{ ue('In diesem Zeitraum hat kein Agent etwas aufgerufen.') }} </p>
         <ul v-else class="agenten">
           <li v-for="eintrag in agenten" :key="eintrag.agent" class="agenten__zeile">
             <span class="agenten__name">{{ eintrag.name }}</span>
@@ -364,10 +354,7 @@ onMounted(laden);
       </Karte>
     </template>
 
-    <p v-if="stand" class="hinweis">
-      Stand: {{ datum(`${stand.ende}T00:00:00Z`) }} – Clients senden einmal
-      täglich, abgeschlossene Tage.
-    </p>
+    <p v-if="stand" class="hinweis"> {{ ue('Stand:') }} {{ datum(`${stand.ende}T00:00:00Z`) }} {{ ue('– Clients senden einmal täglich, abgeschlossene Tage.') }} </p>
   </div>
 </template>
 

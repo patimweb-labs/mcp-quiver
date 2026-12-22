@@ -217,6 +217,67 @@ impl SystemAbfrage {
     }
 }
 
+/// Der Betreiber legt die Pakete in apps.json ab. Keine vom Gerät gelieferten
+/// Pfade und keine implizite Freigabe bei leerer Gruppenliste.
+pub(crate) async fn apps(
+    State(zustand): State<Arc<Zustand>>,
+    Extension(id): Extension<GeraetId>,
+) -> Ergebnis<Json<Vec<String>>> {
+    let gruppen = db(&zustand, move |conn| {
+        let zeile = speicher::hole_geraet(conn, id.als_str())?
+            .ok_or_else(|| anyhow::anyhow!("Gerät fehlt"))?;
+        anyhow::ensure!(!zeile.geraet.gesperrt, "Gerät gesperrt");
+        Ok(zeile.geraet.gruppen)
+    })
+    .await?;
+    let pfad = zustand.konfig.daten.join("apps.json");
+    tokio::task::spawn_blocking(move || katalog(&pfad, &gruppen))
+        .await
+        .map_err(|_| FehlerAntwort::intern("App-Katalog nicht lesbar"))?
+        .map(Json)
+        .map_err(|_| FehlerAntwort::intern("App-Katalog ungültig"))
+}
+
+fn katalog(
+    pfad: &std::path::Path,
+    gruppen: &[quiver_domain::GruppeId],
+) -> anyhow::Result<Vec<String>> {
+    use quiver_protocol::v2::APP_CATALOG_BYTES;
+    use std::io::Read;
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Angebot {
+        groups: Vec<String>,
+        app: serde_json::Value,
+    }
+    let datei = match std::fs::File::open(pfad) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut daten = Vec::new();
+    datei
+        .take(APP_CATALOG_BYTES as u64 + 1)
+        .read_to_end(&mut daten)?;
+    anyhow::ensure!(daten.len() <= APP_CATALOG_BYTES);
+    let angebote: Vec<Angebot> = serde_json::from_slice(&daten)?;
+    let mut pakete = std::collections::BTreeMap::new();
+    for angebot in angebote {
+        if !gruppen
+            .iter()
+            .any(|g| angebot.groups.iter().any(|id| id == g.als_str()))
+        {
+            continue;
+        }
+        let roh = serde_json::to_string(&angebot.app)?;
+        let app = quiver_app::paket::lesen(&roh).map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(pakete.insert(app.datei.id, roh).is_none());
+    }
+    let aus: Vec<_> = pakete.into_values().collect();
+    anyhow::ensure!(serde_json::to_vec(&aus)?.len() <= APP_CATALOG_BYTES);
+    Ok(aus)
+}
+
 /// Soll-Zustand holen und den Zeitstempel „zuletzt gesehen" nachziehen.
 pub(crate) async fn soll(
     State(zustand): State<Arc<Zustand>>,

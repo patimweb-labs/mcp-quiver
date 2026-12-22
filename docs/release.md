@@ -154,6 +154,8 @@ unsigned — everything still builds and runs. Set as repository secrets:
 
 | Secret | What it is |
 | --- | --- |
+| `WINDOWS_CERTIFICATE` | Base64-encoded PFX with private key |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Password for this PFX |
 | `MACOS_CERTIFICATE` | Developer ID Application certificate, `.p12`, base64 encoded |
 | `MACOS_CERTIFICATE_PASSWORD` | password of that `.p12` |
 | `MACOS_SIGNING_IDENTITY` | e.g. `Developer ID Application: Firma GmbH (TEAMID)` |
@@ -211,14 +213,22 @@ timestamp. It fails if a signed bundle lacks a stable requirement.
   machine that built it; elsewhere Gatekeeper blocks the first start.
   Right click → *Open* or *System settings → Privacy & Security → Open anyway*.
   With notarisation this step disappears.
-* **Windows:** the `.msi` and the `.zip` carry no signature. SmartScreen says
-  *Windows protected your PC*: *More information → Run anyway*. The `.msi`
-  installs per user and needs no administrator.
+* **Windows** may show a SmartScreen warning for unsigned downloads. The MSI
+  installs for the current user without administrator rights.
 
-None of this is a security hole — it is the absence of a paid certificate. The
-checksums and the provenance still prove where the files came from.
+## Windows Authenticode
 
-## What is inside the packages
+Configure GitHub Actions secrets `WINDOWS_CERTIFICATE` (Base64-encoded PFX with
+its private key) and `WINDOWS_CERTIFICATE_PASSWORD`. Set the repository variable
+`WINDOWS_SIGNING_REQUIRED=true` to prevent unsigned releases. Partial credentials
+always fail. With both secrets absent, signing is optional by default.
+
+On push, the release workflow signs the executable before packaging and the
+MSI afterwards. It checks both signatures and timestamps. The ZIP contains
+the same executable. Pull requests receive no certificate. Release notes
+report the resulting status. Provenance attestations cover all platforms.
+
+## What is inside## What is inside the packages
 
 * **macOS:** `quiver.app` with `Contents/MacOS/quiver`, `Contents/Info.plist`
   and `Contents/Resources/AppIcon.icns`. Bundle id

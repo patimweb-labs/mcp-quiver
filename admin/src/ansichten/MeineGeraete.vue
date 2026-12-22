@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Meine Geräte (Aufgabe 24): die eigenen Geräte sehen, umbenennen und
 // abmelden. Fremde Geräte gibt es hier nicht – der Server antwortet auf eine
 // fremde Kennung mit 404, und diese Ansicht fragt nur nach den eigenen.
@@ -58,14 +60,14 @@ async function speichern(): Promise<void> {
   if (dialog.value?.art !== "umbenennen") return;
   const name = entwurf.value.trim();
   if (name === "") {
-    fehler_text.value = "Name fehlt";
+    fehler_text.value = ue("Name fehlt");
     return;
   }
   laeuft.value = true;
   fehler_text.value = "";
   try {
     const neu = await props.client.meinGeraetSetzen(dialog.value.geraet.id, name);
-    meldung.value = `Gerät heißt jetzt ${neu.name}.`;
+    meldung.value = ue("Gerät heißt jetzt {0}.", neu.name);
     dialog.value = null;
     await laden();
   } catch (fehlerWert) {
@@ -82,7 +84,7 @@ async function abmelden(): Promise<void> {
   fehler_text.value = "";
   try {
     await props.client.meinGeraetAbmelden(geraet.id);
-    meldung.value = `${geraet.name} ist abgemeldet. Das Gerät muss sich neu einbinden.`;
+    meldung.value = ue("{0} ist abgemeldet. Das Gerät muss sich neu einbinden.", geraet.name);
     dialog.value = null;
     await laden();
   } catch (fehlerWert) {
@@ -105,25 +107,25 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Meine Geräte"
-      unter="Geräte, mit denen Sie angemeldet sind. Sie können sie umbenennen oder abmelden."
+      :titel="ue('Meine Geräte')"
+      :unter="ue('Geräte, mit denen Sie angemeldet sind. Sie können sie umbenennen oder abmelden.')"
     />
 
     <p v-if="meldung" class="meldung" role="status">{{ meldung }}</p>
 
-    <Leer v-if="zustand.art === 'laedt'" titel="Lädt …" erklaerung="Der Server wird gefragt." />
+    <Leer v-if="zustand.art === 'laedt'" :titel="ue('Lädt …')" :erklaerung="ue('Der Server wird gefragt.')" />
 
-    <Karte v-else-if="zustand.art === 'fehler'" titel="Nicht geladen" :unter="zustand.text">
+    <Karte v-else-if="zustand.art === 'fehler'" :titel="ue('Nicht geladen')" :unter="zustand.text">
       <template #aktionen>
-        <WpButton label="Erneut versuchen" :icon="RefreshCw" @press="laden" />
+        <WpButton :label="ue('Erneut versuchen')" :icon="RefreshCw" @press="laden" />
       </template>
     </Karte>
 
-    <Karte v-else titel="Angemeldete Geräte" :unter="`${zustand.daten.length} Gerät(e)`">
+    <Karte v-else :titel="ue('Angemeldete Geräte')" :unter="ue('{0} Gerät(e)', zustand.daten.length)">
       <Leer
         v-if="zustand.daten.length === 0"
-        titel="Kein Gerät"
-        erklaerung="Binden Sie den Client auf diesem Rechner ein; danach steht das Gerät hier."
+        :titel="ue('Kein Gerät')"
+        :erklaerung="ue('Binden Sie den Client auf diesem Rechner ein; danach steht das Gerät hier.')"
       />
       <ul v-else class="geraete">
         <li v-for="geraet in zustand.daten" :key="geraet.id" class="geraet">
@@ -132,15 +134,13 @@ onMounted(laden);
             <Status :ton="geraet_lage(geraet).ton" :text="geraet_lage(geraet).text" />
           </div>
           <p class="geraet__hinweis">{{ geraet_hinweis(geraet) }}</p>
-          <p class="geraet__hinweis blass">
-            Kennung {{ geraet.id }}<template v-if="geraet.zuletzt_gesehen">
-              · zuletzt {{ zeitpunkt(geraet.zuletzt_gesehen) }}</template
+          <p class="geraet__hinweis blass"> {{ ue('Kennung') }} {{ geraet.id }}<template v-if="geraet.zuletzt_gesehen"> {{ ue('· zuletzt') }} {{ zeitpunkt(geraet.zuletzt_gesehen) }}</template
             >
           </p>
           <div class="geraet__knoepfe">
-            <WpButton label="Umbenennen" :icon="Pencil" @press="umbenennen_oeffnen(geraet)" />
+            <WpButton :label="ue('Umbenennen')" :icon="Pencil" @press="umbenennen_oeffnen(geraet)" />
             <WpButton
-              label="Abmelden"
+              :label="ue('Abmelden')"
               art="leise"
               :icon="LogOut"
               @press="abmelden_oeffnen(geraet)"
@@ -153,8 +153,8 @@ onMounted(laden);
     <!-- Umbenennen: derselbe Dialog-Baustein wie in der Verwaltung. -->
     <WpDialog
       :open="dialog?.art === 'umbenennen'"
-      title="Gerät umbenennen"
-      description="Der Name erscheint in Ihrer Geräteliste und in der Verwaltung."
+      :title="ue('Gerät umbenennen')"
+      :description="ue('Der Name erscheint in Ihrer Geräteliste und in der Verwaltung.')"
       @update:open="(wert) => (!wert ? (dialog = null) : undefined)"
     >
       <div class="form">
@@ -171,9 +171,9 @@ onMounted(laden);
         <p v-if="fehler_text" class="fehler" role="alert">{{ fehler_text }}</p>
       </div>
       <template #actions>
-        <WpButton label="Abbrechen" @press="dialog = null" />
+        <WpButton :label="ue('Abbrechen')" @press="dialog = null" />
         <WpButton
-          label="Speichern"
+          :label="ue('Speichern')"
           variant="primary"
           :state="laeuft ? 'busy' : 'default'"
           @press="speichern"
@@ -184,15 +184,15 @@ onMounted(laden);
     <!-- Abmelden: eine Rückfrage, weil das Gerät danach nichts mehr bekommt. -->
     <WpDialog
       :open="dialog?.art === 'abmelden'"
-      title="Gerät abmelden"
+      :title="ue('Gerät abmelden')"
       :description="dialog?.art === 'abmelden' ? bestaetigungsfrage(dialog.geraet) : ''"
       @update:open="(wert) => (!wert ? (dialog = null) : undefined)"
     >
       <p v-if="fehler_text" class="fehler" role="alert">{{ fehler_text }}</p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="dialog = null" />
+        <WpButton :label="ue('Abbrechen')" @press="dialog = null" />
         <WpButton
-          label="Abmelden"
+          :label="ue('Abmelden')"
           variant="primary"
           :state="laeuft ? 'busy' : 'default'"
           @press="abmelden"

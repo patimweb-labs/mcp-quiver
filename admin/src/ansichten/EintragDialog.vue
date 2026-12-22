@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Eintrag anlegen oder bearbeiten. Alle Angaben stehen im Entwurf; erst beim
 // Speichern geht er zum Server. Die Laufzeit ist ein Summentyp – Stdio und
 // Remote schließen einander aus, auch in der Oberfläche.
@@ -104,8 +106,8 @@ function idAendern(wert: string): void {
 }
 
 const herkunftOptionen = [
-  { value: "eigen", label: "Eigen" },
-  { value: "fremd", label: "Fremd" },
+  { value: "eigen", label: ue("Eigen") },
+  { value: "fremd", label: ue("Fremd") },
 ];
 
 const artOptionen = [
@@ -261,8 +263,8 @@ const mehrfach = computed(() => mehrfach_von(entwurf.value));
 /** Eine Zugangsliste anlegen – mit einer sinnvollen leeren Vorlage. */
 function mehrfachAnlegen(): void {
   entwurf.value.mehrfach = {
-    titel: "Verbindungen",
-    einzahl: "Verbindung",
+    titel: ue("Verbindungen"),
+    einzahl: ue("Verbindung"),
     felder: [neues_zugang_feld()],
   };
   mehrfachOffen.value = true;
@@ -303,7 +305,7 @@ async function speichern(): Promise<void> {
   } catch (fehlerWert) {
     konflikt.value = fehlerWert instanceof ApiFehler && fehlerWert.status === 409;
     speicherfehler.value = konflikt.value
-      ? "Inzwischen geändert – bitte neu laden."
+      ? ue("Inzwischen geändert – bitte neu laden.")
       : fehlertext(fehlerWert);
   } finally {
     speichert.value = false;
@@ -320,15 +322,15 @@ function neu_laden(): void {
 <template>
   <WpDialog
     :open="offen"
-    :title="neu ? 'Neuer Eintrag' : 'Eintrag bearbeiten'"
-    description="Ein MCP-Tool, so wie der Client es startet."
+    :title="neu ? ue('Neuer Eintrag') : ue('Eintrag bearbeiten')"
+    :description="ue('Ein MCP-Tool, so wie der Client es startet.')"
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div class="form">
       <Feld
-        beschriftung="Kennung"
+        :beschriftung="ue('Kennung')"
         :fehler="fehler.id"
-        hinweis="Präfix der Tool-Namen: kennung__tool"
+        :hinweis="ue('Präfix der Tool-Namen: kennung__tool')"
       >
         <template #default="{ id }">
           <WpInput
@@ -341,7 +343,7 @@ function neu_laden(): void {
         </template>
       </Feld>
 
-      <Feld beschriftung="Titel" :fehler="fehler.titel">
+      <Feld :beschriftung="ue('Titel')" :fehler="fehler.titel">
         <template #default="{ id }">
           <WpInput
             :id="id"
@@ -353,7 +355,7 @@ function neu_laden(): void {
         </template>
       </Feld>
 
-      <Feld beschriftung="Beschreibung" hinweis="Was das Tool kann, in einem Satz.">
+      <Feld :beschriftung="ue('Beschreibung')" :hinweis="ue('Was das Tool kann, in einem Satz.')">
         <template #default="{ id }">
           <WpTextarea
             :id="id"
@@ -376,20 +378,20 @@ function neu_laden(): void {
       </Feld>
 
       <Feld
-        beschriftung="Aktiv"
-        hinweis="Abgeschaltete Einträge bleiben in Bibliothek und Sätzen, laufen aber auf keinem Gerät. Der Client beendet sie beim nächsten Abgleich."
+        :beschriftung="ue('Aktiv')"
+        :hinweis="ue('Abgeschaltete Einträge bleiben in Bibliothek und Sätzen, laufen aber auf keinem Gerät. Der Client beendet sie beim nächsten Abgleich.')"
         :benennt="false"
       >
         <WpSwitch
           :model-value="entwurf.aktiv"
-          label="Auf Geräten ausführen"
+          :label="ue('Auf Geräten ausführen')"
           @update:model-value="(wert) => (entwurf.aktiv = wert)"
         />
       </Feld>
 
       <Feld
-        beschriftung="Herkunft"
-        hinweis="Fremde Einträge müssen freigegeben sein."
+        :beschriftung="ue('Herkunft')"
+        :hinweis="ue('Fremde Einträge müssen freigegeben sein.')"
         :benennt="false"
       >
         <WpToggleGroup
@@ -403,8 +405,8 @@ function neu_laden(): void {
       </Feld>
 
       <Feld
-        beschriftung="Laufzeit"
-        hinweis="Stdio startet einen Prozess, Remote spricht Streamable HTTP."
+        :beschriftung="ue('Laufzeit')"
+        :hinweis="ue('Stdio startet einen Prozess, Remote spricht Streamable HTTP.')"
         :benennt="false"
       >
         <WpToggleGroup
@@ -417,9 +419,9 @@ function neu_laden(): void {
 
       <template v-if="entwurf.laufzeit.art === 'stdio'">
         <Feld
-          beschriftung="Befehl"
+          :beschriftung="ue('Befehl')"
           :fehler="fehler.befehl"
-          hinweis="Ein Name wie quiver-devops kommt vom Server."
+          :hinweis="ue('Ein Name wie quiver-devops kommt vom Server.')"
         >
           <template #default="{ id }">
             <WpInput
@@ -440,15 +442,15 @@ function neu_laden(): void {
           <span class="warnung__text">{{ warnung }}</span>
         </p>
 
-        <Feld beschriftung="Argumente" hinweis="Ein Argument je Zeile.">
+        <Feld :beschriftung="ue('Argumente')" :hinweis="ue('Ein Argument je Zeile.')">
           <template #default="{ id }">
             <WpTextarea :id="id" v-model="argumente" :rows="3" />
           </template>
         </Feld>
 
         <Feld
-          beschriftung="Umgebung"
-          hinweis="Je Zeile NAME=WERT. Platzhalter ${feld} sind erlaubt."
+          :beschriftung="ue('Umgebung')"
+          :hinweis="ue('Je Zeile NAME=WERT. Platzhalter ${feld} sind erlaubt.')"
         >
           <template #default="{ id }">
             <WpTextarea :id="id" v-model="umgebung" :rows="3" />
@@ -458,7 +460,7 @@ function neu_laden(): void {
 
       <template v-if="entwurf.laufzeit.art === 'remote'">
         <Feld
-          beschriftung="Adresse"
+          :beschriftung="ue('Adresse')"
           :fehler="fehler.url"
           :kennung="adressId"
         >
@@ -474,8 +476,8 @@ function neu_laden(): void {
         </Feld>
 
         <Feld
-          beschriftung="Kopfzeilen"
-          hinweis="Je Zeile NAME=WERT. Platzhalter ${feld} sind erlaubt."
+          :beschriftung="ue('Kopfzeilen')"
+          :hinweis="ue('Je Zeile NAME=WERT. Platzhalter ${feld} sind erlaubt.')"
           :kennung="kopfzeilenId"
         >
           <template #default>
@@ -492,25 +494,17 @@ function neu_laden(): void {
           :offen="anmeldungOffen"
           :steuert="anmeldungId"
           @umschalten="anmeldungOffen = !anmeldungOffen"
-        >
-          Anmeldung (optional)
-        </Klappknopf>
-        <p class="blass">
-          Braucht das Tool eine Anmeldung des Users, löst er sie im
-          Client-Fenster aus – nie ein Agent. Alle drei Befehle sind
-          Argumente für dasselbe Programm wie die Laufzeit. Das Fenster zeigt
-          danach genau einen Satz und einen benannten Knopf („Anmelden“,
-          „Abmelden“, „Erneut prüfen“).
-        </p>
+        > {{ ue('Anmeldung (optional)') }} </Klappknopf>
+        <p class="blass"> {{ ue('Braucht das Tool eine Anmeldung des Users, löst er sie im Client-Fenster aus – nie ein Agent. Alle drei Befehle sind Argumente für dasselbe Programm wie die Laufzeit. Das Fenster zeigt danach genau einen Satz und einen benannten Knopf („Anmelden“, „Abmelden“, „Erneut prüfen“).') }} </p>
 
         <div v-if="anmeldungOffen" :id="anmeldungId" class="anmeldung__felder">
           <p v-if="fehler.anmeldung" class="fehler" role="alert">
             {{ fehler.anmeldung }}
           </p>
           <Feld
-            beschriftung="Anmelden"
+            :beschriftung="ue('Anmelden')"
             :fehler="fehler['anmeldung.anmelden']"
-            hinweis="Argumente, Leerzeichen-getrennt. Der Befehl öffnet den Browser; Exit 0 = angemeldet."
+            :hinweis="ue('Argumente, Leerzeichen-getrennt. Der Befehl öffnet den Browser; Exit 0 = angemeldet.')"
           >
             <template #default="{ id }">
               <WpInput
@@ -526,7 +520,7 @@ function neu_laden(): void {
           <Feld
             beschriftung="Status"
             :fehler="fehler['anmeldung.status']"
-            hinweis="Exit 0 = angemeldet (erste Zeile von stdout ist das Konto), Exit 1 = nicht angemeldet, Exit 3 = angemeldet, läuft aber bald ab. Alles andere zeigt der Client als Fehler. Der Befehl hat 10 s Zeit."
+            :hinweis="ue('Exit 0 = angemeldet (erste Zeile von stdout ist das Konto), Exit 1 = nicht angemeldet, Exit 3 = angemeldet, läuft aber bald ab. Alles andere zeigt der Client als Fehler. Der Befehl hat 10 s Zeit.')"
           >
             <template #default="{ id }">
               <WpInput
@@ -540,9 +534,9 @@ function neu_laden(): void {
           </Feld>
 
           <Feld
-            beschriftung="Abmelden"
+            :beschriftung="ue('Abmelden')"
             :fehler="fehler['anmeldung.abmelden']"
-            hinweis="Exit 0 = abgemeldet. Danach startet der Client den Eintrag neu."
+            :hinweis="ue('Exit 0 = abgemeldet. Danach startet der Client den Eintrag neu.')"
           >
             <template #default="{ id }">
               <WpInput
@@ -562,24 +556,17 @@ function neu_laden(): void {
           :offen="einrichtungOffen"
           :steuert="einrichtungId"
           @umschalten="einrichtungOffen = !einrichtungOffen"
-        >
-          Einrichtung (optional)
-        </Klappknopf>
-        <p class="blass">
-          Verwalten Tools ihre Zugänge in Profilen, öffnet der Client die Seite
-          des Tools im Browser – nie ein Agent. Die Argumente gelten für
-          dasselbe Programm wie die Laufzeit. Exit 0 = eingerichtet, der
-          Eintrag startet danach neu; Exit 1 = abgebrochen.
-        </p>
+        > {{ ue('Einrichtung (optional)') }} </Klappknopf>
+        <p class="blass"> {{ ue('Verwalten Tools ihre Zugänge in Profilen, öffnet der Client die Seite des Tools im Browser – nie ein Agent. Die Argumente gelten für dasselbe Programm wie die Laufzeit. Exit 0 = eingerichtet, der Eintrag startet danach neu; Exit 1 = abgebrochen.') }} </p>
 
         <div v-if="einrichtungOffen" :id="einrichtungId" class="einrichtung__felder">
           <p v-if="fehler.einrichtung" class="fehler" role="alert">
             {{ fehler.einrichtung }}
           </p>
           <Feld
-            beschriftung="Argumente"
+            :beschriftung="ue('Argumente')"
             :fehler="fehler['einrichtung.einrichten']"
-            hinweis="Leerzeichen-getrennt, z. B. „einrichten“. Platzhalter ${feld} sind erlaubt."
+            :hinweis="ue('Leerzeichen-getrennt, z. B. „einrichten“. Platzhalter ${feld} sind erlaubt.')"
           >
             <template #default="{ id }">
               <WpInput
@@ -596,17 +583,15 @@ function neu_laden(): void {
 
       <div class="felder">
         <div class="felder__kopf">
-          <span class="felder__titel">Felder</span>
+          <span class="felder__titel">{{ ue('Felder') }}</span>
           <WpButton
-            label="Feld hinzufügen"
+            :label="ue('Feld hinzufügen')"
             :icon="Plus"
             size="sm"
             @press="feldHinzufuegen"
           />
         </div>
-        <p v-if="entwurf.felder.length === 0" class="blass">
-          Noch keine Felder. Ohne Feld braucht der Eintrag keine Angaben.
-        </p>
+        <p v-if="entwurf.felder.length === 0" class="blass"> {{ ue('Noch keine Felder. Ohne Feld braucht der Eintrag keine Angaben.') }} </p>
 
         <Feldkarte
           v-for="(feld, i) in entwurf.felder"
@@ -626,16 +611,8 @@ function neu_laden(): void {
           :offen="mehrfachOffen"
           :steuert="mehrfachId"
           @umschalten="mehrfachOffen = !mehrfachOffen"
-        >
-          Mehrere Zugänge (optional)
-        </Klappknopf>
-        <p class="blass">
-          Gleichartige Zugänge, die der User am Gerät anlegt – etwa
-          SSH-Verbindungen. Der Client übergibt sie dem Tool beim Start als
-          JSON in <code>QUIVER_ZUGAENGE</code>; Geheimes liegt im
-          Tresor-Datei. Die Liste gehört dem Gerät, deshalb füllt sie nie der
-          Server.
-        </p>
+        > {{ ue('Mehrere Zugänge (optional)') }} </Klappknopf>
+        <p class="blass"> {{ ue('Gleichartige Zugänge, die der User am Gerät anlegt – etwa SSH-Verbindungen. Der Client übergibt sie dem Tool beim Start als JSON in') }} <code>QUIVER_ZUGAENGE</code>{{ ue('; Geheimes liegt im Tresor-Datei. Die Liste gehört dem Gerät, deshalb füllt sie nie der Server.') }} </p>
 
         <div v-if="mehrfachOffen" :id="mehrfachId" class="mehrfach__inhalt">
           <p v-if="fehler.mehrfach" class="fehler" role="alert">
@@ -644,16 +621,16 @@ function neu_laden(): void {
 
           <template v-if="entwurf.mehrfach">
             <Feld
-              beschriftung="Überschrift"
+              :beschriftung="ue('Überschrift')"
               :fehler="fehler['mehrfach.titel']"
-              hinweis="Steht über der Liste im Client, z. B. „Verbindungen“."
+              :hinweis="ue('Steht über der Liste im Client, z. B. „Verbindungen“.')"
             >
               <template #default="{ id }">
                 <WpInput
                   :id="id"
                   :model-value="mehrfach.titel"
                   :state="fehler['mehrfach.titel'] ? 'invalid' : 'default'"
-                  placeholder="Verbindungen"
+                  :placeholder="ue('Verbindungen')"
                   @update:model-value="
                     (wert) => (entwurf.mehrfach = { ...mehrfach, titel: wert })
                   "
@@ -662,16 +639,16 @@ function neu_laden(): void {
             </Feld>
 
             <Feld
-              beschriftung="Bezeichnung"
+              :beschriftung="ue('Bezeichnung')"
               :fehler="fehler['mehrfach.einzahl']"
-              hinweis="Ein Element der Liste, z. B. „Verbindung“."
+              :hinweis="ue('Ein Element der Liste, z. B. „Verbindung“.')"
             >
               <template #default="{ id }">
                 <WpInput
                   :id="id"
                   :model-value="mehrfach.einzahl"
                   :state="fehler['mehrfach.einzahl'] ? 'invalid' : 'default'"
-                  placeholder="Verbindung"
+                  :placeholder="ue('Verbindung')"
                   @update:model-value="
                     (wert) => (entwurf.mehrfach = { ...mehrfach, einzahl: wert })
                   "
@@ -680,18 +657,15 @@ function neu_laden(): void {
             </Feld>
 
             <div class="mehrfach__kopf">
-              <span class="mehrfach__titel">Felder eines Zugangs</span>
+              <span class="mehrfach__titel">{{ ue('Felder eines Zugangs') }}</span>
               <WpButton
-                label="Feld hinzufügen"
+                :label="ue('Feld hinzufügen')"
                 :icon="Plus"
                 size="sm"
                 @press="zugangFeldHinzufuegen"
               />
             </div>
-            <p v-if="mehrfach.felder.length === 0" class="blass">
-              Noch keine Felder. Ohne Feld weiß der Client nicht, was ein
-              Zugang braucht.
-            </p>
+            <p v-if="mehrfach.felder.length === 0" class="blass"> {{ ue('Noch keine Felder. Ohne Feld weiß der Client nicht, was ein Zugang braucht.') }} </p>
 
             <Feldkarte
               v-for="(feld, i) in mehrfach.felder"
@@ -706,13 +680,13 @@ function neu_laden(): void {
             />
 
             <div>
-              <WpButton label="Zugangsliste entfernen" @press="mehrfachEntfernen" />
+              <WpButton :label="ue('Zugangsliste entfernen')" @press="mehrfachEntfernen" />
             </div>
           </template>
 
           <div v-else>
             <WpButton
-              label="Zugangsliste anlegen"
+              :label="ue('Zugangsliste anlegen')"
               :icon="Plus"
               size="sm"
               @press="mehrfachAnlegen"
@@ -725,10 +699,10 @@ function neu_laden(): void {
     </div>
 
     <template #actions>
-      <WpButton v-if="konflikt" label="Neu laden" @press="neu_laden" />
-      <WpButton label="Abbrechen" @press="emit('update:offen', false)" />
+      <WpButton v-if="konflikt" :label="ue('Neu laden')" @press="neu_laden" />
+      <WpButton :label="ue('Abbrechen')" @press="emit('update:offen', false)" />
       <WpButton
-        label="Speichern"
+        :label="ue('Speichern')"
         variant="primary"
         :state="speichert ? 'busy' : 'default'"
         @press="speichern"

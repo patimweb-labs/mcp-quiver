@@ -23,6 +23,7 @@ use crate::thema::Thema;
 /// Welche Seite offen ist.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Seite {
+    Uebersicht,
     Verbindung,
     #[default]
     Tools,
@@ -32,7 +33,8 @@ pub enum Seite {
 }
 
 impl Seite {
-    pub const ALLE: [Seite; 5] = [
+    pub const ALLE: [Seite; 6] = [
+        Seite::Uebersicht,
         Seite::Verbindung,
         Seite::Tools,
         Seite::Apps,
@@ -43,6 +45,7 @@ impl Seite {
     /// Name für die Bildschirmfotos und die Einstellungsdatei.
     pub fn name(self) -> &'static str {
         match self {
+            Seite::Uebersicht => "uebersicht",
             Seite::Verbindung => "verbindung",
             Seite::Tools => "tools",
             Seite::Apps => "apps",
@@ -54,6 +57,7 @@ impl Seite {
     /// Schlüssel des Anzeigenamens in `texte.json`.
     pub fn text_schluessel(self) -> &'static str {
         match self {
+            Seite::Uebersicht => "nav.uebersicht",
             Seite::Verbindung => "nav.verbindung",
             Seite::Tools => "nav.tools",
             Seite::Apps => "nav.apps",
@@ -65,6 +69,7 @@ impl Seite {
     /// Zeichen der Seite in der Navigation.
     pub fn icon(self) -> Icon {
         match self {
+            Seite::Uebersicht => Icon::Geraet,
             Seite::Verbindung => Icon::Stecker,
             Seite::Tools => Icon::Paket,
             Seite::Apps => Icon::Apps,
@@ -344,10 +349,17 @@ pub struct Eingaben {
 /// Rückmeldung des Kerns, die nicht im Modell steht (Fehler, frisches Token).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Meldung {
+    AppKatalog(u64, AppKatalog),
     /// Ein Agent wurde gekoppelt; das Token ist **einmal** sichtbar.
-    Token { name: String, token: String },
+    Token {
+        name: String,
+        token: String,
+    },
     /// Eine Sicherung ist geprüft: der Import-Dialog zeigt die Vorschau.
-    EinstellungenVorschau { pfad: PathBuf, vorschau: Vorschau },
+    EinstellungenVorschau {
+        pfad: PathBuf,
+        vorschau: Vorschau,
+    },
     /// Export oder Import sind durch: der Hinweis oben sagt, was geschah.
     EinstellungenFertig {
         importiert: bool,
@@ -377,6 +389,14 @@ pub struct Sicht {
     pub vertrauen_offen: Option<EintragId>,
     /// Zeigt die Seite Tools nur die aktiven Einträge (Aufgabe 19)?
     pub nur_aktive: bool,
+    pub suche: String,
+    pub tool_filter: crate::logik::ToolFilter,
+    pub favoriten: BTreeSet<String>,
+    pub kompakt: bool,
+    pub ausgeklappt: BTreeSet<EintragId>,
+    pub rechte: Option<(String, Option<BTreeSet<EintragId>>)>,
+    pub letzte: Vec<Aufruf>,
+    pub letzte_version: Option<u64>,
     pub eingaben: Eingaben,
     /// Was der Kern zuletzt gemeldet hat (Fehler), oben auf jeder Seite.
     pub hinweis: Option<String>,
@@ -426,6 +446,63 @@ pub struct Sicht {
     /// Die installierten Quiver-Apps – gelesen vom Fenster (Ablage der Apps),
     /// nie von der Ansicht.
     pub apps: Vec<AppKarte>,
+    pub katalog: AppKatalog,
+    pub katalog_anfrage: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppKatalog {
+    Leer,
+    Laedt,
+    Fertig(Vec<Angebot>),
+    Fehler,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Angebot {
+    pub id: String,
+    pub name: String,
+    pub beschreibung: String,
+    pub rechte: Vec<(String, quiver_app::paket::Modus)>,
+    pub paket: String,
+    pub(crate) lokal: Option<String>,
+    pub stand: PaketStand,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaketStand {
+    Neu,
+    Gleich,
+    Anders,
+}
+
+impl Angebot {
+    pub fn lesen(
+        roh: String,
+        lokal_lesen: impl FnOnce(&str) -> Result<Option<String>, String>,
+    ) -> Result<Self, String> {
+        let d = quiver_app::paket::lesen(&roh)?.datei;
+        let lokal = lokal_lesen(&d.id)?;
+        let stand = match lokal.as_deref() {
+            None => PaketStand::Neu,
+            Some(alt)
+                if serde_json::from_str::<serde_json::Value>(alt).ok()
+                    == serde_json::from_str(&roh).ok() =>
+            {
+                PaketStand::Gleich
+            }
+            _ => PaketStand::Anders,
+        };
+        Ok(Self {
+            id: d.id,
+            name: d.name,
+            beschreibung: d.description,
+            rechte: d.tools.into_iter().map(|w| (w.name, w.mode)).collect(),
+            paket: roh,
+            lokal,
+            stand,
+        })
+    }
 }
 
 /// Eine installierte Quiver-App, wie die Seite „Apps“ sie zeigt.
@@ -493,6 +570,14 @@ impl Sicht {
             zugaenge_offen: BTreeSet::new(),
             vertrauen_offen: None,
             nur_aktive: false,
+            suche: String::new(),
+            tool_filter: Default::default(),
+            favoriten: einstellungen.favoriten.clone(),
+            kompakt: einstellungen.kompakt,
+            ausgeklappt: Default::default(),
+            rechte: None,
+            letzte: Vec::new(),
+            letzte_version: None,
             eingaben: Eingaben {
                 server,
                 code: String::new(),
@@ -516,6 +601,8 @@ impl Sicht {
             geschlossener_update_fehler: None,
             schliessen_erklaert: einstellungen.close_hint_shown,
             apps: Vec::new(),
+            katalog: AppKatalog::Leer,
+            katalog_anfrage: 0,
         }
     }
 
@@ -573,6 +660,8 @@ impl Sicht {
         Einstellungen {
             dismissed_update_version: self.geschlossene_update_version.clone(),
             close_hint_shown: self.schliessen_erklaert,
+            favoriten: self.favoriten.clone(),
+            kompakt: self.kompakt,
             ..Einstellungen::neu(self.thema, self.sprache)
         }
     }
@@ -580,6 +669,11 @@ impl Sicht {
     /// Eine Meldung des Kerns verarbeiten — reine Funktion über dem Modell.
     pub fn melden(&mut self, meldung: Meldung) {
         match meldung {
+            Meldung::AppKatalog(nr, katalog) => {
+                if nr == self.katalog_anfrage && matches!(self.katalog, AppKatalog::Laedt) {
+                    self.katalog = katalog;
+                }
+            }
             Meldung::Token { name, token } => self.dialog = Dialog::Token { name, token },
             Meldung::EinstellungenVorschau { pfad, vorschau } => {
                 self.dialog = Dialog::Import {
@@ -657,6 +751,10 @@ impl Sicht {
     pub fn modell_setzen(&mut self, neu: Modell) {
         if self.modell == neu {
             return;
+        }
+        if self.modell.verbindung != neu.verbindung {
+            self.katalog = AppKatalog::Leer;
+            self.katalog_anfrage += 1;
         }
         self.seite =
             logik::seite_nach_wechsel(&self.modell.verbindung, &neu.verbindung, self.seite);

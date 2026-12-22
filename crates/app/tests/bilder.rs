@@ -21,6 +21,7 @@ struct Zustand {
     app: App,
     daten: Value,
     thema: Thema,
+    aktionen: Vec<String>,
 }
 
 fn harness(app: App, daten: Value, thema: Thema) -> Harness<'static, Zustand> {
@@ -46,9 +47,16 @@ fn harness(app: App, daten: Value, thema: Thema) -> Harness<'static, Zustand> {
                             ereignisse: Vec::new(),
                         };
                         zeichner.zeichnen(ui);
+                        z.aktionen
+                            .extend(zeichner.ereignisse.into_iter().map(|e| e.name));
                     });
             },
-            Zustand { app, daten, thema },
+            Zustand {
+                app,
+                daten,
+                thema,
+                aktionen: Vec::new(),
+            },
         )
 }
 
@@ -118,6 +126,48 @@ fn mini_mail_hat_rollen_und_namen() {
     assert!(h
         .query_by_role_and_label(Role::CheckBox, "Nur ungelesen")
         .is_some());
+}
+
+#[test]
+fn aktionsmenue_ueberspringt_gesperrte_befehle() {
+    let (mut app, daten) = galerie(0);
+    app.oberflaeche = quiver_app::a2ui::erstellen(&json!({
+        "surfaceId": "s", "catalogId": quiver_app::a2ui::KATALOG,
+        "components": [
+            {"id":"root", "component":"ActionMenu", "label":"Mehr", "children":["a","b","c"]},
+            {"id":"a","component":"Button","label":"A","action":{"event":{"name":"eins"}}},
+            {"id":"b","component":"Button","label":"B","disabled":true,"action":{"event":{"name":"zwei"}}},
+            {"id":"c","component":"Button","label":"C","action":{"event":{"name":"drei"}}}
+        ]
+    })).unwrap();
+    let mut h = harness(app, daten, Thema::Dunkel);
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Mehr").click();
+    h.run_steps(4);
+    assert!(h.get_by_role_and_label(Role::Button, "A").is_focused());
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(3);
+    assert!(h.get_by_role_and_label(Role::Button, "C").is_focused());
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().aktionen, ["drei"]);
+    assert!(h.get_by_role_and_label(Role::Button, "Mehr").is_focused());
+}
+
+#[test]
+fn combobox_sucht_und_uebernimmt_nur_die_auswahl() {
+    let (app, daten) = galerie(3);
+    let mut h = harness(app, daten, Thema::Dunkel);
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Land").click();
+    h.run_steps(5);
+    h.get_by_role_and_label(Role::TextInput, "Land")
+        .type_text("Öst");
+    h.run_steps(3);
+    assert_ne!(h.state().daten["form"]["land"], "at");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().daten["form"]["land"], "at");
 }
 
 #[test]

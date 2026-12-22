@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Eine Gruppe: Titel und die Sätze, die ihre Geräte bekommen. Stammt sie aus
 // Entra ID (Aufgabe 23), ist ihre Kennung die Objekt-Id und nicht änderbar;
 // Titel und Sätze gehören dem Admin.
@@ -61,8 +63,8 @@ const rolleBusy = ref(false);
 const rollenOptionen: ListOption[] = [
   {
     value: OHNE_ROLLE,
-    label: "Keine Rolle",
-    hint: "Diese Gruppe vergibt keine Rolle.",
+    label: ue("Keine Rolle"),
+    hint: ue("Diese Gruppe vergibt keine Rolle."),
   },
   // Root fehlt bewusst: der Notzugang kommt nie über eine Mitgliedschaft.
   ...ROLLEN.filter((eintrag) => !eintrag.fest).map((eintrag) => ({
@@ -82,8 +84,8 @@ const rolleGleich = computed(
 
 const rolleFrageText = computed(() => {
   const rolle = rolle_aus(rollenWahl.value);
-  const name = rolle ? rollen_text(rolle) : "keine Rolle";
-  return `Die Rolle „${name}“ gilt für ${rolleFrage.value ?? 0} Benutzer dieser Gruppe. Jetzt setzen?`;
+  const name = rolle ? rollen_text(rolle) : ue("keine Rolle");
+  return ue("Die Rolle „{0}“ gilt für {1} Benutzer dieser Gruppe. Jetzt setzen?", name, rolleFrage.value ?? 0);
 });
 
 async function rolle_uebernehmen(): Promise<void> {
@@ -119,8 +121,8 @@ async function rolle_setzen(bestaetigt: boolean): Promise<void> {
     rollenWahl.value = neu.rolle ?? OHNE_ROLLE;
     rolleFrage.value = null;
     rolleMeldung.value = neu.rolle
-      ? `Rolle ${rollen_text(neu.rolle)} gilt jetzt für diese Gruppe.`
-      : "Diese Gruppe vergibt keine Rolle mehr.";
+      ? ue("Rolle {0} gilt jetzt für diese Gruppe.", rollen_text(neu.rolle))
+      : ue("Diese Gruppe vergibt keine Rolle mehr.");
     emit("gespeichert", neu);
   } catch (fehlerWert) {
     rolleFehler.value = fehlertext(fehlerWert);
@@ -152,7 +154,7 @@ const satzOptionen = computed(() =>
   saetze_sortiert(props.satze).map((satz) => ({
     value: satz.id,
     label: satz.titel,
-    hint: `${satz.id} · Priorität ${satz.prioritaet}`,
+    hint: ue("{0} · Priorität {1}", satz.id, satz.prioritaet),
   })),
 );
 
@@ -173,7 +175,7 @@ async function speichern(): Promise<void> {
   } catch (fehlerWert) {
     konflikt.value = fehlerWert instanceof ApiFehler && fehlerWert.status === 409;
     speicherfehler.value = konflikt.value
-      ? "Inzwischen geändert – bitte neu laden."
+      ? ue("Inzwischen geändert – bitte neu laden.")
       : fehlertext(fehlerWert);
   } finally {
     speichert.value = false;
@@ -190,12 +192,12 @@ function neu_laden(): void {
 <template>
   <WpDialog
     :open="offen"
-    :title="neu ? 'Neue Gruppe' : 'Gruppe bearbeiten'"
-    description="Geräte in dieser Gruppe bekommen die zugewiesenen Sätze."
+    :title="neu ? ue('Neue Gruppe') : ue('Gruppe bearbeiten')"
+    :description="ue('Geräte in dieser Gruppe bekommen die zugewiesenen Sätze.')"
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div class="form">
-      <Feld beschriftung="Kennung" :fehler="fehler.id">
+      <Feld :beschriftung="ue('Kennung')" :fehler="fehler.id">
         <template #default="{ id }">
           <WpInput
             :id="id"
@@ -213,35 +215,30 @@ function neu_laden(): void {
         </template>
       </Feld>
 
-      <Feld beschriftung="Titel" :fehler="fehler.titel">
+      <Feld :beschriftung="ue('Titel')" :fehler="fehler.titel">
         <template #default="{ id }">
           <WpInput
             :id="id"
             :model-value="entwurf.titel"
             :state="fehler.titel ? 'invalid' : 'default'"
-            placeholder="Entwicklung"
+            :placeholder="ue('Entwicklung')"
             @update:model-value="(wert) => (entwurf.titel = wert)"
           />
         </template>
       </Feld>
 
-      <p v-if="!neu && ist_entra_gruppe(entwurf)" class="hinweis">
-        Diese Gruppe stammt aus Entra ID. Kennung und Mitglieder pflegt Entra;
-        Titel und Sätze gehören Ihnen.
-      </p>
+      <p v-if="!neu && ist_entra_gruppe(entwurf)" class="hinweis"> {{ ue('Diese Gruppe stammt aus Entra ID. Kennung und Mitglieder pflegt Entra; Titel und Sätze gehören Ihnen.') }} </p>
 
       <div class="auswahl">
         <Mehrfachauswahl
           :model-value="entwurf.saetze"
           :options="satzOptionen"
-          label="Sätze"
-          placeholder="Sätze auswählen …"
+          :label="ue('Sätze')"
+          :placeholder="ue('Sätze auswählen …')"
           @update:model-value="(werte) => (entwurf.saetze = werte)"
         />
-        <p class="hinweis">Mehrfachauswahl; die Reihenfolge folgt der Priorität.</p>
-        <p v-if="ohne_satz(entwurf)" class="hinweis">
-          Noch kein Satz – diese Gruppe gibt noch keine Tools.
-        </p>
+        <p class="hinweis">{{ ue('Mehrfachauswahl; die Reihenfolge folgt der Priorität.') }}</p>
+        <p v-if="ohne_satz(entwurf)" class="hinweis"> {{ ue('Noch kein Satz – diese Gruppe gibt noch keine Tools.') }} </p>
       </div>
 
       <!-- Rolle: gilt für alle Mitglieder, deshalb eigener Weg mit Rückfrage. -->
@@ -249,16 +246,13 @@ function neu_laden(): void {
         <Auswahl
           :model-value="rollenWahl"
           :options="rollenOptionen"
-          label="Rolle dieser Gruppe"
+          :label="ue('Rolle dieser Gruppe')"
           @update:model-value="(wert) => (rollenWahl = wert ?? OHNE_ROLLE)"
         />
-        <p class="hinweis">
-          Die höchste Rolle gilt: bei mehreren Gruppen die stärkste. Die Herkunft
-          steht im Kopf der Verwaltung und beim Benutzer.
-        </p>
+        <p class="hinweis"> {{ ue('Die höchste Rolle gilt: bei mehreren Gruppen die stärkste. Die Herkunft steht im Kopf der Verwaltung und beim Benutzer.') }} </p>
         <div class="rolle__zeile">
           <WpButton
-            label="Rolle übernehmen"
+            :label="ue('Rolle übernehmen')"
             :state="rolleBusy ? 'busy' : rolleGleich ? 'disabled' : 'default'"
             @press="rolle_uebernehmen"
           />
@@ -274,10 +268,10 @@ function neu_laden(): void {
     <Mitglieder v-if="!neu && gruppe" :gruppe="entwurf" :client="client" />
 
     <template #actions>
-      <WpButton v-if="konflikt" label="Neu laden" @press="neu_laden" />
-      <WpButton label="Abbrechen" @press="emit('update:offen', false)" />
+      <WpButton v-if="konflikt" :label="ue('Neu laden')" @press="neu_laden" />
+      <WpButton :label="ue('Abbrechen')" @press="emit('update:offen', false)" />
       <WpButton
-        label="Speichern"
+        :label="ue('Speichern')"
         variant="primary"
         :state="speichert ? 'busy' : 'default'"
         @press="speichern"
@@ -288,18 +282,15 @@ function neu_laden(): void {
   <!-- Die Rückfrage: eine Rolle gilt für alle, die Zahl steht dabei. -->
   <WpDialog
     :open="rolleFrage !== null"
-    title="Rolle für die Gruppe setzen"
+    :title="ue('Rolle für die Gruppe setzen')"
     :description="rolleFrageText"
     @update:open="(wert) => (!wert ? (rolleFrage = null) : undefined)"
   >
-    <p class="hinweis">
-      Die Rolle wirkt sofort für alle Mitglieder; eine stärkere Rolle am
-      Benutzer bleibt daneben bestehen.
-    </p>
+    <p class="hinweis"> {{ ue('Die Rolle wirkt sofort für alle Mitglieder; eine stärkere Rolle am Benutzer bleibt daneben bestehen.') }} </p>
     <template #actions>
-      <WpButton label="Abbrechen" @press="rolleFrage = null" />
+      <WpButton :label="ue('Abbrechen')" @press="rolleFrage = null" />
       <WpButton
-        label="Trotzdem setzen"
+        :label="ue('Trotzdem setzen')"
         variant="primary"
         :state="rolleBusy ? 'busy' : 'default'"
         @press="rolle_setzen(true)"

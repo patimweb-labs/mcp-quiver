@@ -97,6 +97,7 @@ pub const ROUTEN: &[Route] = &[
     offen("POST", "/api/v1/auth/geraet/tausch"),
     offen("GET", "/api/v1/anmeldearten"),
     // Gerät: das Geräte-Token ist die Anmeldung.
+    geraet("GET", "/api/v1/geraet/apps"),
     geraet("GET", "/api/v1/geraet/soll"),
     geraet("GET", "/api/v1/geraet/tools/{name}"),
     geraet("GET", "/api/v1/geraet/ereignisse"),
@@ -133,6 +134,11 @@ pub const ROUTEN: &[Route] = &[
     recht("GET", "/api/v1/admin/eintraege/{id}", Recht::Verwalten),
     recht("PUT", "/api/v1/admin/eintraege/{id}", Recht::Verwalten),
     recht("DELETE", "/api/v1/admin/eintraege/{id}", Recht::Verwalten),
+    recht(
+        "POST",
+        "/api/v1/admin/saetze/{id}/vorschau",
+        Recht::Verwalten,
+    ),
     recht("GET", "/api/v1/admin/saetze", Recht::Verwalten),
     recht("GET", "/api/v1/admin/saetze/{id}", Recht::Verwalten),
     recht("PUT", "/api/v1/admin/saetze/{id}", Recht::Verwalten),

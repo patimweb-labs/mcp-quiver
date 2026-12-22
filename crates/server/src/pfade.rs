@@ -25,6 +25,7 @@ pub const PFADE: &[(&str, &str)] = &[
     ("/api/v1/auth/root", v2::AUTH_ROOT),
     ("/api/v1/auth/geraet/tausch", v2::AUTH_DEVICE_EXCHANGE),
     // Gerät.
+    ("/api/v1/geraet/apps", v2::DEVICE_APPS),
     ("/api/v1/geraet/soll", v2::DEVICE_DESIRED),
     ("/api/v1/geraet/tools/{name}", v2::DEVICE_TOOLS),
     ("/api/v1/geraet/ereignisse", v2::DEVICE_EVENTS),
@@ -49,6 +50,7 @@ pub const PFADE: &[(&str, &str)] = &[
     ("/api/v1/admin/eintraege", v2::ADMIN_ENTRIES),
     ("/api/v1/admin/eintraege/import", v2::ADMIN_ENTRIES_IMPORT),
     ("/api/v1/admin/eintraege/{id}", v2::ADMIN_ENTRY),
+    ("/api/v1/admin/saetze/{id}/vorschau", v2::ADMIN_SET_PREVIEW),
     ("/api/v1/admin/saetze", v2::ADMIN_SETS),
     ("/api/v1/admin/saetze/{id}", v2::ADMIN_SET),
     ("/api/v1/admin/gruppen", v2::ADMIN_GROUPS),

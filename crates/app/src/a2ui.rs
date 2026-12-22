@@ -20,7 +20,7 @@ pub const FASSUNG: &str = "1.0";
 pub const KATALOG: &str = "https://weppelmann.de/quiver/a2ui/v1/catalog.json";
 /// Die Bausteine, die der Renderer zeichnet: der Basis-Katalog von A2UI und
 /// die Quiver-Erweiterungen (Table, Chart, Stat, Chip, Progress, Avatar).
-pub const ARTEN: [&str; 36] = [
+pub const ARTEN: [&str; 37] = [
     "Column",
     "Row",
     "Grid",
@@ -35,6 +35,7 @@ pub const ARTEN: [&str; 36] = [
     "Video",
     "AudioPlayer",
     "Button",
+    "ActionMenu",
     "TextField",
     "CheckBox",
     "ChoicePicker",
@@ -704,10 +705,30 @@ pub fn als_text(wert: &Value) -> String {
     }
 }
 
+/// Die Suche berücksichtigt nur sichtbare Beschriftungen, keine Optionswerte.
+pub fn auswahl_treffer<'a>(
+    optionen: &'a [(String, Value)],
+    suche: &str,
+) -> Vec<&'a (String, Value)> {
+    let suche = suche.trim().to_lowercase();
+    optionen
+        .iter()
+        .filter(|(name, _)| suche.is_empty() || name.to_lowercase().contains(&suche))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn auswahl_sucht_in_beschriftungen() {
+        let liste = vec![("Österreich".into(), json!("at")), ("Öl".into(), json!(2))];
+        assert_eq!(auswahl_treffer(&liste, " ö ").len(), 2);
+        assert!(auswahl_treffer(&liste, "at").is_empty());
+        assert_eq!(auswahl_treffer(&liste, "REICH")[0].1, "at");
+    }
 
     fn beispiel() -> Value {
         json!({

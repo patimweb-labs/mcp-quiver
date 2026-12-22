@@ -55,10 +55,19 @@ Endpunkt und einen Tresor.
 | **Die Bibliothek** | **Gruppen entscheiden, wer was bekommt** |
 | ![Bibliothek: Einträge mit Version, Zustand und Schaltern](docs/bilder/admin-dark-bibliothek.png) | ![Gruppen: eine aus Microsoft Entra ID, eine lokal, jede mit ihren Sätzen](docs/bilder/admin-dark-gruppen.png) |
 
-Client und Verwaltung teilen ein Design: drei Farbschemata (dunkel, hell,
-mono), Tastaturbedienung, Deutsch und Englisch.
+Die [Übersicht](docs/bilder/fenster-light-uebersicht-1200.png) zeigt Probleme,
+letzte Aufrufe und installierte Apps. Mit **Mod+K** suchst du ein Tool.
+Unter **Agenten** kannst du den Zugriff auf einzelne Einträge begrenzen.
+Die Verwaltung zeigt Zuweisungswege und berechnet vor dem Speichern, welche
+Geräte ein geänderter Satz betrifft. Beide Oberflächen bieten die Themes
+dark, light und mono. Client und Verwaltung sprechen Deutsch und Englisch.
+Der Sprachschalter merkt sich die Auswahl lokal.
 
 [Quiver-Apps](crates/app/README.md) passen sich dem Platz im Fenster an. [Mini-Mail](docs/bilder/app-mini-mail-dark-640.png) wechselt bei wenig Platz von drei Spalten zu Reitern.
+
+Unter **Apps → Serverkatalog laden** siehst du die Apps deiner Gruppen
+und ihre angeforderten Tools. Du entscheidest, welche du installierst oder
+ersetzt. [Katalog einrichten](docs/quiver-apps.md#apps-über-den-server-verteilen).
 
 ## So funktioniert es
 

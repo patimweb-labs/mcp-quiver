@@ -6,6 +6,9 @@
   "icon": "layout-grid",
   "tools": [],
   "actions": {
+    "notizLeeren": [
+      { "set": "/form/notiz", "value": "" }
+    ],
     "speichern": [
       {
         "set": "/app/status",
@@ -963,7 +966,7 @@
         "id": "fLand",
         "component": "ChoicePicker",
         "label": "Land",
-        "display": "dropdown",
+        "display": "combobox",
         "value": {
           "@path": "/form/land"
         },
@@ -1035,7 +1038,7 @@
           "bNormal",
           "bOhne",
           "bGefahr",
-          "bIcon"
+          "bMehr"
         ]
       },
       {
@@ -1075,11 +1078,16 @@
         "icon": "trash-2"
       },
       {
-        "id": "bIcon",
+        "id": "bMehr",
+        "component": "ActionMenu",
+        "label": "Mehr",
+        "children": ["teilenKnopf", "bNotizLeeren"]
+      },
+      {
+        "id": "bNotizLeeren",
         "component": "Button",
-        "variant": "borderless",
-        "icon": "ellipsis",
-        "tooltip": "Mehr"
+        "label": "Notiz leeren",
+        "action": { "event": { "name": "notizLeeren" } }
       },
       {
         "id": "inhalte",

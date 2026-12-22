@@ -1,3 +1,4 @@
+import { ue, sprache } from "../sprache";
 // Benutzer lesen, filtern und in Aktionen übersetzen (Aufgabe 21).
 //
 // Alles hier ist reine Rechnung: Die Ansicht zeigt, was diese Funktionen
@@ -19,7 +20,7 @@ export function sortiert(liste: BenutzerSicht[]): BenutzerSicht[] {
   return [...liste].sort((a, b) => {
     const rang_abstand = rang(b.rolle) - rang(a.rolle);
     if (rang_abstand !== 0) return rang_abstand;
-    return benutzer_name(a).localeCompare(benutzer_name(b), "de", {
+    return benutzer_name(a).localeCompare(benutzer_name(b), sprache.value, {
       sensitivity: "base",
     });
   });
@@ -105,7 +106,7 @@ export function gruppen_zeilen(benutzer: BenutzerSicht): Gruppenanzeige[] {
     const teile = [eintrag.titel, eintrag.gruppe, ...herkunft.map((h) => h.text)];
     if (eintrag.von_hand && eintrag.seit) {
       teile.push(
-        `von Hand seit ${eintrag.seit}${eintrag.von ? ` von ${eintrag.von}` : ""}`,
+        ue("von Hand seit {0}{1}", eintrag.seit, eintrag.von ? ue(" von {0}", eintrag.von) : ""),
       );
     }
     return {
@@ -136,31 +137,31 @@ export function pruefstand(
 ): Pruefstand {
   if (benutzer.rolle === "root") {
     return {
-      text: "Notzugang",
+      text: ue("Notzugang"),
       ton: "leise",
-      hinweis: "Der Root meldet sich mit Passwort an; es gibt kein Entra-Token.",
+      hinweis: ue("Der Root meldet sich mit Passwort an; es gibt kein Entra-Token."),
     };
   }
   if (!entra) {
     return {
-      text: "ohne Entra",
+      text: ue("ohne Entra"),
       ton: "leise",
-      hinweis: "Dieser Server nutzt kein Entra; es gibt nichts nachzuprüfen.",
+      hinweis: ue("Dieser Server nutzt kein Entra; es gibt nichts nachzuprüfen."),
     };
   }
   if (benutzer.token_stand === "gueltig") {
     return {
-      text: "geprüft",
+      text: ue("geprüft"),
       ton: "gut",
       hinweis:
-        "Das letzte Nachprüfen war erfolgreich. Gruppenänderungen wirken bis zur nächsten Prüfung.",
+        ue("Das letzte Nachprüfen war erfolgreich. Gruppenänderungen wirken bis zur nächsten Prüfung."),
     };
   }
   return {
-    text: "neu anmelden nötig",
+    text: ue("neu anmelden nötig"),
     ton: "warnung",
     hinweis:
-      "Das Refresh-Token gilt nicht mehr. Der Benutzer muss sich am Gerät neu anmelden.",
+      ue("Das Refresh-Token gilt nicht mehr. Der Benutzer muss sich am Gerät neu anmelden."),
   };
 }
 
@@ -219,10 +220,10 @@ export function zielrolle(benutzer: BenutzerSicht): Rolle | null {
 
 /** Beschriftung des Rollenknopfs. */
 export function rollenknopf(benutzer: BenutzerSicht): string {
-  if (rolle_aus_gruppe(benutzer)) return "Rolle aus Gruppe";
+  if (rolle_aus_gruppe(benutzer)) return ue("Rolle aus Gruppe");
   const ziel = zielrolle(benutzer);
-  if (ziel === null) return "Rolle fest";
-  return `Zum ${rollen_text(ziel)}`;
+  if (ziel === null) return ue("Rolle fest");
+  return ue("Zum {0}", rollen_text(ziel));
 }
 
 /**
@@ -232,7 +233,7 @@ export function rollenknopf(benutzer: BenutzerSicht): string {
 export function rollen_hinweis(benutzer: BenutzerSicht): string {
   const herkunft = benutzer.rolle_herkunft;
   if (!herkunft) return "";
-  return `Die Rolle kommt über die Gruppe „${herkunft}“; sie ändert sich dort.`;
+  return ue("Die Rolle kommt über die Gruppe „{0}“; sie ändert sich dort.", herkunft);
 }
 
 export function rollen_aendern(
@@ -257,46 +258,46 @@ export function rollen_frage(benutzer: BenutzerSicht, selbst: boolean): string {
   const ziel = zielrolle(benutzer);
   if (ziel === null) return "";
   if (ziel === "admin") {
-    return `${name} wird Admin. Admins dürfen Bibliothek, Sätze, Gruppen, Geräte und Benutzer verwalten.`;
+    return ue("{0} wird Admin. Admins dürfen Bibliothek, Sätze, Gruppen, Geräte und Benutzer verwalten.", name);
   }
   if (ziel !== "benutzer") {
-    return `${name} wird ${rollen_text(ziel)}.`;
+    return ue("{0} wird {1}.", name, rollen_text(ziel));
   }
   if (selbst) {
-    return `Du nimmst dir selbst die Adminrolle. Danach führt diese Sitzung zur Anmeldung zurück; ein anderer Admin muss dich wieder ernennen.`;
+    return ue("Du nimmst dir selbst die Adminrolle. Danach führt diese Sitzung zur Anmeldung zurück; ein anderer Admin muss dich wieder ernennen.");
   }
-  return `${name} wird wieder Mitarbeiter. Die Verwaltung ist damit sofort gesperrt; eigene Geräte und zugewiesene Tools bleiben.`;
+  return ue("{0} wird wieder Mitarbeiter. Die Verwaltung ist damit sofort gesperrt; eigene Geräte und zugewiesene Tools bleiben.", name);
 }
 
 export function sperre_frage(benutzer: BenutzerSicht, selbst: boolean): string {
   const name = benutzer_name(benutzer);
   if (benutzer.gesperrt) {
-    return `${name} wird entsperrt. Die Anmeldung ist danach wieder möglich; die Geräte holen ihre Tools beim nächsten Abgleich.`;
+    return ue("{0} wird entsperrt. Die Anmeldung ist danach wieder möglich; die Geräte holen ihre Tools beim nächsten Abgleich.", name);
   }
   if (selbst) {
-    return `Du sperrst dich selbst. Alle deine Sitzungen enden sofort, auch diese; nur ein anderer Admin kann dich entsperren.`;
+    return ue("Du sperrst dich selbst. Alle deine Sitzungen enden sofort, auch diese; nur ein anderer Admin kann dich entsperren.");
   }
-  return `${name} wird gesperrt. Alle Sitzungen enden sofort, und die Geräte verlieren ihre Tools, bis wieder entsperrt wird.`;
+  return ue("{0} wird gesperrt. Alle Sitzungen enden sofort, und die Geräte verlieren ihre Tools, bis wieder entsperrt wird.", name);
 }
 
 export function pruef_frage(benutzer: BenutzerSicht): string {
-  return `Die Entra-Gruppen von ${benutzer_name(
+  return ue("Die Entra-Gruppen von {0} werden jetzt beim Server nachgeprüft. Das kann einige Sekunden dauern; danach gilt der neue Stand.", benutzer_name(
     benutzer,
-  )} werden jetzt beim Server nachgeprüft. Das kann einige Sekunden dauern; danach gilt der neue Stand.`;
+  ));
 }
 
 export function loesch_frage(benutzer: BenutzerSicht, selbst: boolean): string {
   const name = benutzer_name(benutzer);
   const konto = benutzer.email ? `${name} (${benutzer.email})` : name;
   if (selbst) {
-    return `${konto} wird gelöscht – dein eigenes Konto. Sitzungen und Geräte werden entfernt; das lässt sich nicht rückgängig machen.`;
+    return ue("{0} wird gelöscht – dein eigenes Konto. Sitzungen und Geräte werden entfernt; das lässt sich nicht rückgängig machen.", konto);
   }
-  return `${konto} wird gelöscht. Sitzungen und Geräte dieses Benutzers werden entfernt; das lässt sich nicht rückgängig machen.`;
+  return ue("{0} wird gelöscht. Sitzungen und Geräte dieses Benutzers werden entfernt; das lässt sich nicht rückgängig machen.", konto);
 }
 
 // ------------------------------------------------------------------- Anzeige
 
 /** „1 Gerät“ / „3 Geräte“. */
 export function geraete_text(anzahl: number): string {
-  return `${anzahl} ${anzahl === 1 ? "Gerät" : "Geräte"}`;
+  return `${anzahl} ${anzahl === 1 ? ue("Gerät") : ue("Geräte")}`;
 }

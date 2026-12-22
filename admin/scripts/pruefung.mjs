@@ -236,7 +236,7 @@ async function main() {
     console.log("ok: angemeldet und Übersicht geladen");
 
     // 6. Einen Satz ändern: Sätze → Bearbeiten → Titel → Speichern.
-    await seite.getByRole("button", { name: "Sätze" }).click();
+    await seite.getByRole("main").getByRole("button", { name: "Sätze" }).click();
     await seite.getByRole("heading", { level: 1, name: "Sätze" }).waitFor();
     await seite.getByRole("heading", { level: 3, name: "Basis" }).waitFor();
     await seite.getByRole("button", { name: "Bearbeiten" }).first().click();
@@ -697,10 +697,12 @@ async function main() {
       }
 
       // Die Verwaltung zeigt die Anfrage und zählt sie an der Navigation.
-      await seite.goto(`${ohneEntra.basis}/#/geraete`, {
+      await seite.goto(`${ohneEntra.basis}/#/ueberblick`, {
         waitUntil: "domcontentloaded",
       });
+      await seite.getByRole("button", { name: "Anmeldeanfragen prüfen (1)" }).click();
       await seite.getByRole("heading", { level: 1, name: "Geräte" }).waitFor();
+      await seite.getByRole("heading", { level: 2, name: "Offene Anfragen" }).waitFor();
       await wartenAuf(
         async () =>
           (await seite

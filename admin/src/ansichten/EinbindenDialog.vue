@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "../sprache";
+
 // Gerät einbinden: Gruppen wählen, Code erzeugen, Code groß zeigen. Der Code
 // gilt nur eine Weile (oder ohne Ablauf, bis er eingelöst ist); die Ablaufzeit
 // steht daneben (nicht nur im Kopf).
@@ -48,7 +50,7 @@ watch(
 
 const gruppenOptionen = computed(() =>
   [...props.gruppen]
-    .sort((a, b) => a.titel.localeCompare(b.titel, "de", { sensitivity: "base" }))
+    .sort((a, b) => a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" }))
     .map((gruppe) => ({
       value: gruppe.id,
       label: gruppe.titel,
@@ -87,23 +89,23 @@ function neu(): void {
 <template>
   <WpDialog
     :open="offen"
-    title="Gerät einbinden"
-    description="Der Code gilt einmal; das Gerät landet in den gewählten Gruppen."
+    :title="ue('Gerät einbinden')"
+    :description="ue('Der Code gilt einmal; das Gerät landet in den gewählten Gruppen.')"
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div v-if="code" class="code">
       <p class="code__wert">{{ code.code }}</p>
-      <Kopierbar :wert="code.code" kopieren="Code kopieren" />
+      <Kopierbar :wert="code.code" :kopieren="ue('Code kopieren')" />
       <p class="code__zeit">
         <Status
           v-if="code.gueltig_bis"
           ton="warnung"
-          :text="`${restzeit(code.gueltig_bis)} · bis ${datum(code.gueltig_bis)}`"
+          :text="ue('{0} · bis {1}', restzeit(code.gueltig_bis), datum(code.gueltig_bis))"
         />
-        <Status v-else ton="warnung" text="Ohne Ablauf · gilt, bis ein Gerät ihn einlöst" />
+        <Status v-else ton="warnung" :text="ue('Ohne Ablauf · gilt, bis ein Gerät ihn einlöst')" />
       </p>
-      <p v-if="gruppenNamen" class="blass">Gruppen: {{ gruppenNamen }}</p>
-      <p v-else class="blass">Ohne Gruppen: das Gerät bekommt zunächst nichts.</p>
+      <p v-if="gruppenNamen" class="blass">{{ ue('Gruppen:') }} {{ gruppenNamen }}</p>
+      <p v-else class="blass">{{ ue('Ohne Gruppen: das Gerät bekommt zunächst nichts.') }}</p>
     </div>
 
     <div v-else class="form">
@@ -111,14 +113,14 @@ function neu(): void {
         <Mehrfachauswahl
           :model-value="gewaehlt"
           :options="gruppenOptionen"
-          label="Gruppen"
-          placeholder="Gruppen auswählen …"
+          :label="ue('Gruppen')"
+          :placeholder="ue('Gruppen auswählen …')"
           @update:model-value="(werte) => (gewaehlt = werte)"
         />
-        <p class="hinweis">Mehrfachauswahl.</p>
+        <p class="hinweis">{{ ue('Mehrfachauswahl.') }}</p>
       </div>
 
-      <Feld beschriftung="Gültigkeit" hinweis="In Minuten; Standard 60.">
+      <Feld :beschriftung="ue('Gültigkeit')" :hinweis="ue('In Minuten; Standard 60.')">
         <template #default="{ id }">
           <WpInput
             :id="id"
@@ -131,7 +133,7 @@ function neu(): void {
       </Feld>
       <WpCheckbox
         :model-value="unbegrenzt"
-        label="Ohne Ablauf (gilt, bis ein Gerät ihn einlöst)"
+        :label="ue('Ohne Ablauf (gilt, bis ein Gerät ihn einlöst)')"
         @update:model-value="(wert) => (unbegrenzt = wert)"
       />
 
@@ -139,16 +141,16 @@ function neu(): void {
     </div>
 
     <template #actions>
-      <WpButton label="Schließen" @press="emit('update:offen', false)" />
+      <WpButton :label="ue('Schließen')" @press="emit('update:offen', false)" />
       <WpButton
         v-if="code"
-        label="Neuen Code erzeugen"
+        :label="ue('Neuen Code erzeugen')"
         :icon="RefreshCw"
         @press="neu"
       />
       <WpButton
         v-else
-        label="Code erzeugen"
+        :label="ue('Code erzeugen')"
         variant="primary"
         :state="laedt ? 'busy' : 'default'"
         @press="erzeugen"

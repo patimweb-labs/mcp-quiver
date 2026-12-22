@@ -1,3 +1,4 @@
+import { ue } from "../sprache";
 // Die Seiten der Verwaltung und ihr Ort in der Adresse. Die Adresse ist der
 // einzige Zustand, der einen Neuladen überlebt (datenorientiert, §2.1).
 
@@ -23,52 +24,52 @@ export interface Seiteneintrag {
 export const SEITEN: Seiteneintrag[] = [
   {
     id: "ueberblick",
-    titel: "Übersicht",
-    unter: "Zähler und Probleme",
+    get titel() { return ue("Übersicht"); },
+    get unter() { return ue("Zähler und Probleme"); },
     recht: "eigenes-sehen",
   },
   {
     id: "bibliothek",
-    titel: "Bibliothek",
-    unter: "Einträge und Vorlagen",
+    get titel() { return ue("Bibliothek"); },
+    get unter() { return ue("Einträge und Vorlagen"); },
     recht: "verwalten",
   },
   {
     id: "saetze",
-    titel: "Sätze",
-    unter: "Sammlungen mit Werten",
+    get titel() { return ue("Sätze"); },
+    get unter() { return ue("Sammlungen mit Werten"); },
     recht: "verwalten",
   },
   {
     id: "gruppen",
-    titel: "Gruppen",
-    unter: "Sätze für Gerätegruppen",
+    get titel() { return ue("Gruppen"); },
+    get unter() { return ue("Sätze für Gerätegruppen"); },
     recht: "verwalten",
   },
   {
     id: "benutzer",
-    titel: "Benutzer",
-    unter: "Rollen, Zugang, Prüfung",
+    get titel() { return ue("Benutzer"); },
+    get unter() { return ue("Rollen, Zugang, Prüfung"); },
     recht: "benutzer-verwalten",
   },
-  { id: "geraete", titel: "Geräte", unter: "Stand, Gruppen, Zugang", recht: "verwalten" },
+  { id: "geraete", get titel() { return ue("Geräte"); }, get unter() { return ue("Stand, Gruppen, Zugang"); }, recht: "verwalten" },
   {
     id: "nutzung",
-    titel: "Nutzung",
-    unter: "Welche Werkzeuge genutzt werden",
+    get titel() { return ue("Nutzung"); },
+    get unter() { return ue("Welche Werkzeuge genutzt werden"); },
     recht: "verwalten",
   },
   {
     id: "meine-geraete",
-    titel: "Meine Geräte",
-    unter: "Eigene Geräte umbenennen und abmelden",
+    get titel() { return ue("Meine Geräte"); },
+    get unter() { return ue("Eigene Geräte umbenennen und abmelden"); },
     recht: "eigene-geraete",
     nur_mitarbeiter: true,
   },
   {
     id: "pruefspur",
-    titel: "Prüfspur",
-    unter: "Wer wann was getan hat",
+    get titel() { return ue("Prüfspur"); },
+    get unter() { return ue("Wer wann was getan hat"); },
     recht: "pruefspur-sehen",
   },
 ];
@@ -89,7 +90,7 @@ export function hash_aus_seite(seite: Seite): string {
 
 /** Der Titel einer Seite, für Kopf und Dokumenttitel. */
 export function seite_titel(seite: Seite): string {
-  return SEITEN.find((eintrag) => eintrag.id === seite)?.titel ?? "Übersicht";
+  return SEITEN.find((eintrag) => eintrag.id === seite)?.titel ?? ue("Übersicht");
 }
 
 /**

@@ -64,6 +64,7 @@ Recht.
 | Methode | v1 | v2 | Wer |
 | --- | --- | --- | --- |
 | POST | `/anmelden` | `/sign-in` | offen (Einmal-Code) |
+| GET | `/geraet/apps` | `/device/apps` | Gerät |
 | GET | `/geraet/soll` | `/device/desired` | Gerät, `?system=…&arch=…` |
 | GET | `/geraet/tools/{name}` | `/device/tools/{name}` | Gerät, `?system=…&arch=…` |
 | GET | `/geraet/ereignisse` | `/device/events` | Gerät (SSE) |
@@ -72,6 +73,10 @@ Recht.
 | GET | `/geraet/updates` | `/device/updates` | Gerät |
 | GET | `/geraet/updates/paket/{name}` | `/device/updates/package/{name}` | Gerät |
 | POST | `/geraet/nutzung` | `/device/usage` | Gerät |
+
+Der [App-Katalog](quiver-apps.md#apps-über-den-server-verteilen) liefert
+ein JSON-Array mit je einem JSON-Text pro zugewiesener App. So bleiben die
+Feldnamen und Bindungen der App auch bei der API-Übersetzung erhalten.
 
 Das SSE-Ereignis heißt in v1 `soll` und in v2 `desired`. Seine Nutzlast ist die
 Revision.
@@ -174,6 +179,7 @@ IP auf dem offenen Weg und Größengrenzen je Feld (Name ≤ 80, Fassung ≤ 64,
 | GET, PUT, DELETE | `/admin/eintraege/{id}` | `/admin/entries/{id}` | verwalten |
 | GET | `/admin/saetze` | `/admin/sets` | verwalten |
 | GET, PUT, DELETE | `/admin/saetze/{id}` | `/admin/sets/{id}` | verwalten |
+| POST | `/admin/saetze/{id}/vorschau` | `/admin/sets/{id}/preview` | verwalten |
 | GET | `/admin/gruppen` | `/admin/groups` | verwalten |
 | GET, PUT, DELETE | `/admin/gruppen/{id}` | `/admin/groups/{id}` | verwalten |
 | PUT | `/admin/gruppen/{id}/rolle` | `/admin/groups/{id}/role` | Rollen vergeben |
@@ -196,6 +202,12 @@ IP auf dem offenen Weg und Größengrenzen je Feld (Name ≤ 80, Fassung ≤ 64,
 | GET | `/admin/pruefspur` | `/admin/audit` | Prüfspur sehen |
 | GET | `/admin/pruefspur/stand` | `/admin/audit/status` | Prüfspur sehen |
 | GET | `/admin/nutzung` | `/admin/usage` | verwalten, `?from=JJJJ-MM-TT&to=JJJJ-MM-TT` |
+
+Die Vorschau erwartet denselben Satz wie PUT und den üblichen Origin- und
+CSRF-Schutz. Sie speichert den Entwurf nicht. Alle Zahlen zählen Geräte.
+`changed` erfasst geänderte Sollstände, `gained` und `lost` mindestens einen
+neuen bzw. entfallenden Eintrag. Beide können dasselbe Gerät zählen.
+`conflicts` zählt separat die Geräte ohne berechenbaren neuen Sollstand.
 
 ### Browserseiten der Anmeldung
 

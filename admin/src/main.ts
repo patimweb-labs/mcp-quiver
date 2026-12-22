@@ -1,3 +1,4 @@
+import { sprache } from "./sprache";
 import { createApp } from "vue";
 
 import "@weppelmann/components/style.css";
@@ -17,6 +18,7 @@ const muster =
 
 // Die Breitenstufe steht am Wurzelelement (`data-breite`): Seitenleiste und
 // Kopf richten sich danach (Aufgabe 18). Beide Oberflächen messen gleich.
+document.documentElement.lang = sprache.value;
 messe_breite();
 window.addEventListener("resize", messe_breite);
 

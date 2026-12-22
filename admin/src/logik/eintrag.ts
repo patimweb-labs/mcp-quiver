@@ -1,3 +1,4 @@
+import { ue, sprache } from "../sprache";
 // Der Eintrag als Modell: leere Vorlage, Kennung aus dem Titel, Textfelder
 // für Argumente und Umgebung, Prüfung vor dem Senden. Reine Funktionen.
 
@@ -286,16 +287,16 @@ export function server_werte(eintrag: Eintrag, werte: Werte): Werte {
 export function quelle_text(quelle: Quelle): string {
   switch (quelle) {
     case "server":
-      return "Server (Admin)";
+      return ue("Server (Admin)");
     case "client":
-      return "Gerät (Angaben)";
+      return ue("Gerät (Angaben)");
     case "geheim":
-      return "Gerät (geheim)";
+      return ue("Gerät (geheim)");
   }
 }
 
 export function herkunft_text(herkunft: Eintrag["herkunft"]): string {
-  return herkunft === "eigen" ? "Eigen" : "Fremd";
+  return herkunft === "eigen" ? ue("Eigen") : ue("Fremd");
 }
 
 /** Die Laufzeit in einem Halbsatz für Listen. */
@@ -329,9 +330,9 @@ export function ist_fester_pfad(befehl: string): boolean {
 export function pfad_warnung(befehl: string): string | null {
   if (!ist_fester_pfad(befehl)) return null;
   return (
-    "Fest eingetragener Pfad: Dieses Programm läuft nur auf Geräten, auf " +
-    "denen es genau dort liegt. Ein Name wie quiver-devops kommt vom Server " +
-    "und gilt auf jedem Gerät."
+    ue("Fest eingetragener Pfad: Dieses Programm läuft nur auf Geräten, auf ") +
+    ue("denen es genau dort liegt. Ein Name wie quiver-devops kommt vom Server ") +
+    ue("und gilt auf jedem Gerät.")
   );
 }
 
@@ -422,27 +423,27 @@ export function eintrag_saeubern(eintrag: Eintrag): Eintrag {
 export function eintrag_pruefen(eintrag: Eintrag): Record<string, string> {
   const fehler: Record<string, string> = {};
   if (eintrag.id.trim().length === 0) {
-    fehler.id = "Kennung fehlt.";
+    fehler.id = ue("Kennung fehlt.");
   } else if (!gueltige_kennung(eintrag.id)) {
-    fehler.id = "Nur a–z, 0–9 und Bindestriche, nicht mit einem Bindestrich beginnen.";
+    fehler.id = ue("Nur a–z, 0–9 und Bindestriche, nicht mit einem Bindestrich beginnen.");
   }
   if (eintrag.titel.trim().length === 0) {
-    fehler.titel = "Titel fehlt.";
+    fehler.titel = ue("Titel fehlt.");
   }
   if (eintrag.version.trim().length === 0) {
-    fehler.version = "Version fehlt.";
+    fehler.version = ue("Version fehlt.");
   }
 
   if (eintrag.laufzeit.art === "stdio") {
     if (eintrag.laufzeit.befehl.trim().length === 0) {
-      fehler.befehl = "Befehl fehlt.";
+      fehler.befehl = ue("Befehl fehlt.");
     }
   } else {
     const url = eintrag.laufzeit.url.trim();
     if (url.length === 0) {
-      fehler.url = "Adresse fehlt.";
+      fehler.url = ue("Adresse fehlt.");
     } else if (!/^https?:\/\//i.test(url)) {
-      fehler.url = "Die Adresse muss mit http:// oder https:// beginnen.";
+      fehler.url = ue("Die Adresse muss mit http:// oder https:// beginnen.");
     }
   }
 
@@ -450,12 +451,12 @@ export function eintrag_pruefen(eintrag: Eintrag): Record<string, string> {
   eintrag.felder.forEach((feld, i) => {
     const name = feld.name.trim();
     if (name.length === 0) {
-      fehler[`feld.${i}.name`] = "Name fehlt.";
+      fehler[`feld.${i}.name`] = ue("Name fehlt.");
     } else if (!FELDNAME.test(name)) {
       fehler[`feld.${i}.name`] =
-        "Nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.";
+        ue("Nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.");
     } else if (namen.has(name)) {
-      fehler[`feld.${i}.name`] = "Diesen Namen gibt es im Eintrag schon.";
+      fehler[`feld.${i}.name`] = ue("Diesen Namen gibt es im Eintrag schon.");
     } else {
       namen.add(name);
     }
@@ -463,11 +464,11 @@ export function eintrag_pruefen(eintrag: Eintrag): Record<string, string> {
 
   if (eintrag.anmeldung) {
     if (eintrag.laufzeit.art !== "stdio") {
-      fehler.anmeldung = "Eine Anmeldung gibt es nur für Stdio-Einträge.";
+      fehler.anmeldung = ue("Eine Anmeldung gibt es nur für Stdio-Einträge.");
     } else {
       for (const befehl of ANMELDEBEFEHLE) {
         if (eintrag.anmeldung[befehl].length === 0) {
-          fehler[`anmeldung.${befehl}`] = "Befehl fehlt.";
+          fehler[`anmeldung.${befehl}`] = ue("Befehl fehlt.");
         }
       }
     }
@@ -475,43 +476,43 @@ export function eintrag_pruefen(eintrag: Eintrag): Record<string, string> {
 
   if (eintrag.einrichtung) {
     if (eintrag.laufzeit.art !== "stdio") {
-      fehler.einrichtung = "Eine Einrichtung gibt es nur für Stdio-Einträge.";
+      fehler.einrichtung = ue("Eine Einrichtung gibt es nur für Stdio-Einträge.");
     } else if (eintrag.einrichtung.einrichten.length === 0) {
-      fehler["einrichtung.einrichten"] = "Befehl fehlt.";
+      fehler["einrichtung.einrichten"] = ue("Befehl fehlt.");
     }
   }
 
   if (eintrag.mehrfach) {
     const mehrfach = mehrfach_von(eintrag);
     if (eintrag.laufzeit.art !== "stdio") {
-      fehler.mehrfach = "Eine Zugangsliste gibt es nur für Stdio-Einträge.";
+      fehler.mehrfach = ue("Eine Zugangsliste gibt es nur für Stdio-Einträge.");
     }
     if (mehrfach.titel.trim().length === 0) {
-      fehler["mehrfach.titel"] = "Überschrift fehlt.";
+      fehler["mehrfach.titel"] = ue("Überschrift fehlt.");
     }
     if (mehrfach.einzahl.trim().length === 0) {
-      fehler["mehrfach.einzahl"] = "Bezeichnung fehlt.";
+      fehler["mehrfach.einzahl"] = ue("Bezeichnung fehlt.");
     }
     if (mehrfach.felder.length === 0) {
-      fehler.mehrfach = "Die Zugangsliste braucht mindestens ein Feld.";
+      fehler.mehrfach = ue("Die Zugangsliste braucht mindestens ein Feld.");
     }
     const zugangsnamen = new Set<string>();
     mehrfach.felder.forEach((feld, i) => {
       const name = feld.name.trim();
       if (name.length === 0) {
-        fehler[`mehrfach.feld.${i}.name`] = "Name fehlt.";
+        fehler[`mehrfach.feld.${i}.name`] = ue("Name fehlt.");
       } else if (!FELDNAME.test(name)) {
         fehler[`mehrfach.feld.${i}.name`] =
-          "Nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.";
+          ue("Nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.");
       } else if (zugangsnamen.has(name)) {
         fehler[`mehrfach.feld.${i}.name`] =
-          "Diesen Namen gibt es in der Zugangsliste schon.";
+          ue("Diesen Namen gibt es in der Zugangsliste schon.");
       } else {
         zugangsnamen.add(name);
       }
       if (!ZUGANG_QUELLEN.includes(feld.quelle)) {
         fehler[`mehrfach.feld.${i}.quelle`] =
-          "Eine Zugangsliste füllt das Gerät: nur Gerät (Angaben) oder Gerät (geheim).";
+          ue("Eine Zugangsliste füllt das Gerät: nur Gerät (Angaben) oder Gerät (geheim).");
       }
     });
   }
@@ -522,7 +523,7 @@ export function eintrag_pruefen(eintrag: Eintrag): Record<string, string> {
 /** Einträge alphabetisch nach Titel, für alle Listen. */
 export function sortiert_nach_titel(eintraege: Eintrag[]): Eintrag[] {
   return [...eintraege].sort((a, b) =>
-    a.titel.localeCompare(b.titel, "de", { sensitivity: "base" }),
+    a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" }),
   );
 }
 

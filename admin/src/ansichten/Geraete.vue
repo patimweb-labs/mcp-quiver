@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "../sprache";
+
 // Geräte: Tabelle mit aufklappbarem Stand je Gerät, Gruppen ändern, sperren,
 // entfernen und ein neues Gerät über einen Einmal-Code einbinden.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
@@ -19,6 +21,7 @@ import type {
   FreigabeAnfrage,
   GeraetStand,
   Gruppe,
+  Satz,
   UpdateStand,
 } from "../api/typen";
 import Karte from "../bausteine/Karte.vue";
@@ -31,6 +34,8 @@ import {
   besitzer_hinweis,
   besitzer_text,
   geraet_name,
+  type GeraeteZiel,
+  zuweisungen,
   gruppen_namen,
   revision_kurz,
   stand_text,
@@ -48,11 +53,12 @@ import AnfrageDialog from "./AnfrageDialog.vue";
 import EinbindenDialog from "./EinbindenDialog.vue";
 import GeraetDialog from "./GeraetDialog.vue";
 
-const props = defineProps<{ client: Client }>();
+const props = defineProps<{ client: Client; ziel?: GeraeteZiel }>();
 
 interface Daten {
   geraete: GeraetStand[];
   gruppen: Gruppe[];
+  saetze: Satz[] | null;
   titel: Map<string, string>;
   /** Ist Entra eingerichtet? Dann gibt es keine Einmal-Codes. */
   entra: boolean;
@@ -63,7 +69,13 @@ interface Daten {
 }
 
 const zustand = shallowRef<Zustand<Daten>>(laedt());
-const offen = ref<string | null>(null);
+const geraeteFilter = ref(props.ziel?.art === "geraet" ? props.ziel.id : undefined);
+const offen = ref<string | null>(geraeteFilter.value ?? null);
+const sichtbar = computed(() => {
+  if (zustand.value.art !== "fertig") return [];
+  const alle = zustand.value.daten.geraete;
+  return geraeteFilter.value ? alle.filter(s => s.geraet.id === geraeteFilter.value) : alle;
+});
 const meldung = ref("");
 const aktionsfehler = ref("");
 
@@ -77,7 +89,7 @@ const loeschfehler = ref("");
 const loescht = ref(false);
 
 /** Welcher Bereich gezeigt wird (Aufgabe 40: Geräte und Anfragen). */
-const bereich = ref<"geraete" | "anfragen">("geraete");
+const bereich = ref<"geraete" | "anfragen">(props.ziel?.art === "anfragen" ? "anfragen" : "geraete");
 /** Die Anfrage, die gerade bestätigt wird. */
 const zuBestaetigen = shallowRef<FreigabeAnfrage | null>(null);
 /** Die Anfrage, die gerade abgelehnt wird (mit Rückfrage). */
@@ -115,8 +127,8 @@ const offene = computed(() =>
 const bereiche = computed(() =>
   anfragenMoeglich.value
     ? [
-        { wert: "geraete", name: "Geräte" },
-        { wert: "anfragen", name: `Anfragen (${offene.value.length})` },
+        { wert: "geraete", name: ue("Geräte") },
+        { wert: "anfragen", name: ue("Anfragen ({0})", offene.value.length) },
       ]
     : [],
 );
@@ -124,7 +136,7 @@ const bereiche = computed(() =>
 async function laden(): Promise<void> {
   zustand.value = laedt();
   try {
-    const [geraete, gruppen, eintraege, arten, updates, anfragen] =
+    const [geraete, gruppen, eintraege, arten, updates, anfragen, saetze] =
       await Promise.all([
         props.client.geraete(),
         props.client.gruppen(),
@@ -134,14 +146,16 @@ async function laden(): Promise<void> {
         // Ein Server mit Entra kennt den Weg nicht (404): dann gibt es keine
         // Anfragen und keinen Reiter.
         props.client.freigabeAnfragen().catch(() => []),
+        props.client.saetze().catch(() => null),
       ]);
     zustand.value = fertig({
       geraete: [...geraete].sort((a, b) =>
-        geraet_name(a).localeCompare(geraet_name(b), "de", {
+        geraet_name(a).localeCompare(geraet_name(b), sprache.value, {
           sensitivity: "base",
         }),
       ),
       gruppen,
+      saetze,
       titel: titel_map(eintraege),
       entra: arten.entra,
       updates,
@@ -193,7 +207,7 @@ function revisionen(stand: GeraetStand): string {
   const gemeldet = stand.meldung
     ? revision_kurz(stand.meldung.revision)
     : "—";
-  return `Soll ${revision_kurz(stand.soll_revision)} · gemeldet ${gemeldet}`;
+  return ue("Soll {0} · gemeldet {1}", revision_kurz(stand.soll_revision), gemeldet);
 }
 
 function bearbeiten(stand: GeraetStand): void {
@@ -203,7 +217,7 @@ function bearbeiten(stand: GeraetStand): void {
 }
 
 async function gespeichert(stand: GeraetStand): Promise<void> {
-  meldung.value = `Gerät ${stand.geraet.name || stand.geraet.id} gespeichert.`;
+  meldung.value = ue("Gerät {0} gespeichert.", stand.geraet.name || stand.geraet.id);
   await laden();
 }
 
@@ -217,8 +231,8 @@ async function sperren(stand: GeraetStand): Promise<void> {
       gesperrt: !stand.geraet.gesperrt,
     });
     meldung.value = stand.geraet.gesperrt
-      ? `Gerät ${stand.geraet.id} entsperrt.`
-      : `Gerät ${stand.geraet.id} gesperrt.`;
+      ? ue("Gerät {0} entsperrt.", stand.geraet.id)
+      : ue("Gerät {0} gesperrt.", stand.geraet.id);
     await laden();
   } catch (fehlerWert) {
     aktionsfehler.value = fehlertext(fehlerWert);
@@ -235,8 +249,9 @@ async function entfernen(): Promise<void> {
   try {
     await props.client.geraetLoeschen(ziel.geraet.id);
     zuLoeschen.value = null;
+    geraeteFilter.value = undefined;
     offen.value = null;
-    meldung.value = `Gerät ${ziel.geraet.id} entfernt.`;
+    meldung.value = ue("Gerät {0} entfernt.", ziel.geraet.id);
     await laden();
   } catch (fehlerWert) {
     loeschfehler.value = fehlertext(fehlerWert);
@@ -277,7 +292,7 @@ async function ablehnen(): Promise<void> {
   try {
     await props.client.freigabeAblehnen(anfrage.id);
     zuAblehnen.value = null;
-    meldung.value = `Anfrage ${anfrage.user_code} abgelehnt.`;
+    meldung.value = ue("Anfrage {0} abgelehnt.", anfrage.user_code);
     await anfragen_laden();
   } catch (fehlerWert) {
     aktionsfehler.value = fehlertext(fehlerWert);
@@ -305,11 +320,11 @@ onBeforeUnmount(() => {
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Geräte"
+      :titel="ue('Geräte')"
       :unter="
         entraAktiv
-          ? 'Stand je Gerät, Gruppen und Besitzer.'
-          : 'Stand je Gerät, Gruppen und Zugang über Einmal-Codes.'
+          ? ue('Stand je Gerät, Gruppen und Besitzer.')
+          : ue('Stand je Gerät, Gruppen und Zugang über Einmal-Codes.')
       "
     />
 
@@ -323,31 +338,31 @@ onBeforeUnmount(() => {
       v-if="anfragenMoeglich"
       :wert="bereich"
       :moeglichkeiten="bereiche"
-      label="Bereich"
+      :label="ue('Bereich')"
       @waehle="(wert) => (bereich = wert === 'anfragen' ? 'anfragen' : 'geraete')"
     />
 
     <template v-if="bereich === 'anfragen' && anfragenMoeglich">
       <Karte
-        titel="Offene Anfragen"
-        unter="Ein Gerät fragt eine Anmeldung an; vergleiche den Code mit dem, was das Gerät zeigt, und bestätige mit den Gruppen."
+        :titel="ue('Offene Anfragen')"
+        :unter="ue('Ein Gerät fragt eine Anmeldung an; vergleiche den Code mit dem, was das Gerät zeigt, und bestätige mit den Gruppen.')"
       >
         <Leer
           v-if="offene.length === 0"
-          titel="Keine offenen Anfragen"
-          erklaerung="Sobald ein Gerät „Anmeldung beim Admin anfragen“ wählt, steht es hier (höchstens zehn Minuten)."
+          :titel="ue('Keine offenen Anfragen')"
+          :erklaerung="ue('Sobald ein Gerät „Anmeldung beim Admin anfragen“ wählt, steht es hier (höchstens zehn Minuten).')"
         />
         <div v-else class="tabelle__rahmen">
           <table class="tabelle">
             <thead>
               <tr>
                 <th scope="col">Code</th>
-                <th scope="col">Gerät</th>
+                <th scope="col">{{ ue('Gerät') }}</th>
                 <th scope="col">System</th>
                 <th scope="col">IP</th>
-                <th scope="col">Zeit</th>
-                <th scope="col">Gilt noch</th>
-                <th scope="col">Aktionen</th>
+                <th scope="col">{{ ue('Zeit') }}</th>
+                <th scope="col">{{ ue('Gilt noch') }}</th>
+                <th scope="col">{{ ue('Aktionen') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -361,17 +376,17 @@ onBeforeUnmount(() => {
                 <td>
                   <div class="detail__kopf">
                     <WpButton
-                      label="Bestätigen"
+                      :label="ue('Bestätigen')"
                       variant="primary"
                       size="sm"
-                      :aria-label="`Anfrage ${anfrage.user_code} bestätigen`"
+                      :aria-label="ue('Anfrage {0} bestätigen', anfrage.user_code)"
                       @press="zuBestaetigen = anfrage"
                     />
                     <WpButton
-                      label="Ablehnen"
+                      :label="ue('Ablehnen')"
                       variant="danger"
                       size="sm"
-                      :aria-label="`Anfrage ${anfrage.user_code} ablehnen`"
+                      :aria-label="ue('Anfrage {0} ablehnen', anfrage.user_code)"
                       @press="zuAblehnen = anfrage"
                     />
                   </div>
@@ -387,86 +402,65 @@ onBeforeUnmount(() => {
     <div class="werkzeuge">
       <WpButton
         v-if="codesMoeglich"
-        label="Gerät einbinden"
+        :label="ue('Gerät einbinden')"
         variant="primary"
         :icon="KeyRound"
         @press="einbindenOffen = true"
       />
-      <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
     </div>
 
     <Karte
       v-if="entraAktiv"
-      titel="So meldet sich der Benutzer am Gerät an"
-      unter="Mit Entra gibt es keine Einmal-Codes; jedes Gerät gehört einem Benutzer."
+      :titel="ue('So meldet sich der Benutzer am Gerät an')"
+      :unter="ue('Mit Entra gibt es keine Einmal-Codes; jedes Gerät gehört einem Benutzer.')"
     >
       <ol class="schritte">
-        <li>Der Benutzer öffnet den Client auf dem Gerät und wählt „Verbindung“.</li>
-        <li>
-          Dort steht „Mit Microsoft anmelden“: Der Browser öffnet die Anmeldung
-          des Servers.
-        </li>
-        <li>
-          Nach der Anmeldung zeigt der Server Konto, Gerät und Server; „Gerät
-          anmelden“ schließt die Bestätigung ab.
-        </li>
-        <li>
-          Der Browser kehrt zum Client zurück. Die Gruppen kommen aus Entra;
-          die Tools erscheinen beim nächsten Abgleich.
-        </li>
+        <li>{{ ue('Der Benutzer öffnet den Client auf dem Gerät und wählt „Verbindung“.') }}</li>
+        <li> {{ ue('Dort steht „Mit Microsoft anmelden“: Der Browser öffnet die Anmeldung des Servers.') }} </li>
+        <li> {{ ue('Nach der Anmeldung zeigt der Server Konto, Gerät und Server; „Gerät anmelden“ schließt die Bestätigung ab.') }} </li>
+        <li> {{ ue('Der Browser kehrt zum Client zurück. Die Gruppen kommen aus Entra; die Tools erscheinen beim nächsten Abgleich.') }} </li>
       </ol>
-      <p class="blass">
-        Wer in keiner Entra-Gruppe ist, bekommt keine Tools. Das Gerät steht
-        danach hier.
-      </p>
+      <p class="blass"> {{ ue('Wer in keiner Entra-Gruppe ist, bekommt keine Tools. Das Gerät steht danach hier.') }} </p>
     </Karte>
 
     <Karte
       v-if="codesMoeglich"
-      titel="So kommt ein Gerät ohne Entra herein"
-      unter="Beides gilt nebeneinander; der Einmal-Code bleibt."
+      :titel="ue('So kommt ein Gerät ohne Entra herein')"
+      :unter="ue('Beides gilt nebeneinander; der Einmal-Code bleibt.')"
     >
       <ol class="schritte">
         <li>
-          <strong>Einmal-Code:</strong> „Gerät einbinden“ erzeugt einen Code. Der
-          Benutzer tippt ihn im Client ein; das Gerät ist sofort drin.
-        </li>
+          <strong>{{ ue('Einmal-Code:') }}</strong> {{ ue('„Gerät einbinden“ erzeugt einen Code. Der Benutzer tippt ihn im Client ein; das Gerät ist sofort drin.') }} </li>
         <li>
-          <strong>Anfrage bestätigen:</strong> Der Benutzer wählt im Client
-          „Anmeldung beim Admin anfragen“. Das Gerät zeigt einen kurzen Code –
-          er steht dann unter <em>Anfragen</em>, und du bestätigst ihn mit den
-          Gruppen.
-        </li>
+          <strong>{{ ue('Anfrage bestätigen:') }}</strong> {{ ue('Der Benutzer wählt im Client „Anmeldung beim Admin anfragen“. Das Gerät zeigt einen kurzen Code – er steht dann unter') }} <em>{{ ue('Anfragen') }}</em>{{ ue(', und du bestätigst ihn mit den Gruppen.') }} </li>
       </ol>
-      <p class="blass">
-        Der Code der Anfrage ist kein Geheimnis: er dient nur dem Vergleich.
-        Eine Anfrage gilt zehn Minuten.
-      </p>
+      <p class="blass"> {{ ue('Der Code der Anfrage ist kein Geheimnis: er dient nur dem Vergleich. Eine Anfrage gilt zehn Minuten.') }} </p>
     </Karte>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Geräte, Gruppen und Einträge werden geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Geräte, Gruppen und Einträge werden geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </Karte>
     </template>
 
     <template v-else-if="zustand.daten.geraete.length === 0">
       <Leer
-        titel="Noch keine Geräte"
+        :titel="ue('Noch keine Geräte')"
         :erklaerung="
           zustand.daten.entra
-            ? 'Geräte melden sich selbst an: Der Benutzer öffnet den Client und meldet sich mit Microsoft an.'
-            : 'Ein Gerät bindet sich mit einem Einmal-Code an den Server.'
+            ? ue('Geräte melden sich selbst an: Der Benutzer öffnet den Client und meldet sich mit Microsoft an.')
+            : ue('Ein Gerät bindet sich mit einem Einmal-Code an den Server.')
         "
       >
         <template #aktion>
           <WpButton
             v-if="!zustand.daten.entra"
-            label="Gerät einbinden"
+            :label="ue('Gerät einbinden')"
             variant="primary"
             :icon="KeyRound"
             @press="einbindenOffen = true"
@@ -475,27 +469,30 @@ onBeforeUnmount(() => {
       </Leer>
     </template>
 
-    <Karte v-else titel="Geräte" unter="Zeile öffnen zeigt den Zustand je Eintrag.">
-      <div class="tabelle__rahmen">
+    <Karte v-else :titel="ue('Geräte')" :unter="ue('Zeile öffnen zeigt den Zustand je Eintrag.')">
+      <WpButton v-if="geraeteFilter" :label="ue('Alle Geräte anzeigen')" @press="geraeteFilter = undefined" />
+      <p v-if="!sichtbar.length" role="status">{{ ue('Das Gerät ist nicht mehr verfügbar.') }}</p>
+      <div v-else class="tabelle__rahmen">
         <table class="tabelle">
           <thead>
             <tr>
               <th scope="col">Name</th>
-              <th scope="col">Besitzer</th>
-              <th scope="col">Gruppen</th>
-              <th scope="col">Verbunden</th>
-              <th scope="col">Zuletzt gesehen</th>
-              <th scope="col">Stand</th>
+              <th scope="col">{{ ue('Besitzer') }}</th>
+              <th scope="col">{{ ue('Gruppen') }}</th>
+              <th scope="col">{{ ue('Verbunden') }}</th>
+              <th scope="col">{{ ue('Zuletzt gesehen') }}</th>
+              <th scope="col">{{ ue('Stand') }}</th>
             </tr>
           </thead>
           <tbody>
             <template
-              v-for="(stand, i) in zustand.daten.geraete"
+              v-for="(stand, i) in sichtbar"
               :key="stand.geraet.id"
             >
               <tr>
                 <td>
                   <Klappknopf
+                    class="geraetename"
                     :offen="offen === stand.geraet.id"
                     :steuert="`geraet-detail-${i}`"
                     @umschalten="umschalten(stand.geraet.id)"
@@ -513,7 +510,7 @@ onBeforeUnmount(() => {
                 <td>
                   <Status
                     :ton="stand.verbunden ? 'gut' : 'leise'"
-                    :text="stand.verbunden ? 'verbunden' : 'getrennt'"
+                    :text="stand.verbunden ? ue('verbunden') : ue('getrennt')"
                   />
                 </td>
                 <td>{{ zeitpunkt(stand.zuletzt_gesehen) }}</td>
@@ -525,14 +522,14 @@ onBeforeUnmount(() => {
                     <span
                       v-if="stand.meldung"
                       class="stand__client mono"
-                      :title="client_veraltet(stand) ? `neueste Version ${neueste()}` : 'Client-Version'"
+                      :title="client_veraltet(stand) ? ue('neueste Version {0}', neueste()) : ue('Client-Version')"
                     >
                       Client {{ stand.meldung.client_version }}
                     </span>
                     <Status
                       v-if="client_veraltet(stand)"
                       ton="warnung"
-                      :text="`veraltet (${neueste()})`"
+                      :text="ue('veraltet ({0})', neueste())"
                     />
                   </div>
                 </td>
@@ -543,20 +540,20 @@ onBeforeUnmount(() => {
                   <div class="detail">
                     <div class="detail__kopf">
                       <WpButton
-                        label="Gruppen ändern"
+                        :label="ue('Gruppen ändern')"
                         :icon="Users"
                         size="sm"
                         @press="bearbeiten(stand)"
                       />
                       <WpButton
-                        :label="stand.geraet.gesperrt ? 'Entsperren' : 'Sperren'"
+                        :label="stand.geraet.gesperrt ? ue('Entsperren') : ue('Sperren')"
                         :icon="stand.geraet.gesperrt ? LockOpen : Lock"
                         size="sm"
                         :state="sperrt === stand.geraet.id ? 'busy' : 'default'"
                         @press="sperren(stand)"
                       />
                       <WpButton
-                        label="Entfernen"
+                        :label="ue('Entfernen')"
                         variant="danger"
                         :icon="Trash2"
                         size="sm"
@@ -569,35 +566,36 @@ onBeforeUnmount(() => {
                       {{ stand.meldung?.client_version ?? "—" }}
                     </p>
 
+                    <strong>{{ ue('Konfigurierte Zuweisungswege') }}</strong>
+                    <p v-if="!zustand.daten.saetze">{{ ue('Sätze nicht abrufbar.') }}</p>
+                    <ul v-else>
+                      <li v-for="weg in zuweisungen(stand, zustand.daten.gruppen, zustand.daten.saetze)" :key="weg">
+                        {{ weg }}
+                      </li>
+                    </ul>
+
                     <p
                       v-if="wird_aktualisiert(stand)"
                       class="detail__hinweis"
                       role="status"
-                    >
-                      Der Server hat eine neue Revision; das Gerät übernimmt sie
-                      beim nächsten Abgleich.
-                    </p>
+                    > {{ ue('Der Server hat eine neue Revision; das Gerät übernimmt sie beim nächsten Abgleich.') }} </p>
 
-                    <p v-if="!stand.meldung" class="blass">
-                      Das Gerät hat sich noch nicht gemeldet.
-                    </p>
+                    <p v-if="!stand.meldung" class="blass"> {{ ue('Das Gerät hat sich noch nicht gemeldet.') }} </p>
                     <p
                       v-else-if="stand.meldung.eintraege.length === 0"
                       class="blass"
-                    >
-                      Nichts zugewiesen: auf diesem Gerät läuft kein Eintrag.
-                    </p>
+                    > {{ ue('Nichts zugewiesen: auf diesem Gerät läuft kein Eintrag.') }} </p>
 
                     <table
                       v-else
                       class="tabelle tabelle--innen"
-                      :aria-label="`Zustand der Einträge auf ${geraet_name(stand)}`"
+                      :aria-label="ue('Zustand der Einträge auf {0}', geraet_name(stand))"
                     >
                       <thead>
                         <tr>
-                          <th scope="col">Eintrag</th>
-                          <th scope="col">Kennung</th>
-                          <th scope="col">Zustand</th>
+                          <th scope="col">{{ ue('Eintrag') }}</th>
+                          <th scope="col">{{ ue('Kennung') }}</th>
+                          <th scope="col">{{ ue('Zustand') }}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -645,10 +643,10 @@ onBeforeUnmount(() => {
 
     <WpDialog
       :open="zuLoeschen !== null"
-      title="Gerät entfernen"
+      :title="ue('Gerät entfernen')"
       :description="
         zuLoeschen
-          ? `${geraet_name(zuLoeschen)} (${zuLoeschen.geraet.id}) wird entfernt. Das Gerät muss sich danach neu einbinden.`
+          ? ue('{0} ({1}) wird entfernt. Das Gerät muss sich danach neu einbinden.', geraet_name(zuLoeschen), zuLoeschen.geraet.id)
           : ''
       "
       tone="error"
@@ -656,9 +654,9 @@ onBeforeUnmount(() => {
     >
       <p v-if="loeschfehler" class="fehler" role="alert">{{ loeschfehler }}</p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="schliesseLoeschen" />
+        <WpButton :label="ue('Abbrechen')" @press="schliesseLoeschen" />
         <WpButton
-          label="Entfernen"
+          :label="ue('Entfernen')"
           variant="danger"
           :state="loescht ? 'busy' : 'default'"
           @press="entfernen"
@@ -676,23 +674,20 @@ onBeforeUnmount(() => {
 
     <WpDialog
       :open="zuAblehnen !== null"
-      title="Anmeldung ablehnen"
+      :title="ue('Anmeldung ablehnen')"
       :description="
         zuAblehnen
-          ? `Die Anfrage ${zuAblehnen.user_code} von ${zuAblehnen.geraet_name} wird abgelehnt. Das Gerät bekommt kein Token.`
+          ? ue('Die Anfrage {0} von {1} wird abgelehnt. Das Gerät bekommt kein Token.', zuAblehnen.user_code, zuAblehnen.geraet_name)
           : ''
       "
       tone="error"
       @update:open="(wert) => (!wert ? (zuAblehnen = null) : undefined)"
     >
-      <p class="blass">
-        Der Benutzer kann jederzeit erneut anfragen – zum Beispiel, wenn nur der
-        Code verwechselt wurde.
-      </p>
+      <p class="blass"> {{ ue('Der Benutzer kann jederzeit erneut anfragen – zum Beispiel, wenn nur der Code verwechselt wurde.') }} </p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="zuAblehnen = null" />
+        <WpButton :label="ue('Abbrechen')" @press="zuAblehnen = null" />
         <WpButton
-          label="Ablehnen"
+          :label="ue('Ablehnen')"
           variant="danger"
           :state="lehntAb ? 'busy' : 'default'"
           @press="ablehnen"
@@ -736,6 +731,10 @@ onBeforeUnmount(() => {
 .fehler {
   color: var(--wp-color-status-error);
   font-size: var(--wp-font-size-sm);
+}
+
+.geraetename {
+  min-inline-size: max-content;
 }
 
 .tabelle__rahmen {

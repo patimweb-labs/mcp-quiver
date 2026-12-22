@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "../sprache";
+
 // Eine Geräteanmeldung bestätigen (Aufgabe 40): Gruppe wählen, bestätigen.
 //
 // Derselbe Baustein wie beim Code-Anlegen: Gruppenauswahl, dann die Tat. Der
@@ -36,7 +38,7 @@ const offen = computed(() => props.anfrage !== null);
 
 const gruppenOptionen = computed(() =>
   [...props.gruppen]
-    .sort((a, b) => a.titel.localeCompare(b.titel, "de", { sensitivity: "base" }))
+    .sort((a, b) => a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" }))
     .map((gruppe) => ({
       value: gruppe.id,
       label: gruppe.titel,
@@ -58,7 +60,7 @@ async function bestaetigen(): Promise<void> {
     await props.client.freigabeBestaetigen(anfrage.id, [...gewaehlt.value]);
     emit(
       "fertig",
-      `Anfrage ${anfrage.user_code} bestätigt: ${anfrage.geraet_name} meldet sich an.`,
+      ue("Anfrage {0} bestätigt: {1} meldet sich an.", anfrage.user_code, anfrage.geraet_name),
     );
   } catch (fehlerWert) {
     fehler.value = fehlertext(fehlerWert);
@@ -71,8 +73,8 @@ async function bestaetigen(): Promise<void> {
 <template>
   <WpDialog
     :open="offen"
-    title="Anmeldung bestätigen"
-    description="Vergleiche den Code mit dem, was das Gerät zeigt. Das Gerät kommt in die gewählten Gruppen."
+    :title="ue('Anmeldung bestätigen')"
+    :description="ue('Vergleiche den Code mit dem, was das Gerät zeigt. Das Gerät kommt in die gewählten Gruppen.')"
     @update:open="(wert) => (!wert ? emit('schliessen') : undefined)"
   >
     <div v-if="anfrage" class="anfrage">
@@ -86,21 +88,21 @@ async function bestaetigen(): Promise<void> {
       <Mehrfachauswahl
         :model-value="gewaehlt"
         :options="gruppenOptionen"
-        label="Gruppen"
-        placeholder="Gruppen auswählen …"
+        :label="ue('Gruppen')"
+        :placeholder="ue('Gruppen auswählen …')"
         @update:model-value="(werte) => (gewaehlt = werte)"
       />
-      <p class="hinweis">Mehrfachauswahl.</p>
-      <p v-if="gruppenNamen" class="blass">Gruppen: {{ gruppenNamen }}</p>
-      <p v-else class="blass">Ohne Gruppen: das Gerät bekommt zunächst nichts.</p>
+      <p class="hinweis">{{ ue('Mehrfachauswahl.') }}</p>
+      <p v-if="gruppenNamen" class="blass">{{ ue('Gruppen:') }} {{ gruppenNamen }}</p>
+      <p v-else class="blass">{{ ue('Ohne Gruppen: das Gerät bekommt zunächst nichts.') }}</p>
     </div>
 
     <p v-if="fehler" class="fehler" role="alert">{{ fehler }}</p>
 
     <template #actions>
-      <WpButton label="Abbrechen" @press="emit('schliessen')" />
+      <WpButton :label="ue('Abbrechen')" @press="emit('schliessen')" />
       <WpButton
-        label="Bestätigen"
+        :label="ue('Bestätigen')"
         variant="primary"
         :state="laedt ? 'busy' : 'default'"
         @press="bestaetigen"

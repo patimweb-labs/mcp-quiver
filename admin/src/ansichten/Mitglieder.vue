@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Der Abschnitt „Mitglieder“ einer Gruppe (Aufgabe 33): wer über Entra drin
 // ist, wer von Hand dazugekommen ist, und beides von hier aus pflegen.
 //
@@ -79,8 +81,8 @@ const letzte_eigene = computed(() => {
 
 const warnung = computed(() =>
   entfernen_selbst.value && letzte_eigene.value
-    ? "Das ist deine letzte Gruppe. Danach gilt „kein Zugriff“: deine Geräte " +
-      "bekommen keine Tools mehr, bis dir jemand wieder eine Gruppe gibt."
+    ? ue("Das ist deine letzte Gruppe. Danach gilt „kein Zugriff“: deine Geräte ") +
+      ue("bekommen keine Tools mehr, bis dir jemand wieder eine Gruppe gibt.")
     : "",
 );
 
@@ -90,10 +92,10 @@ const entfernen_text = computed(() => {
   if (!ziel) return "";
   const name = mitglied_name(ziel);
   if (!entfernen_selbst.value) {
-    return `${name} wird von Hand aus dieser Gruppe entfernt. Was über Entra kommt, bleibt.`;
+    return ue("{0} wird von Hand aus dieser Gruppe entfernt. Was über Entra kommt, bleibt.", name);
   }
-  if (warnung.value) return `${name} wird von Hand entfernt – das bist du selbst. ${warnung.value}`;
-  return `${name} wird von Hand entfernt – das bist du selbst. Was über Entra kommt, bleibt.`;
+  if (warnung.value) return ue("{0} wird von Hand entfernt – das bist du selbst. {1}", name, warnung.value);
+  return ue("{0} wird von Hand entfernt – das bist du selbst. Was über Entra kommt, bleibt.", name);
 });
 
 async function laden(): Promise<void> {
@@ -128,7 +130,7 @@ async function hinzufuegen(): Promise<void> {
       await props.client.gruppeMitgliedSetzen(gruppe.id, oid, true);
     }
     gewaehlt.value = [];
-    meldung.value = `${anzahl} ${anzahl === 1 ? "Mitglied" : "Mitglieder"} hinzugefügt.`;
+    meldung.value = ue("{0} {1} hinzugefügt.", anzahl, anzahl === 1 ? "Mitglied" : "Mitglieder");
     await laden();
   } catch (fehlerWert) {
     aktionsfehler.value = fehlertext(fehlerWert);
@@ -147,7 +149,7 @@ async function entfernen(bestaetigt: boolean): Promise<void> {
   try {
     await props.client.gruppeMitgliedSetzen(gruppe.id, ziel.oid, false, bestaetigt);
     zu_entfernen.value = null;
-    meldung.value = `${mitglied_name(ziel)} entfernt.`;
+    meldung.value = ue("{0} entfernt.", mitglied_name(ziel));
     await laden();
   } catch (fehlerWert) {
     aktionsfehler.value = fehlertext(fehlerWert);
@@ -172,12 +174,11 @@ watch(
 <template>
   <section v-if="gruppe" class="mitglieder" aria-labelledby="mitglieder-titel">
     <div class="mitglieder__kopf">
-      <h3 id="mitglieder-titel" class="mitglieder__titel">Mitglieder</h3>
+      <h3 id="mitglieder-titel" class="mitglieder__titel">{{ ue('Mitglieder') }}</h3>
       <span v-if="daten" class="mitglieder__zaehler">
         {{ mitglieder_text(daten.mitglieder.length) }}
         <template v-if="von_hand_anzahl(daten.mitglieder) > 0">
-          · {{ von_hand_anzahl(daten.mitglieder) }} von Hand
-        </template>
+          · {{ von_hand_anzahl(daten.mitglieder) }} {{ ue('von Hand') }} </template>
       </span>
     </div>
 
@@ -186,7 +187,7 @@ watch(
     </p>
     <p v-if="aktionsfehler" class="mitglieder__fehler" role="alert">{{ aktionsfehler }}</p>
 
-    <p v-if="zustand.art === 'laedt'" class="mitglieder__leer">Lädt …</p>
+    <p v-if="zustand.art === 'laedt'" class="mitglieder__leer">{{ ue('Lädt …') }}</p>
     <p v-else-if="zustand.art === 'fehler'" class="mitglieder__fehler" role="alert">
       {{ zustand.text }}
     </p>
@@ -210,14 +211,11 @@ watch(
               >
                 {{ herkunft.text }}
               </span>
-              <span v-if="eintrag.gesperrt" class="marke-chip marke-chip--warnung">
-                gesperrt
-              </span>
+              <span v-if="eintrag.gesperrt" class="marke-chip marke-chip--warnung"> {{ ue('gesperrt') }} </span>
             </div>
             <span class="mitglieder__klein">{{ mitglied_zeile(eintrag) }}</span>
-            <span v-if="eintrag.von_hand && eintrag.seit" class="mitglieder__klein">
-              von Hand seit {{ zeitpunkt(eintrag.seit) }}
-              <template v-if="eintrag.von"> · von {{ eintrag.von }}</template>
+            <span v-if="eintrag.von_hand && eintrag.seit" class="mitglieder__klein"> {{ ue('von Hand seit') }} {{ zeitpunkt(eintrag.seit) }}
+              <template v-if="eintrag.von"> {{ ue('· von') }} {{ eintrag.von }}</template>
             </span>
             <span v-if="gesperrt_hinweis(eintrag)" class="mitglieder__klein">
               {{ gesperrt_hinweis(eintrag) }}
@@ -230,50 +228,44 @@ watch(
             <WpIconButton
               v-if="eintrag.von_hand"
               :icon="Trash2"
-              label="Von Hand entfernen"
+              :label="ue('Von Hand entfernen')"
               variant="ghost"
               @press="zu_entfernen = eintrag"
             />
           </div>
         </li>
       </ul>
-      <p v-else class="mitglieder__leer">
-        Noch niemand in dieser Gruppe. Wer über Entra dazukommt, erscheint hier von
-        selbst.
-      </p>
+      <p v-else class="mitglieder__leer"> {{ ue('Noch niemand in dieser Gruppe. Wer über Entra dazukommt, erscheint hier von selbst.') }} </p>
 
       <div class="mitglieder__hinzufuegen">
         <Mehrfachauswahl
           v-model="gewaehlt"
           :options="kandidatenOptionen"
-          :label="`Benutzer hinzufügen (${kandidatenOptionen.length} zur Auswahl)`"
-          placeholder="Benutzer suchen und auswählen …"
+          :label="ue('Benutzer hinzufügen ({0} zur Auswahl)', kandidatenOptionen.length)"
+          :placeholder="ue('Benutzer suchen und auswählen …')"
           suchbar
         />
         <WpButton
-          label="Hinzufügen"
+          :label="ue('Hinzufügen')"
           :state="laeuft ? 'busy' : 'default'"
           @press="hinzufuegen"
         />
       </div>
       <p class="mitglieder__klein">
-        <Search class="mitglieder__suchzeichen" aria-hidden="true" />
-        Tippen filtert die Liste; der Fokus bleibt im Feld. Gezeigt werden nur
-        Benutzer, die der Server kennt.
-      </p>
+        <Search class="mitglieder__suchzeichen" aria-hidden="true" /> {{ ue('Tippen filtert die Liste; der Fokus bleibt im Feld. Gezeigt werden nur Benutzer, die der Server kennt.') }} </p>
     </template>
 
     <WpDialog
       :open="zu_entfernen !== null"
-      title="Aus der Gruppe entfernen"
+      :title="ue('Aus der Gruppe entfernen')"
       :description="entfernen_text"
       :tone="warnung ? 'warn' : 'info'"
       @update:open="(wert) => (!wert ? (zu_entfernen = null) : undefined)"
     >
       <template #actions>
-        <WpButton label="Abbrechen" @press="zu_entfernen = null" />
+        <WpButton :label="ue('Abbrechen')" @press="zu_entfernen = null" />
         <WpButton
-          label="Entfernen"
+          :label="ue('Entfernen')"
           variant="danger"
           :state="laeuft ? 'busy' : 'default'"
           @press="entfernen(entfernen_selbst && letzte_eigene)"

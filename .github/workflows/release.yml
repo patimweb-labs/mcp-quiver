@@ -30,12 +30,8 @@
 # Server (Aufgabe 37). Was der Server bereithält, baut das Release von
 # `patimweb-labs/quiver-tools` (Aufgabe 38).
 #
-# **Unsigniert ist der Normalfall** (kein Apple-Konto, kein
-# Windows-Zertifikat): macOS wird ad hoc signiert, Gatekeeper und SmartScreen
-# fragen beim ersten Start. Sind die macOS-Geheimnisse gesetzt, wird signiert
-# und notarisiert; was dabei herauskam, steht im Release-Text. Auf Pull
-# Requests werden Geheimnisse **nicht** angefasst — dort läuft der Schritt
-# ohne sie.
+# Die Release-Notizen zeigen die tatsächlichen Signaturen für macOS und
+# Windows. Pull Requests erhalten keine Zertifikate oder Passwörter.
 #
 # Rechte: `permissions` ist überall leer, jeder Job nimmt sich nur, was er
 # braucht (Lesen); schreiben darf allein der Release-Job.
@@ -286,7 +282,7 @@ jobs:
       # Dann wird es heruntergeladen statt gebaut — je Plattform einzeln.
       - name: Vorrat prüfen
         id: vorrat
-        if: needs.vorrat.outputs.lauf != ''
+        if: needs.vorrat.outputs.lauf != '' && (runner.os != 'Windows' || github.event_name != 'push')
         env:
           GH_TOKEN: ${{ github.token }}
           LAUF: ${{ needs.vorrat.outputs.lauf }}
@@ -359,10 +355,36 @@ jobs:
         if: runner.os == 'Linux' && steps.vorrat.outputs.genommen != 'ja'
         run: verteilung/linux/paket.sh
 
-      - name: Paket bauen (Windows)
+      - name: Programm bauen (Windows)
         if: runner.os == 'Windows' && steps.vorrat.outputs.genommen != 'ja'
+        run: cargo build --release --locked -p quiver-fenster
+
+      - name: Fehlendes Pflichtzertifikat muss den Bau stoppen
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
         shell: pwsh
-        run: ./verteilung/windows/paket.ps1
+        env:
+          WINDOWS_SIGNING_REQUIRED: 'true'
+        run: |
+          try {
+            ./verteilung/windows/paket.ps1 -OhneBau -Signieren
+            throw 'Fehlendes Pflichtzertifikat wurde übergangen.'
+          } catch {
+            if ($_.Exception.Message -ne 'Windows-Signatur unvollständig konfiguriert.') { throw }
+          }
+
+      - name: Paket bauen (Windows, ohne Zertifikat)
+        if: runner.os == 'Windows' && github.event_name != 'push' && steps.vorrat.outputs.genommen != 'ja'
+        shell: pwsh
+        run: ./verteilung/windows/paket.ps1 -OhneBau
+
+      - name: Paket bauen (Windows, Authenticode)
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_SIGNING_REQUIRED: ${{ vars.WINDOWS_SIGNING_REQUIRED }}
+        run: ./verteilung/windows/paket.ps1 -OhneBau -Signieren
 
       # Probe der stillen Installation und des Updates (Aufgabe 34) – nur auf
       # Pull Requests, damit ein Tag-Lauf nichts auf dem Läufer installiert.
@@ -525,13 +547,15 @@ jobs:
           # Was der macOS-Bau über seine Signatur gesagt hat (siehe
           # `verteilung/macos/paket.sh`): signiert-und-notarisiert, signiert
           # oder unsigniert.
+          windows=$(tr -d '\r\n' < aus/paket-windows-x86_64/SIGNIERT.txt)
+          case "$windows" in signiert|unsigniert) ;; *) exit 1 ;; esac
           macos=$(cat aus/paket-macos-arm64/SIGNIERT.txt 2>/dev/null || echo unbekannt)
 
           # Wurden Pakete aus einem früheren Lauf übernommen? Dann steht das im
           # Text — die Prüfsummen und der Herkunftsnachweis entstehen trotzdem
           # hier, an genau den Dateien, die veröffentlicht werden.
           if [ -n "${VORRAT:-}" ]; then
-            herkunft="Die Pakete wurden aus [Lauf ${VORRAT}](https://github.com/${REPOSITORY}/actions/runs/${VORRAT}) übernommen: derselbe Git-Baum, also derselbe Quellstand. Prüfsummen und Herkunftsnachweis entstehen in diesem Lauf an genau diesen Dateien."
+            herkunft="Ein Teil der Pakete stammt aus [Lauf ${VORRAT}](https://github.com/${REPOSITORY}/actions/runs/${VORRAT}): derselbe Git-Baum, also derselbe Quellstand. Prüfsummen und Herkunftsnachweis entstehen in diesem Lauf an genau diesen Dateien."
           else
             herkunft=""
           fi
@@ -562,7 +586,7 @@ jobs:
 
           ### Signiert
 
-          macOS: **@MACOS@**. Windows: **unsigniert**.
+          macOS: **@MACOS@**. Windows: **@WINDOWS@**.
           TEXT
 
           # Ab hier ein einziger Anhang: viele kleine `cat >>` auf dieselbe
@@ -571,10 +595,15 @@ jobs:
             if [ "$macos" = unsigniert ] || [ "$macos" = unbekannt ]; then
               cat <<'TEXT'
 
-          Unsigniert heißt: Gatekeeper und SmartScreen fragen beim ersten Start
-          nach einer Bestätigung. macOS: Rechtsklick → *Öffnen* oder
+          macOS ohne Signatur kann beim ersten Start eine Bestätigung verlangen.
+          Rechtsklick → *Öffnen* oder
           *Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“*.
-          Windows: *Weitere Informationen → Trotzdem ausführen*.
+          TEXT
+            fi
+            if [ "$windows" = unsigniert ]; then
+              cat <<'TEXT'
+
+          Windows SmartScreen kann bei einem unsignierten Paket eine Warnung anzeigen.
           TEXT
             fi
 
@@ -603,6 +632,7 @@ jobs:
 
           sed -i \
             -e "s|@VERSION@|$VERSION|g" \
+            -e "s|@WINDOWS@|$windows|g" \
             -e "s|@MACOS@|$macos|g" \
             -e "s|@REPOSITORY@|$REPOSITORY|g" \
             release-text.md

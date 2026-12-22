@@ -38,6 +38,7 @@ pub const AENDERNDE_ROUTEN: &[(&str, &str, &str)] = &[
     ),
     ("PUT", "/api/v1/admin/eintraege/{id}", "Eintrag gespeichert"),
     ("DELETE", "/api/v1/admin/eintraege/{id}", "Eintrag gelöscht"),
+    ("POST", "/api/v1/admin/saetze/{id}/vorschau", "Satz geprüft"),
     ("PUT", "/api/v1/admin/saetze/{id}", "Satz gespeichert"),
     ("DELETE", "/api/v1/admin/saetze/{id}", "Satz gelöscht"),
     ("PUT", "/api/v1/admin/gruppen/{id}", "Gruppe gespeichert"),

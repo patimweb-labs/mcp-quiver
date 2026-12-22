@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Mehrfachauswahl – derselbe Baustein wie `Auswahl.vue`, nur mit Haken und
 // offener Liste (Aufgabe 33). Die Liste liegt ebenfalls in einer eigenen Ebene
 // am `body`, also über dem Dialog, und wird nie höher als der freie Platz.
@@ -34,7 +36,7 @@ const props = withDefaults(
     /** Kennung eines Hinweises (`aria-describedby`). */
     beschrieben?: string;
   }>(),
-  { placeholder: "Auswählen …", state: "default", suchbar: false },
+  { placeholder: ue("Auswählen …"), state: "default", suchbar: false },
 );
 const emit = defineEmits<{ "update:modelValue": [werte: string[]] }>();
 
@@ -56,9 +58,9 @@ const zusammenfassung = computed(() => {
   const anzahl = props.modelValue.length;
   if (anzahl === 0) return "";
   if (anzahl === 1) {
-    return props.options.find((option) => option.value === props.modelValue[0])?.label ?? "1 ausgewählt";
+    return props.options.find((option) => option.value === props.modelValue[0])?.label ?? ue("1 ausgewählt");
   }
-  return `${anzahl} ausgewählt`;
+  return ue("{0} ausgewählt", anzahl);
 });
 
 function aufmachen(): void {
@@ -190,8 +192,7 @@ watch(
         :data-auswahl="kennung"
         :style="stil"
       >
-        <p v-if="suchbar && suche.length > 0" class="auswahl-ebene__suche" aria-live="polite">
-          Suche: {{ suche }}
+        <p v-if="suchbar && suche.length > 0" class="auswahl-ebene__suche" aria-live="polite"> {{ ue('Suche:') }} {{ suche }}
         </p>
         <ul
           :id="listen_id"
@@ -226,7 +227,7 @@ watch(
             <span v-if="option.hint" class="auswahl-ebene__hinweis">{{ option.hint }}</span>
           </li>
           <li v-if="sichtbar.length === 0" class="auswahl-ebene__leer">
-            {{ suchbar && suche.length > 0 ? `Nichts passt zu „${suche}“` : "Keine Einträge" }}
+            {{ suchbar && suche.length > 0 ? ue('Nichts passt zu „{0}“', suche) : ue('Keine Einträge') }}
           </li>
         </ul>
       </div>

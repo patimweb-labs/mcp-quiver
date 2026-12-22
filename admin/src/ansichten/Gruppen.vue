@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue, sprache } from "../sprache";
+
 // Gruppen: Sätze zuordnen. Gruppen aus Entra ID legt der Server bei der ersten
 // Anmeldung selbst an (Aufgabe 23); sie sind gekennzeichnet, ihr Titel und
 // ihre Sätze gehören dem Admin. Gelöschte Entra-Gruppen lassen sich hier
@@ -61,7 +63,7 @@ async function laden(): Promise<void> {
     ]);
     zustand.value = fertig({
       gruppen: [...gruppen].sort((a, b) =>
-        a.titel.localeCompare(b.titel, "de", { sensitivity: "base" }),
+        a.titel.localeCompare(b.titel, sprache.value, { sensitivity: "base" }),
       ),
       saetze: saetze_sortiert(saetze),
       gesehen: entra,
@@ -87,7 +89,7 @@ function bearbeiten(gruppe: Gruppe): void {
 }
 
 async function gespeichert(gruppe: Gruppe): Promise<void> {
-  meldung.value = `Gruppe ${gruppe.id} gespeichert.`;
+  meldung.value = ue("Gruppe {0} gespeichert.", gruppe.id);
   await laden();
 }
 
@@ -95,7 +97,7 @@ async function aufnehmen(id: string): Promise<void> {
   meldung.value = "";
   try {
     await props.client.entraGruppeAufnehmen(id);
-    meldung.value = `Entra-Gruppe ${id} wieder aufgenommen; sie hat noch keinen Satz.`;
+    meldung.value = ue("Entra-Gruppe {0} wieder aufgenommen; sie hat noch keinen Satz.", id);
     await laden();
   } catch (fehlerWert) {
     meldung.value = fehlertext(fehlerWert);
@@ -110,7 +112,7 @@ async function entfernen(): Promise<void> {
   try {
     await props.client.gruppeLoeschen(ziel.id);
     zuLoeschen.value = null;
-    meldung.value = `Gruppe ${ziel.id} entfernt.`;
+    meldung.value = ue("Gruppe {0} entfernt.", ziel.id);
     await laden();
   } catch (fehlerWert) {
     loeschfehler.value = fehlertext(fehlerWert);
@@ -134,13 +136,13 @@ onMounted(laden);
 <template>
   <div class="seite">
     <Seitenkopf
-      titel="Gruppen"
-      unter="Wer welche Sätze bekommt; Geräte gehören zu Gruppen."
+      :titel="ue('Gruppen')"
+      :unter="ue('Wer welche Sätze bekommt; Geräte gehören zu Gruppen.')"
     />
 
     <div class="werkzeuge">
-      <WpButton label="Neu" variant="primary" :icon="Plus" @press="neu" />
-      <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <WpButton :label="ue('Neu')" variant="primary" :icon="Plus" @press="neu" />
+      <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
     </div>
 
     <p v-if="meldung" class="meldung" role="status">
@@ -148,22 +150,22 @@ onMounted(laden);
     </p>
 
     <template v-if="zustand.art === 'laedt'">
-      <Leer titel="Lädt …" erklaerung="Gruppen und Sätze werden geholt." />
+      <Leer :titel="ue('Lädt …')" :erklaerung="ue('Gruppen und Sätze werden geholt.')" />
     </template>
 
     <template v-else-if="zustand.art === 'fehler'">
-      <Karte titel="Nicht geladen" :unter="zustand.text">
-        <WpButton label="Neu laden" :icon="RefreshCw" @press="laden" />
+      <Karte :titel="ue('Nicht geladen')" :unter="zustand.text">
+        <WpButton :label="ue('Neu laden')" :icon="RefreshCw" @press="laden" />
       </Karte>
     </template>
 
     <template v-else-if="zustand.daten.gruppen.length === 0">
       <Leer
-        titel="Noch keine Gruppen"
-        erklaerung="Eine Gruppe verbindet Sätze mit Geräten."
+        :titel="ue('Noch keine Gruppen')"
+        :erklaerung="ue('Eine Gruppe verbindet Sätze mit Geräten.')"
       >
         <template #aktion>
-          <WpButton label="Neu" variant="primary" :icon="Plus" @press="neu" />
+          <WpButton :label="ue('Neu')" variant="primary" :icon="Plus" @press="neu" />
         </template>
       </Leer>
     </template>
@@ -181,12 +183,10 @@ onMounted(laden);
               <h3 class="zeile__titel" :title="`${gruppe.titel} · ${gruppe.id}`">
                 {{ gruppe.titel }}
               </h3>
-              <span v-if="ist_entra_gruppe(gruppe)" class="marke-chip">
-                Aus Entra
-              </span>
+              <span v-if="ist_entra_gruppe(gruppe)" class="marke-chip"> {{ ue('Aus Entra') }} </span>
               <span class="marke-chip">
                 {{ gruppe.saetze.length }}
-                {{ gruppe.saetze.length === 1 ? "Satz" : "Sätze" }}
+                {{ gruppe.saetze.length === 1 ? ue('Satz') : ue('Sätze') }}
               </span>
             </div>
             <p v-if="gruppe.saetze.length > 0" class="blass">
@@ -205,12 +205,12 @@ onMounted(laden);
           <div class="zeile__aktionen">
             <WpIconButton
               :icon="Pencil"
-              label="Bearbeiten"
+              :label="ue('Bearbeiten')"
               @press="bearbeiten(gruppe)"
             />
             <WpIconButton
               :icon="Trash2"
-              label="Entfernen"
+              :label="ue('Entfernen')"
               variant="ghost"
               @press="zuLoeschen = gruppe"
             />
@@ -221,8 +221,8 @@ onMounted(laden);
 
     <Karte
       v-if="zustand.art === 'fertig' && zustand.daten.geloeschte.length > 0"
-      titel="Gelöschte Entra-Gruppen"
-      unter="Sie bleiben gelöscht, bis Sie sie wieder aufnehmen; Sätze sind dann keine zugeordnet."
+      :titel="ue('Gelöschte Entra-Gruppen')"
+      :unter="ue('Sie bleiben gelöscht, bis Sie sie wieder aufnehmen; Sätze sind dann keine zugeordnet.')"
     >
       <div class="liste">
         <article
@@ -236,13 +236,12 @@ onMounted(laden);
             <p v-if="eintrag.name_entra" class="mono blass klein">
               {{ eintrag.id }}
             </p>
-            <p class="blass klein">
-              Zuletzt gesehen: {{ eintrag.zuletzt }}
+            <p class="blass klein"> {{ ue('Zuletzt gesehen:') }} {{ eintrag.zuletzt }}
             </p>
           </div>
           <div class="zeile__aktionen">
             <WpButton
-              label="Wieder aufnehmen"
+              :label="ue('Wieder aufnehmen')"
               @press="aufnehmen(eintrag.id)"
             />
           </div>
@@ -262,12 +261,12 @@ onMounted(laden);
 
     <WpDialog
       :open="zuLoeschen !== null"
-      title="Gruppe entfernen"
+      :title="ue('Gruppe entfernen')"
       :description="
         zuLoeschen
-          ? `${zuLoeschen.titel} (${zuLoeschen.id}) wird entfernt. Geräte verlieren damit diese Zuweisung.` +
+          ? ue('{0} ({1}) wird entfernt. Geräte verlieren damit diese Zuweisung.', zuLoeschen.titel, zuLoeschen.id) +
             (ist_entra_gruppe(zuLoeschen)
-              ? ' Diese Gruppe stammt aus Entra und bleibt gelöscht, bis Sie sie wieder aufnehmen.'
+              ? ue(' Diese Gruppe stammt aus Entra und bleibt gelöscht, bis Sie sie wieder aufnehmen.')
               : '')
           : ''
       "
@@ -276,9 +275,9 @@ onMounted(laden);
     >
       <p v-if="loeschfehler" class="fehler" role="alert">{{ loeschfehler }}</p>
       <template #actions>
-        <WpButton label="Abbrechen" @press="schliesseLoeschen" />
+        <WpButton :label="ue('Abbrechen')" @press="schliesseLoeschen" />
         <WpButton
-          label="Entfernen"
+          :label="ue('Entfernen')"
           variant="danger"
           :state="loescht ? 'busy' : 'default'"
           @press="entfernen"

@@ -402,6 +402,23 @@ impl Endpunkt {
     ///
     /// Ein Agent sieht **nur eigene** Aufrufe (Paket 3): der Agenten-Filter
     /// wird auf ihn gesetzt, egal was im Argument steht.
+    fn zugriff(&self, agent: Option<&AgentKennung>) -> Result<crate::Zugriff, McpError> {
+        self.innen
+            .stand()
+            .agenten
+            .iter()
+            .find(|a| agent.is_some_and(|k| k.id == a.id))
+            .map(|a| a.zugriff.clone())
+            .ok_or_else(|| McpError::invalid_request("Agent nicht gekoppelt", None))
+    }
+
+    fn sichtbar(&self, zugriff: &crate::Zugriff) -> Vec<Tool> {
+        let tabelle = self.innen.werkzeugtabelle();
+        let mut tools = self.innen.werkzeuge();
+        tools.retain(|t| zugriff.erlaubt(&t.name, tabelle.get(t.name.as_ref()).map(|(id, _)| id)));
+        tools
+    }
+
     fn eigenes_werkzeug(
         &self,
         name: &str,
@@ -435,8 +452,7 @@ impl Endpunkt {
             TOOL_APP_PRUEFEN => Some(app_pruefen(
                 argumente,
                 &self
-                    .innen
-                    .werkzeuge()
+                    .sichtbar(&self.zugriff(agent).ok()?)
                     .iter()
                     .map(|t| t.name.to_string())
                     .collect::<Vec<_>>(),
@@ -847,8 +863,13 @@ impl ServerHandler for Endpunkt {
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
         self.benutzt(&context);
-        let mut werkzeuge = self.innen.werkzeuge();
-        werkzeuge.extend(eigene_werkzeuge());
+        let zugriff = self.zugriff(agent_aus(&context).as_ref())?;
+        let mut werkzeuge = self.sichtbar(&zugriff);
+        werkzeuge.extend(
+            eigene_werkzeuge()
+                .into_iter()
+                .filter(|t| zugriff.erlaubt(&t.name, None)),
+        );
         werkzeuge.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(ListToolsResult::with_all_items(werkzeuge))
     }
@@ -861,6 +882,11 @@ impl ServerHandler for Endpunkt {
         self.benutzt(&context);
         let name = request.name.to_string();
         let kennung = agent_aus(&context);
+        let zugriff = self.zugriff(kennung.as_ref())?;
+        let tabelle = self.innen.werkzeugtabelle();
+        if !zugriff.erlaubt(&name, tabelle.get(&name).map(|(id, _)| id)) {
+            return Err(McpError::invalid_params("Werkzeug nicht freigegeben", None));
+        }
         let agent = kennung
             .as_ref()
             .map(|kennung| kennung.name.clone())
@@ -892,7 +918,6 @@ impl ServerHandler for Endpunkt {
 
         // Die Zuordnung steht in einer **Tabelle** (Paket 3) – kein Zerlegen
         // am `__`, und doppelte Namen sind schon beim Aufbau verworfen.
-        let tabelle = self.innen.werkzeugtabelle();
         let Some((eintrag, werkzeug)) = tabelle.get(&name).cloned() else {
             // Kein laufendes Werkzeug – vielleicht ist der Eintrag nur
             // abgeschaltet (Aufgabe 19). Das ist kein „unbekannt“.

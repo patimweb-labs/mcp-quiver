@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Importieren: server.json einfügen oder eine Datei wählen. Geprüft wird
 // zuerst hier (JSON), dann auf dem Server (Bibliotheksregeln).
 import { ref, watch } from "vue";
@@ -39,7 +41,7 @@ async function dateiLesen(ereignis: Event): Promise<void> {
     inhalt.value = await datei.text();
     fehler.value = "";
   } catch {
-    fehler.value = "Die Datei konnte nicht gelesen werden.";
+    fehler.value = ue("Die Datei konnte nicht gelesen werden.");
   }
 }
 
@@ -66,19 +68,19 @@ async function importieren(): Promise<void> {
 <template>
   <WpDialog
     :open="offen"
-    title="server.json importieren"
-    description="Der Eintrag wird aus einer MCP-Server-Beschreibung angelegt."
+    :title="ue('server.json importieren')"
+    :description="ue('Der Eintrag wird aus einer MCP-Server-Beschreibung angelegt.')"
     @update:open="(wert) => emit('update:offen', wert)"
   >
     <div class="import">
       <label class="import__datei">
-        <span>Datei wählen</span>
+        <span>{{ ue('Datei wählen') }}</span>
         <input type="file" accept=".json,application/json" @change="dateiLesen" />
       </label>
       <p v-if="dateiname" class="blass">{{ dateiname }}</p>
 
       <label class="import__text">
-        <span>oder einfügen</span>
+        <span>{{ ue('oder einfügen') }}</span>
         <WpTextarea
           v-model="inhalt"
           :rows="10"
@@ -90,9 +92,9 @@ async function importieren(): Promise<void> {
     </div>
 
     <template #actions>
-      <WpButton label="Abbrechen" @press="emit('update:offen', false)" />
+      <WpButton :label="ue('Abbrechen')" @press="emit('update:offen', false)" />
       <WpButton
-        label="Importieren"
+        :label="ue('Importieren')"
         variant="primary"
         :icon="Upload"
         :state="laedt ? 'busy' : 'default'"

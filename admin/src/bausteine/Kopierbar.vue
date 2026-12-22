@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ue } from "../sprache";
+
 // Ein Wert zum Weitergeben (Code, Kennung): umbrechend, daneben ein Knopf zum
 // Kopieren. Entspricht `bausteine::kopierbar`.
 import { onBeforeUnmount, ref } from "vue";
@@ -7,7 +9,7 @@ import { WpIconButton } from "@weppelmann/components";
 
 const props = withDefaults(
   defineProps<{ wert: string; kopieren?: string }>(),
-  { kopieren: "Kopieren" },
+  { kopieren: ue("Kopieren") },
 );
 
 const kopiert = ref(false);
@@ -33,7 +35,7 @@ onBeforeUnmount(() => clearTimeout(uhr));
   <span class="kopierbar">
     <WpIconButton
       :icon="kopiert ? Check : Copy"
-      :label="kopiert ? 'Kopiert' : kopieren"
+      :label="kopiert ? ue('Kopiert') : kopieren"
       size="sm"
       variant="ghost"
       @press="inZwischenablage"
