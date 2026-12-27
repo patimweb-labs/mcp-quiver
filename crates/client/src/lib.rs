@@ -3536,6 +3536,14 @@ impl Kern {
     /// den Start **nicht** (Paket 3): der Client läuft weiter und sagt es im
     /// Fenster. Ein zweiter Kern auf demselben Profil startet nicht.
     pub async fn starten(konfig: KernKonfig) -> anyhow::Result<Kern> {
+        Self::starten_mit_updatemodus(konfig, update::UpdateModus::Automatisch).await
+    }
+
+    /// Die Oberfläche bestimmt den Standard. Eine explizite Richtlinie hat Vorrang.
+    pub async fn starten_mit_updatemodus(
+        konfig: KernKonfig,
+        modus: update::UpdateModus,
+    ) -> anyhow::Result<Kern> {
         if !konfig.mcp_adresse.ip().is_loopback() {
             anyhow::bail!(
                 "Der MCP-Endpunkt darf nur lokal lauschen, nicht auf {}",
@@ -3786,7 +3794,7 @@ impl Kern {
         let status = tokio::spawn(anmeldung_lauf(innen.clone()));
         let aufraeumen = tokio::spawn(protokoll_aufraeumen(innen.clone()));
         let sitzungen = tokio::spawn(sitzungen_lauf(innen.clone()));
-        let updates = tokio::spawn(update::lauf(innen.clone()));
+        let updates = tokio::spawn(update::lauf(innen.clone(), modus));
         // Aufgabe 41: die Tageszähler schreiben und einmal am Tag senden.
         let nutzungslauf = tokio::spawn(nutzung::lauf(innen.clone()));
         {

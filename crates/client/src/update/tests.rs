@@ -80,7 +80,7 @@ fn ohne_neuere_version_gibt_es_nichts_zu_zeigen() {
 }
 
 #[test]
-fn ein_verwaltetes_geraet_sagt_dass_die_verwaltung_es_einspielt() {
+fn ein_verwaltetes_geraet_mit_knopf_verweist_nicht_auf_die_verwaltung() {
     let vorgaben = Vorgaben {
         server_url: Some(String::from("https://quiver.example.test")),
         ..Vorgaben::default()
@@ -94,7 +94,26 @@ fn ein_verwaltetes_geraet_sagt_dass_die_verwaltung_es_einspielt() {
     let UpdateLage::Verfuegbar { hinweis, .. } = lage else {
         panic!("erwartet: verfügbar");
     };
-    assert_eq!(hinweis, "Version 0.3.0 kommt über die Geräteverwaltung");
+    assert_eq!(hinweis, "Version 0.3.0 ist verfügbar");
+}
+
+#[test]
+fn desktop_wartet_auf_klick_ausser_bei_ausdruecklicher_automatik() {
+    for (wert, desktop, kopflos) in [
+        (None, false, true),
+        (Some(true), true, true),
+        (Some(false), false, false),
+    ] {
+        let mut v = Vorgaben {
+            update_automatisch: wert,
+            ..Default::default()
+        };
+        assert_eq!(UpdateModus::NachKlick.automatisch(&v), desktop);
+        assert_eq!(UpdateModus::Automatisch.automatisch(&v), kopflos);
+        v.update_angebot = Some(false);
+        assert!(!UpdateModus::NachKlick.automatisch(&v));
+        assert!(!UpdateModus::Automatisch.automatisch(&v));
+    }
 }
 
 #[test]

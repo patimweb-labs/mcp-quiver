@@ -5,7 +5,7 @@ Englisch: [updates.md](updates.md)
 Der Server erfährt, dass eine neuere Fassung veröffentlicht ist, und zeigt es in
 der Verwaltung. Der Client erfährt es **von seinem Server** und bietet das
 Update an: „Jetzt aktualisieren“ — oder er lässt sich als Toast wegklicken.
-Der Client fragt nie das Internet. Wer keine Geräteverwaltung hat, kann weiter von Hand aus den Paketen
+Vor der Installation prüft der Client die Prüfsumme direkt bei GitHub. Wer keine Geräteverwaltung hat, kann weiter von Hand aus den Paketen
 des Releases aktualisieren; den Entwurf begründet
 [ADR 0005](adr/0005-client-update.md), Schritt für Schritt für Intune steht in
 [intune.de.md](intune.de.md).
@@ -21,7 +21,7 @@ des Releases aktualisieren; den Entwurf begründet
 | Server legt ab | das Paket unter `<data>/updates/<version>/`, geprüft gegen `SHA256SUMS` |
 | Client fragt | nur seinen Server (`GET /api/v1/geraet/updates`, `…/updates/paket/{name}`) |
 | Client zeigt | Fenster (Toast unten rechts) und Tray: Version, Text des Betreibers, Link auf die Änderungen, „Jetzt aktualisieren“ und ein Kreuz |
-| Client installiert | sich selbst — nach Prüfsumme, Größe und Selbsttest (siehe unten), **ohne Knopf**, sobald kein Werkzeugaufruf läuft (Aufgabe 44) |
+| Client installiert | sich selbst — nach Prüfsumme, Größe und Selbsttest (siehe unten), standardmäßig nach Klick auf **Jetzt aktualisieren** |
 | Verwaltung zeigt | `GET /api/v1/admin/updates`: neueste Client-Version, neuere Server-Version, Geräte mit älterem Client |
 | Geräteverwaltung | MSI oder `.pkg` über Intune — [intune.de.md](intune.de.md) |
 
@@ -79,19 +79,23 @@ Pakete für sein System. Ist die Version neuer als der laufende Client,
 erscheint ein Hinweis — als **Toast unten rechts über dem Inhalt** und in der
 Tray-Zeile:
 
-* ohne Geräteverwaltung: „Version X ist verfügbar“,
-* mit Geräteverwaltung (irgendeine Vorgabe liegt vor): „Version X kommt über die
-  Geräteverwaltung“,
-* überschreibbar durch den Text `UpdateHinweis` des Betreibers.
+Die Tray-Zeile nennt die Version. Bei verwalteten Geräten verweist sie nur
+dann auf die Geräteverwaltung, wenn der Client die Version nicht selbst
+anbietet. Ein eigener Text in `UpdateNotice` hat Vorrang.
 
 Der Toast ist rund 360 px breit (schmaler wird er, wenn das Fenster samt Rand
 nicht mehr hergibt), schwebt über der Seite — der Inhalt verschiebt sich nicht —
-und trägt oben rechts immer ein **Kreuz**. Damit lässt er sich in jedem Zustand
-wegklicken, auch wenn es kein Paket gibt und das Gerät über Intune versorgt
-wird: dann steht dort nur der Grund (vom Betreiber abgeschaltet, Ordner gehört
-dem System, `deb`/`rpm` fragen das Passwort, kein Paket für diese Installation).
+und lässt sich oben rechts über das Kreuz schließen. Während der Installation
+zeigt die Karte den Fortschritt und lässt sich nicht schließen.
 
-Geschlossen heißt **je Version**: die Version steht als `dismissedUpdateVersion`
+**Jetzt aktualisieren** startet die Installation und anschließend Quiver neu.
+Das Download-Symbol **Update anzeigen** in der Kopfzeile öffnet die Karte
+erneut. Fehlt das Paket, fragt **Erneut prüfen** den Server. Sobald dieser ein
+passendes Paket liefert, erscheint das Angebot auch für dieselbe Version.
+
+![Installation mit Systembestätigung](bilder/fenster-dark-update-rechte-560.png)
+
+Für ein installierbares Angebot gilt **je Version**: die Version steht als `dismissedUpdateVersion`
 im Profil (`ui.json`), der Toast bleibt also auch nach einem Neustart weg — bis
 eine **neuere** Version erscheint. Die Tray-Zeile behält den Hinweis; das Kreuz
 räumt nur den Toast weg, nicht die Tatsache.
@@ -159,7 +163,7 @@ ausgerollt (Container-Abbild) — siehe [betrieb.de.md](betrieb.de.md).
 
 ## Automatisch (Aufgabe 44)
 
-Der Benutzer muss nichts tun. Gleich nach dem Start und danach alle sechs
+Mit `UpdateAutomatic=true` oder standardmäßig im kopflosen Betrieb ist kein Klick nötig. Gleich nach dem Start und danach alle sechs
 Stunden fragt der Client seinen Server. Steht ein Paket für **seine**
 Installation bereit, spielt er es selbst ein: derselbe Weg wie der Knopf
 (laden, Größe und SHA-256, Prüfsumme bei GitHub, Selbsttest, tauschen), danach
@@ -198,14 +202,14 @@ Installation, unbekannte Installation). Abschalten: `UpdateAutomatic=false`
 
 ## Vorgaben
 
-Die vier Einstellungen des Betreibers (`ServerUrl`, `Autostart`,
-`UpdateNotice`, `UpdateOffer`; bis 0.7 `UpdateHinweis`, `UpdateAngebot`, wird
+Die Einstellungen des Betreibers (`ServerUrl`, `Autostart`,
+`UpdateNotice`, `UpdateOffer`, `UpdateAutomatic`; bis 0.7 `UpdateHinweis`, `UpdateAngebot`, wird
 weiter gelesen) werden **nur** aus dem verwalteten Bereich der
 Plattform gelesen, nie von quiver geschrieben: `HKLM\Software\Policies\mcp-quiver`
 unter Windows, die verwalteten Einstellungen für `de.weppelmann.mcp-quiver`
 unter macOS, `/etc/mcp-quiver/policy.json` unter Linux (root-eigen, nicht
 welt-schreibbar). `UpdateOffer=false` schaltet das Angebot ab, `UpdateAutomatic=false` nur das
-Einspielen ohne Knopf; beide Vorgaben sind an. Vorlagen mit Platzhalter-Adresse liegen in `verteilung/vorgaben/`; das
+Einspielen ohne Knopf. Das Angebot ist standardmäßig aktiv. Vorlagen mit Platzhalter-Adresse liegen in `verteilung/vorgaben/`; das
 Ausrollen steht in [intune.de.md](intune.de.md).
 
 ## Migration von 0.7 auf 0.8

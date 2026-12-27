@@ -272,8 +272,9 @@ dann. Das Profil (Einstellungen, Tresor, Geräte-Token, Anmeldungen der
 Werkzeuge) bleibt unberührt; laufende Werkzeuge werden vorher beendet, und der
 Client startet sich selbst neu.
 
-Seit Aufgabe 44 spielt der Client das Update **ohne Knopf** ein, sobald kein
-Werkzeugaufruf läuft (`UpdateAutomatic`, Standard an). Pro Gerät sollte genau
+Der Desktop wartet standardmäßig auf **Jetzt aktualisieren**. Mit
+`UpdateAutomatic=true` installiert er geeignete Pakete selbst, sobald kein
+Werkzeugaufruf läuft. Pro Gerät sollte genau
 **einer** die Version besitzen:
 
 - **Der Client** (empfohlen, wenn die Flotte immer aktuell sein soll): Intune

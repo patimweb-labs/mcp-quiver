@@ -1215,12 +1215,20 @@
     "de": "Angaben ergänzen",
     "en": "Complete settings"
   },
+  "update.oeffnen": {
+    "de": "Update anzeigen",
+    "en": "Show update"
+  },
+  "update.installation": {
+    "de": "Jetzt Version {} installieren? Quiver startet danach neu. Deine Einstellungen bleiben erhalten.",
+    "en": "Install version {} now? Quiver will restart and keep your settings."
+  },
   "update.jetzt": {
     "de": "Jetzt aktualisieren",
     "en": "Update now"
   },
   "update.mit_rechten": {
-    "de": "Zum Einspielen fragt das System nach deinem Passwort.",
+    "de": "Zur Installation fragt das System nach deinem Passwort.",
     "en": "To install it, the system will ask for your password."
   },
   "update.titel": {
@@ -1268,8 +1276,8 @@
     "en": "This installation needs administrator rights. Please install the new version from the release package."
   },
   "update.grund.kein_paket": {
-    "de": "Für diese Installation gibt es kein Paket in der Veröffentlichung.",
-    "en": "There is no package for this installation in the release."
+    "de": "Der Server bietet noch kein geprüftes Paket für diese Installation an. Versuche es später über „Erneut prüfen“.",
+    "en": "The server has no verified package for this installation yet. Try “Check again” later."
   },
   "update.grund.unbekannt": {
     "de": "Für diese Installation kann quiver sich nicht selbst aktualisieren.",

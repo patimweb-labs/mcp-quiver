@@ -12,7 +12,7 @@
 //! | `Autostart` | dito (DWORD 1/0) | dito | dito |
 //! | `UpdateNotice` | dito | dito | dito |
 //! | `UpdateOffer` (an/aus, standard an) | dito | dito | dito |
-//! | `UpdateAutomatic` (an/aus, standard an) | dito | dito | dito |
+//! | `UpdateAutomatic` (Standard nur ohne Fenster an) | dito | dito | dito |
 //!
 //! Bis 0.7 hießen die Datei `vorgaben.json` und die beiden letzten Schlüssel
 //! `UpdateHinweis` und `UpdateAngebot`. Beides wird **dauerhaft** weiter
@@ -85,7 +85,7 @@ pub struct Vorgaben {
     pub update_angebot: Option<bool>,
     /// Spielt der Client ein bereitstehendes Update **selbst** ein, ohne
     /// Knopf (Aufgabe 44)? `Some(false)` heißt: nur der Knopf.
-    /// Standard: an. Ohne `UpdateOffer` gibt es auch nichts einzuspielen.
+    /// Standard nur ohne Fenster an. `UpdateOffer=false` sperrt auch die Automatik.
     #[serde(
         rename = "UpdateAutomatic",
         alias = "UpdateAutomatisch",

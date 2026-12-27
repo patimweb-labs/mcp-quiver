@@ -532,15 +532,14 @@ gut ist wie der Test des Werkzeugs: was es nicht prüft, sieht der User nicht.
 Der **Server** fragt höchstens alle sechs Stunden die Veröffentlichung ab
 (`QUIVER_UPDATES=an|aus`, ohne Kennung, ohne Nutzdaten) und zeigt in der
 Verwaltung: neuere Server-Version, neueste Client-Version, Geräte mit älterem
-Client. Der **Client** fragt nur seinen Server – nie das Internet – und zeigt
+Client. Der **Client** fragt seinen Server nach verfügbaren Versionen und zeigt
 bei einer neueren Fassung einen Hinweis mit dem Text der Firma und einem Link
 auf die Änderungen. Nur neuere Versionen, keine Vorabfassungen, nie zurück.
 
 Der Hinweis ist ein **Toast unten rechts über dem Inhalt** (rund 360 px breit,
 der Inhalt verschiebt sich nicht) mit einem Kreuz oben rechts. Das Kreuz
-schließt ihn **je Version** und dauerhaft: die Version steht als
-`dismissedUpdateVersion` im Profil (`ui.json`), der Toast kommt erst bei einer
-neueren Version wieder. Die Tray-Zeile behält ihren Hinweis. Während des
+schließt ein Angebot **je Version**. Der Client merkt sich die Version als
+`dismissedUpdateVersion` im Profil (`ui.json`), außer wenn das Paket noch fehlt. Die Tray-Zeile behält ihren Hinweis. Während des
 Tauschs und nach dem Tausch gibt es kein Kreuz; Fortschritt, „Getauscht“ und
 ein Fehler stehen im selben Toast.
 
@@ -553,8 +552,8 @@ Antwort vor jedem Schritt, beendet die laufenden Werkzeuge, startet die neue
 Fassung als `quiver --selbsttest` (Exit 0, ohne Fenster, ohne Profil) und
 tauscht erst dann – je Art der Installation, die er selbst erkennt: ZIP und MSI
 (je Benutzer) unter Windows, `.app` aus dem `.dmg` unter macOS, AppImage und
-`tar.gz` unter Linux; `.deb`/`.rpm` und Ordner ohne Schreibrecht bekommen nur
-einen Hinweis. Die alte Fassung bleibt als `<name>.alt` liegen, eine Marke im
+`tar.gz` unter Linux; `.deb`/`.rpm` benötigen nach dem Klick eine Systembestätigung.
+Ohne passendes Paket oder bei gesperrtem Angebot erklärt der Client den Grund. Beim direkten Dateitausch bleibt die alte Fassung als `<name>.old` liegen. Eine Marke im
 Profil holt sie beim zweiten Start ohne Beweis zurück.
 
 Vor dem Selbsttest prüft der Client die Prüfsumme des Pakets **direkt bei
@@ -570,13 +569,20 @@ Programme bleiben. Die Firma schaltet das Angebot per Vorgabe `UpdateAngebot`
 ab (Standard: an); dann bleibt es beim Hinweis, und die Geräteverwaltung spielt
 ein.
 
-**Ohne Knopf (Aufgabe 44).** Steht ein Paket bereit, spielt der Client es
+**Desktop.** Automatisch prüfen und vor dem Neustart fragen. Erst „Jetzt
+aktualisieren“ startet die Installation. Das Download-Symbol öffnet ein
+geschlossenes Angebot erneut. Ein Hinweis ohne Paket darf ein später
+verfügbares Paket derselben Version nicht verdecken. So bleiben Nutzer
+während ihrer Arbeit vor unerwarteten Neustarts geschützt. Der Preis ist,
+dass ein vorgeschlagenes Update liegen bleiben kann.
+
+**Ohne Knopf (Aufgabe 44).** Bei aktiver Automatik spielt der Client das Paket
 selbst ein: nach dem Start und bei jeder Nachfrage (alle sechs Stunden), aber
 nur, wenn kein Werkzeugaufruf läuft (sonst nach fünf Minuten wieder). Derselbe
 Weg wie der Knopf, danach der Neustart, auch ohne Fenster (`--kopflos`). Jede
 Version höchstens zweimal (`update-auto.json` im Profil), damit eine Fassung,
 die der Rückfall zurückgeholt hat, sie nicht immer wieder einspielt. Vorgabe
-`UpdateAutomatic` (Standard: an); ohne `UpdateOffer` gibt es nichts
+`UpdateAutomatic` (Standard nur im kopflosen Betrieb aktiv). Bei `UpdateOffer=false` gibt es nichts
 einzuspielen. Ein Bündel unter macOS braucht nur Schreibrecht in sich: ist der
 Ordner darüber (`/Applications`) nicht schreibbar, wird `Contents` getauscht,
 die Sicherung liegt bis zum ersten Start als `Contents.old` im Bündel. Unter
