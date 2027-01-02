@@ -8,6 +8,18 @@ Pflegt `release-please` aus den Conventional Commits; von Hand kommt nur der
 Eintrag zur ersten Version hierher. Der Tag ist `v<Version>` und muss zur
 Version in `[workspace.package]` passen.
 
+## [0.21.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.20.0...v0.21.0) (2027-01-02)
+
+
+### Neu
+
+* Umzug auf WyrmForge anbieten ([#116](https://github.com/patimweb-labs/mcp-quiver/issues/116)) ([1456a0f](https://github.com/patimweb-labs/mcp-quiver/commit/1456a0f259eca11503c024883962be15bd491870))
+
+
+### Behoben
+
+* Desktop-Updates vor dem Neustart per Klick bestätigen lassen ([#114](https://github.com/patimweb-labs/mcp-quiver/issues/114)) ([7f7241b](https://github.com/patimweb-labs/mcp-quiver/commit/7f7241bf5cd0108816ad19b5e14abd57d40838d4))
+
 ## [0.20.0](https://github.com/patimweb-labs/mcp-quiver/compare/v0.19.0...v0.20.0) (2026-12-22)
 
 
