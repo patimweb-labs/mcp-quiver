@@ -193,6 +193,8 @@ pub struct UpdateToast {
     pub schliessen: bool,
     /// Steht „Jetzt aktualisieren“ darunter?
     pub installieren: bool,
+    /// Die Aufschrift dieses Knopfs.
+    pub knopf: &'static str,
     /// Der Link auf die Änderungen, wenn es einen gibt.
     pub aenderungen: Option<String>,
 }
@@ -204,11 +206,14 @@ pub fn update_toast_kennung(lage: &quiver_client::UpdateLage) -> Option<&str> {
     use quiver_client::UpdateLage;
     match lage {
         UpdateLage::Verfuegbar { version, .. } => Some(version.as_str()),
+        // Nicht die Version: die kann gleich lauten wie die letzte von Quiver.
+        UpdateLage::Umzug { .. } => Some("wyrmforge"),
         UpdateLage::Fehler { text } => Some(text.as_str()),
         UpdateLage::Unbekannt
         | UpdateLage::Keins
         | UpdateLage::Arbeit { .. }
-        | UpdateLage::Getauscht { .. } => None,
+        | UpdateLage::Getauscht { .. }
+        | UpdateLage::Umgezogen { .. } => None,
     }
 }
 
@@ -277,9 +282,42 @@ pub fn update_toast(
                     angebot,
                     Angebot::Bereit { .. } | Angebot::MitRechten { .. }
                 ),
+                knopf: "update.jetzt",
                 aenderungen: aenderungen.clone(),
             }
         }
+        UpdateLage::Umzug { version, angebot } => {
+            let installieren = !matches!(angebot, Angebot::Keins { .. });
+            let text = match angebot {
+                Angebot::Keins { grund } => angebot_grund_text(sprache, *grund),
+                Angebot::Bereit { .. } => tf(sprache, "umzug.text", &[version]),
+                Angebot::MitRechten { .. } => format!(
+                    "{} {}",
+                    tf(sprache, "umzug.text", &[version]),
+                    t(sprache, "update.mit_rechten")
+                ),
+            };
+            UpdateToast {
+                titel: t(sprache, "umzug.titel"),
+                text: Some(text),
+                ton: Ton::Leise,
+                dreht: false,
+                schliessen: true,
+                installieren,
+                knopf: "umzug.jetzt",
+                aenderungen: None,
+            }
+        }
+        UpdateLage::Umgezogen { version } => UpdateToast {
+            titel: tf(sprache, "umzug.fertig", &[version]),
+            text: None,
+            ton: Ton::Gut,
+            dreht: true,
+            schliessen: false,
+            installieren: false,
+            knopf: "umzug.jetzt",
+            aenderungen: None,
+        },
         UpdateLage::Arbeit { schritt, anteil } => UpdateToast {
             titel: update_schritt_text(sprache, *schritt, *anteil),
             text: None,
@@ -287,6 +325,7 @@ pub fn update_toast(
             dreht: true,
             schliessen: false,
             installieren: false,
+            knopf: "update.jetzt",
             aenderungen: None,
         },
         UpdateLage::Getauscht { version } => UpdateToast {
@@ -296,6 +335,7 @@ pub fn update_toast(
             dreht: true,
             schliessen: false,
             installieren: false,
+            knopf: "update.jetzt",
             aenderungen: None,
         },
         UpdateLage::Fehler { text } => UpdateToast {
@@ -305,6 +345,7 @@ pub fn update_toast(
             dreht: false,
             schliessen: true,
             installieren: false,
+            knopf: "update.jetzt",
             aenderungen: None,
         },
     };
@@ -3344,6 +3385,44 @@ mod tests {
             assert!(!englisch.starts_with("update."), "{englisch}");
             assert_ne!(englisch, angebot_grund_text(Sprache::De, grund));
         }
+    }
+
+    /// Der Umzug hat eigene Worte, und ein weggeklicktes Quiver-Update mit
+    /// derselben Versionsnummer verdeckt ihn nicht.
+    #[test]
+    fn der_umzug_steht_da_und_laesst_sich_einklappen() {
+        use quiver_client::update::{Angebot, AngebotGrund};
+        let lage = UpdateLage::Umzug {
+            version: "0.21.0".into(),
+            angebot: Angebot::MitRechten {
+                paket: quiver_protocol::UpdatePaket {
+                    name: "wyrmforge_0.21.0_amd64.deb".into(),
+                    groesse: 1,
+                    sha256: "0".repeat(64),
+                    art: "deb".into(),
+                },
+            },
+        };
+        let toast = update_toast(Sprache::De, &lage, Some("0.21.0")).expect("sichtbar");
+        assert_eq!(toast.titel, "Quiver heißt jetzt WyrmForge");
+        assert!(toast.installieren && toast.schliessen);
+        assert_eq!(t(Sprache::De, toast.knopf), "Jetzt umziehen");
+        assert!(toast.text.unwrap().contains("WyrmForge 0.21.0"));
+        assert!(update_toast(Sprache::De, &lage, update_toast_kennung(&lage)).is_none());
+
+        let ohne = UpdateLage::Umzug {
+            version: "0.21.0".into(),
+            angebot: Angebot::Keins {
+                grund: AngebotGrund::Vorgabe,
+            },
+        };
+        assert!(!update_toast(Sprache::De, &ohne, None).unwrap().installieren);
+        let fertig = UpdateLage::Umgezogen {
+            version: "0.21.0".into(),
+        };
+        assert!(fertig.endet());
+        let toast = update_toast(Sprache::En, &fertig, None).unwrap();
+        assert!(toast.dreht && !toast.schliessen);
     }
 
     /// Eine verfügbare Version als Lage – mit oder ohne Paket.

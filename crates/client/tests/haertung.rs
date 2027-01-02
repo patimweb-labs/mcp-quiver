@@ -259,6 +259,7 @@ fn konfig_fuer(ordner: &std::path::Path) -> KernKonfig {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     }
 }
@@ -674,6 +675,7 @@ async fn ein_kaputter_tresor_verhindert_den_start_nicht() {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -726,6 +728,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -757,6 +760,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await;
@@ -773,6 +777,7 @@ async fn kaputtes_profil_und_zweiter_kern() {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -818,6 +823,7 @@ async fn eine_unbrauchbare_kennung_startet_nicht() {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await

@@ -167,7 +167,7 @@ fn knoepfe(
         // Die Hauptaktion zuerst und mit Akzent; der Link steht zuletzt, damit
         // er allein umbricht statt einen Knopf zu verdrängen.
         if toast.installieren
-            && bausteine::hauptknopf_mit(ui, f, Icon::Herunterladen, &t(sprache, "update.jetzt"))
+            && bausteine::hauptknopf_mit(ui, f, Icon::Herunterladen, &t(sprache, toast.knopf))
                 .clicked()
         {
             aktionen.push(Aktion::UpdateInstallieren);

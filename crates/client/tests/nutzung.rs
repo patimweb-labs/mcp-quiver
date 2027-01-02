@@ -98,6 +98,7 @@ impl Pruefung {
             browser: Arc::new(quiver_client::SystemBrowser),
             vorgaben,
             freigabe_basis: None,
+            umzug_quelle: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await

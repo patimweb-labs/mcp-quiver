@@ -22,6 +22,8 @@ authors = ["Patrick Weppelmann"]
 repository = "https://github.com/patimweb-labs/mcp-quiver"
 
 [workspace.dependencies]
+# Prüft die Unterschrift des WyrmForge-Releases beim Umzug.
+ring = "0.17"
 quiver-domain = { path = "crates/domain" }
 quiver-bibliothek = { path = "crates/bibliothek" }
 quiver-protocol = { path = "crates/protocol" }

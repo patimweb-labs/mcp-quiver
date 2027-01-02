@@ -17,7 +17,7 @@ use crate::profil::Einstellungen;
 use crate::thema::{self, Thema};
 use crate::tray::{self, Befehl, Tray};
 use eframe::egui;
-use quiver_client::{Modell, UpdateLage};
+use quiver_client::Modell;
 use quiver_domain::{EintragId, Werte};
 
 /// Wie der Autostart geschaltet wird — im Betrieb [`crate::autostart::setzen`],
@@ -958,7 +958,7 @@ impl<K: KernZugang> Fenster<K> {
     /// erst danach startet [`crate::main`] die neue Fassung. Vorher wäre es
     /// eine zweite Instanz, die sich sofort wieder beendet.
     fn neustart_pflegen(&mut self, ctx: &egui::Context, zeit: f64) {
-        let getauscht = matches!(self.sicht.modell.update, UpdateLage::Getauscht { .. });
+        let getauscht = self.sicht.modell.update.endet();
         if !getauscht {
             self.getauscht_seit = None;
             return;

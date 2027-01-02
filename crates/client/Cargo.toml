@@ -26,6 +26,7 @@ name = "quiver-key-stub"
 path = "src/bin/quiver-key-stub.rs"
 
 [dependencies]
+ring.workspace = true
 # Systembrowser ohne Shell (Anmeldung am Server).
 open = "5"
 quiver-domain.workspace = true

@@ -85,6 +85,9 @@ pub enum UpdateLage {
         #[serde(default)]
         angebot: Angebot,
     },
+    /// Quiver heißt jetzt WyrmForge: der Umzug auf diese Version steht bereit
+    /// (siehe [`crate::umzug`]).
+    Umzug { version: String, angebot: Angebot },
     /// Der Benutzer hat „Jetzt aktualisieren“ gedrückt: es läuft.
     Arbeit {
         schritt: UpdateSchritt,
@@ -94,11 +97,21 @@ pub enum UpdateLage {
     },
     /// Getauscht und geprüft: der Neustart läuft.
     Getauscht { version: String },
+    /// WyrmForge ist installiert: es startet, und Quiver endet.
+    Umgezogen { version: String },
     /// Fragen oder Tauschen ist gescheitert.
     Fehler { text: String },
 }
 
 impl UpdateLage {
+    /// Ist etwas eingespielt, und Quiver muss dafür enden?
+    pub fn endet(&self) -> bool {
+        matches!(
+            self,
+            UpdateLage::Getauscht { .. } | UpdateLage::Umgezogen { .. }
+        )
+    }
+
     /// Steht ein Update an (für Hinweis in Fenster und Tray)?
     pub fn anstehend(&self) -> Option<(&str, &str)> {
         match self {
@@ -324,20 +337,7 @@ pub async fn paket_holen(
     ordner: &Path,
     mut fortschritt: impl FnMut(Option<u8>),
 ) -> anyhow::Result<PathBuf> {
-    use futures_util::StreamExt as _;
-    use tokio::io::AsyncWriteExt as _;
-
-    if !quiver_domain::updates::sha256_gueltig(&paket.sha256)
-        || paket.groesse == 0
-        || paket.groesse > PAKET_BYTES_MAX
-        || !ist_dateiname(&paket.name)
-    {
-        anyhow::bail!("der Server nennt ein unbrauchbares Paket");
-    }
-    std::fs::create_dir_all(ordner)?;
-    let ziel = ordner.join(&paket.name);
-    // Was schon richtig daliegt, wird nicht erneut geladen.
-    if let Ok(()) = datei_pruefen(&ziel, paket).await {
+    if let Some(ziel) = schon_da(paket, ordner).await? {
         fortschritt(Some(100));
         return Ok(ziel);
     }
@@ -355,6 +355,37 @@ pub async fn paket_holen(
         .await
         .with_context(|| format!("{adresse} nicht erreichbar"))?;
     let antwort = crate::abgleich::pruefen(antwort).await?;
+    paket_ablegen(antwort, paket, ordner, fortschritt).await
+}
+
+/// Liegt dieses Paket schon vollständig und geprüft im Ordner?
+pub(crate) async fn schon_da(
+    paket: &UpdatePaket,
+    ordner: &Path,
+) -> anyhow::Result<Option<PathBuf>> {
+    if !quiver_domain::updates::sha256_gueltig(&paket.sha256)
+        || paket.groesse == 0
+        || paket.groesse > PAKET_BYTES_MAX
+        || !ist_dateiname(&paket.name)
+    {
+        anyhow::bail!("das angebotene Paket ist unbrauchbar");
+    }
+    std::fs::create_dir_all(ordner)?;
+    let ziel = ordner.join(&paket.name);
+    Ok(datei_pruefen(&ziel, paket).await.is_ok().then_some(ziel))
+}
+
+/// Die Antwort auf die Platte schreiben und dabei Größe und Prüfsumme prüfen.
+pub(crate) async fn paket_ablegen(
+    antwort: reqwest::Response,
+    paket: &UpdatePaket,
+    ordner: &Path,
+    mut fortschritt: impl FnMut(Option<u8>),
+) -> anyhow::Result<PathBuf> {
+    use futures_util::StreamExt as _;
+    use tokio::io::AsyncWriteExt as _;
+
+    let ziel = ordner.join(&paket.name);
     if let Some(laenge) = antwort.content_length() {
         if laenge != paket.groesse {
             anyhow::bail!(
@@ -379,7 +410,7 @@ pub async fn paket_holen(
     let ergebnis = loop {
         let stueck = match strom.next().await {
             Some(Ok(stueck)) => stueck,
-            Some(Err(fehler)) => break Err(anyhow::anyhow!("{adresse} bricht ab: {fehler}")),
+            Some(Err(fehler)) => break Err(anyhow::anyhow!("das Laden bricht ab: {fehler}")),
             None => break Ok(()),
         };
         gesamt += stueck.len() as u64;
@@ -683,29 +714,33 @@ async fn automatisch(innen: &std::sync::Arc<Innen>) -> Option<Duration> {
 /// „nichts zu tun“ und ein neues Angebot nach dem Ablehnen ersetzen ihn.
 pub(crate) async fn pruefen(innen: &std::sync::Arc<Innen>) -> anyhow::Result<()> {
     let (server, token) = innen.zugang();
-    let (Some(server), Some(token)) = (server, token) else {
-        return Ok(());
+    let lage = if let Some(lage) = crate::umzug::pruefen(innen, server.as_deref()).await? {
+        lage
+    } else {
+        let (Some(server), Some(token)) = (server, token) else {
+            return Ok(());
+        };
+        let angebot = angebot_holen(
+            &innen.http,
+            &server,
+            &token,
+            crate::CLIENT_VERSION,
+            &innen.system,
+        )
+        .await?;
+        lage_aus(
+            &angebot,
+            &innen.konfig.vorgaben,
+            crate::CLIENT_VERSION,
+            &innen.aufstellung,
+        )
     };
-    let angebot = angebot_holen(
-        &innen.http,
-        &server,
-        &token,
-        crate::CLIENT_VERSION,
-        &innen.system,
-    )
-    .await?;
-    let lage = lage_aus(
-        &angebot,
-        &innen.konfig.vorgaben,
-        crate::CLIENT_VERSION,
-        &innen.aufstellung,
-    );
     // Ein laufender Tausch und sein Ergebnis werden nicht von einer
     // Hintergrundfrage überschrieben: das Fenster zeigt gerade „lädt“ oder
     // „Neustart“, und die Antwort wäre von vorhin.
     if matches!(
         innen.stand().update,
-        UpdateLage::Arbeit { .. } | UpdateLage::Getauscht { .. }
+        UpdateLage::Arbeit { .. } | UpdateLage::Getauscht { .. } | UpdateLage::Umgezogen { .. }
     ) {
         return Ok(());
     }

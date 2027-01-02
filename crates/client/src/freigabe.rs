@@ -566,7 +566,7 @@ impl Gekommen {
 }
 
 /// Zeigt diese Adresse auf dieses Gerät?
-fn ist_loopback(url: &reqwest::Url) -> bool {
+pub(crate) fn ist_loopback(url: &reqwest::Url) -> bool {
     match url.host_str() {
         Some("localhost") | Some("127.0.0.1") | Some("[::1]") | Some("::1") => true,
         Some(host) => host

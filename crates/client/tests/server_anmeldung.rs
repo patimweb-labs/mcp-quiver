@@ -450,6 +450,7 @@ impl Pruefung {
             browser: browser.clone(),
             vorgaben: quiver_client::Vorgaben::default(),
             freigabe_basis: None,
+            umzug_quelle: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -969,6 +970,7 @@ async fn abmelden_ohne_server_sagt_es_und_meldet_lokal_ab() {
         browser: p.browser.clone(),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
@@ -1177,6 +1179,7 @@ async fn entzug_ohne_ereignis_wirkt_beim_oeffnen_des_stroms() {
         browser: p.browser.clone(),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await

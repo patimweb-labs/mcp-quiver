@@ -50,6 +50,7 @@ mod server_anmeldung;
 mod sse;
 mod tools;
 mod tresor;
+pub mod umzug;
 pub mod update;
 pub mod verbindungstest;
 pub mod vorgaben;
@@ -137,6 +138,9 @@ pub struct KernKonfig {
     /// offizielle Release. Eine eigene Basis gilt nur auf Loopback und nur für
     /// Tests (dieselbe Regel wie [`freigabe::Freigabe::mit_basis`]).
     pub freigabe_basis: Option<String>,
+    /// Woher der Nachfolger WyrmForge kommt. `None` heißt: kein Umzug anbieten
+    /// (eigenes Profil, Tests).
+    pub umzug_quelle: Option<umzug::Quelle>,
 }
 
 impl KernKonfig {
@@ -154,6 +158,7 @@ impl KernKonfig {
             vorgaben: vorgaben::lesen(&vorgaben::Ort::aus_umgebung()),
             aufstellung: update::Aufstellung::dieses(),
             freigabe_basis: None,
+            umzug_quelle: Some(umzug::Quelle::offiziell()),
         }
     }
 }
@@ -5259,7 +5264,11 @@ impl std::fmt::Debug for Kern {
 /// Laden, prüfen, Selbsttest, tauschen (Aufgabe 39) – für den Knopf und für
 /// die Automatik (Aufgabe 44) derselbe Weg.
 pub(crate) async fn update_einspielen(innen: &Arc<Innen>) -> anyhow::Result<()> {
-    let (version, paket, mit_rechten) = match innen.stand().update.clone() {
+    let lage = innen.stand().update.clone();
+    if let UpdateLage::Umzug { version, angebot } = lage {
+        return umzug::einspielen(innen, &version, angebot).await;
+    }
+    let (version, paket, mit_rechten) = match lage {
         UpdateLage::Verfuegbar {
             version,
             angebot: update::Angebot::Bereit { paket },

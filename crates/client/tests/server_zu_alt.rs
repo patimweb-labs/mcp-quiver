@@ -66,6 +66,7 @@ async fn ein_aelterer_server_bekommt_keinen_rueckfall_auf_v1() {
         browser: Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await

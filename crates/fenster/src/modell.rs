@@ -630,7 +630,8 @@ impl Sicht {
     pub fn update_toast(&self) -> Option<logik::UpdateToast> {
         // Die Version steht im Profil, der Fehler nur im Speicher.
         let geschlossen = match self.modell.update {
-            quiver_client::UpdateLage::Verfuegbar { .. } => {
+            quiver_client::UpdateLage::Verfuegbar { .. }
+            | quiver_client::UpdateLage::Umzug { .. } => {
                 self.geschlossene_update_version.as_deref()
             }
             quiver_client::UpdateLage::Fehler { .. } => self.geschlossener_update_fehler.as_deref(),
@@ -653,8 +654,11 @@ impl Sicht {
 
     /// Ein geschlossenes Angebot bleibt über die Kopfzeile erreichbar.
     pub fn update_eingeklappt(&self) -> bool {
-        matches!(&self.modell.update, quiver_client::UpdateLage::Verfuegbar {version,..}
-            if self.geschlossene_update_version.as_ref() == Some(version))
+        matches!(
+            self.modell.update,
+            quiver_client::UpdateLage::Verfuegbar { .. } | quiver_client::UpdateLage::Umzug { .. }
+        ) && self.geschlossene_update_version.as_deref()
+            == logik::update_toast_kennung(&self.modell.update)
     }
 
     /// Das Kreuz am Toast: was gerade dasteht, nicht mehr zeigen.
@@ -663,8 +667,10 @@ impl Sicht {
     /// sich), ein Fehlerbericht verschwindet nur aus dem Speicher.
     pub fn update_toast_schliessen(&mut self) {
         match &self.modell.update {
-            quiver_client::UpdateLage::Verfuegbar { version, .. } => {
-                self.geschlossene_update_version = Some(version.clone());
+            lage @ (quiver_client::UpdateLage::Verfuegbar { .. }
+            | quiver_client::UpdateLage::Umzug { .. }) => {
+                self.geschlossene_update_version =
+                    logik::update_toast_kennung(lage).map(String::from);
             }
             quiver_client::UpdateLage::Fehler { text } => {
                 self.geschlossener_update_fehler = Some(text.clone());
