@@ -77,6 +77,7 @@ impl Geraet {
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
             freigabe_basis: None,
+            umzug_quelle: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await
@@ -626,6 +627,7 @@ async fn eine_alte_vorlage_einspielen(datei: &str) {
         browser: std::sync::Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await

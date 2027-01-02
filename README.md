@@ -7,6 +7,10 @@
 
 <h1 align="center">mcp-quiver</h1>
 
+> **Quiver is now [WyrmForge](https://github.com/patimweb-labs/wyrmforge).** New versions are only released there.
+> The last Quiver client offers the move itself once your server runs WyrmForge, and brings servers, credentials,
+> agents and settings along. [How to move](https://github.com/patimweb-labs/wyrmforge/blob/main/docs/umzug.de.md) (German)
+
 <p align="center">
   <strong>One quiver of tools for every agent on every device.</strong><br>
   Admins pick the MCP tools once. Every device gets them, ready to use —<br>

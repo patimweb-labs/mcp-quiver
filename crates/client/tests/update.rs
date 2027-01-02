@@ -309,6 +309,7 @@ impl Welt {
                     ..quiver_client::Vorgaben::default()
                 },
                 freigabe_basis: Some(freigabe_basis),
+                umzug_quelle: None,
                 aufstellung: Aufstellung {
                     art: Installationsart::Zip,
                     programm,
@@ -570,6 +571,7 @@ async fn eine_vorgabe_schaltet_das_angebot_ab() {
             ..quiver_client::Vorgaben::default()
         },
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: Aufstellung {
             art: Installationsart::Zip,
             programm: programm.clone(),

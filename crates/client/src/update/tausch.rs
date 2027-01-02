@@ -77,12 +77,24 @@ pub fn vorbereiten(
     arbeitsordner: &Path,
     selbsttest: impl Fn(&Path) -> bool,
 ) -> anyhow::Result<Option<PathBuf>> {
+    vorbereiten_als(art, paket, arbeitsordner, programmname(), selbsttest)
+}
+
+/// Wie [`vorbereiten`], für ein Programm mit anderem Namen (der Umzug auf
+/// WyrmForge).
+pub(crate) fn vorbereiten_als(
+    art: Installationsart,
+    paket: &Path,
+    arbeitsordner: &Path,
+    name: &str,
+    selbsttest: impl Fn(&Path) -> bool,
+) -> anyhow::Result<Option<PathBuf>> {
     match art {
         Installationsart::Zip => {
             let bytes = std::fs::read(paket)?;
             let baum = arbeitsordner.join("neu");
             entpacken::zip_entpacken(&bytes, &baum)?;
-            let neu = entpacken::finde_datei(&baum, programmname())
+            let neu = entpacken::finde_datei(&baum, name)
                 .ok_or_else(|| anyhow::anyhow!("im Paket liegt kein Programm"))?;
             // Aus einem Archiv kommt kein Ausführungsrecht: das setzt der
             // Tausch, sonst könnte der Selbsttest die Fassung nicht starten.
@@ -94,7 +106,7 @@ pub fn vorbereiten(
             let bytes = std::fs::read(paket)?;
             let baum = arbeitsordner.join("neu");
             entpacken::tar_gz_entpacken(&bytes, &baum)?;
-            let neu = entpacken::finde_datei(&baum, programmname())
+            let neu = entpacken::finde_datei(&baum, name)
                 .ok_or_else(|| anyhow::anyhow!("im Paket liegt kein Programm"))?;
             ausfuehrbar(&neu)?;
             selbsttest_oder_abbruch(&neu, &selbsttest)?;
@@ -103,7 +115,7 @@ pub fn vorbereiten(
         Installationsart::AppImage => {
             let baum = arbeitsordner.join("neu");
             std::fs::create_dir_all(&baum)?;
-            let neu = baum.join(programmname());
+            let neu = baum.join(name);
             std::fs::copy(paket, &neu)?;
             ausfuehrbar(&neu)?;
             selbsttest_oder_abbruch(&neu, &selbsttest)?;
@@ -111,7 +123,7 @@ pub fn vorbereiten(
         }
         Installationsart::AppBundle => {
             let neu = bundel_aus_dmg(paket, arbeitsordner)?;
-            let programm = neu.join("Contents").join("MacOS").join(programmname());
+            let programm = neu.join("Contents").join("MacOS").join(name);
             selbsttest_oder_abbruch(&programm, &selbsttest)?;
             Ok(Some(neu))
         }
@@ -202,7 +214,7 @@ fn selbsttest_oder_abbruch(neu: &Path, selbsttest: &impl Fn(&Path) -> bool) -> a
 }
 
 /// Eine Datei ausführbar machen (Unix: 0755; Windows: nichts nötig).
-fn ausfuehrbar(pfad: &Path) -> anyhow::Result<()> {
+pub(crate) fn ausfuehrbar(pfad: &Path) -> anyhow::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -239,7 +251,7 @@ fn sicherung_pfad_mit(programm: &Path, endung: &str) -> PathBuf {
 ///
 /// Scheitert das Ablegen, kommt die alte Fassung zurück – der Ordner ist dann
 /// wieder wie vorher.
-fn datei_tauschen(neu: &Path, ziel: &Path) -> anyhow::Result<PathBuf> {
+pub(crate) fn datei_tauschen(neu: &Path, ziel: &Path) -> anyhow::Result<PathBuf> {
     let sicherung = sicherung_pfad(ziel);
     // Eine Sicherung von früher: sie ist nicht mehr nötig (die neue Fassung
     // lief), wird aber nur entfernt, wenn sie darf.
@@ -264,7 +276,7 @@ fn datei_tauschen(neu: &Path, ziel: &Path) -> anyhow::Result<PathBuf> {
 }
 
 /// Ein Bündel tauschen (macOS): alten Ordner umbenennen, neuen hinstellen.
-fn ordner_tauschen(neu: &Path, ziel: &Path) -> anyhow::Result<PathBuf> {
+pub(crate) fn ordner_tauschen(neu: &Path, ziel: &Path) -> anyhow::Result<PathBuf> {
     let sicherung = ziel.with_file_name(format!(
         "{}.{SICHERUNG_ENDUNG}",
         ziel.file_name()

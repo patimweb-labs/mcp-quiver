@@ -91,6 +91,7 @@ impl Pruefung {
             browser: std::sync::Arc::new(quiver_client::SystemBrowser),
             vorgaben: quiver_client::Vorgaben::default(),
             freigabe_basis: None,
+            umzug_quelle: None,
             aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
         })
         .await

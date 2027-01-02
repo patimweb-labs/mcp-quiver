@@ -57,6 +57,11 @@ fn main() -> anyhow::Result<()> {
     if let Some(auftrag) = argumente.autostart {
         return autostart_auftrag(auftrag);
     }
+    // Nach dem Umzug ist Quiver nur noch der Weg zu WyrmForge: alte
+    // Verknüpfungen und der Autostart öffnen es, mit denselben Argumenten.
+    if argumente.app_fenster.is_none() && nachfolger_starten(&konfig, argumente.kopflos)? {
+        return Ok(());
+    }
     // Der Prozess einer Quiver-App: kein Kern, keine Profilsperre – nur das
     // Fenster der App, mit dem Zugang aus stdin.
     if let Some(id) = &argumente.app_fenster {
@@ -88,6 +93,7 @@ fn main() -> anyhow::Result<()> {
     // Die Aufstellung dieses Prozesses: nur Pfade, die dazu gehören, werden
     // angefasst (Marke, Sicherung, Neustart).
     let eigen = konfig.aufstellung.programm.clone();
+    let umzug = konfig.clone();
     // Die neue Fassung hat ihren Start nicht bewiesen: zurück auf die alte.
     if let Some(programm) = quiver_client::update::tausch::rueckfall(&konfig.profil, &eigen) {
         neustart_starten(&programm, &eigen);
@@ -107,7 +113,45 @@ fn main() -> anyhow::Result<()> {
     if let Some(programm) = quiver_client::update::tausch::neustart_uebernehmen(&profil, &eigen) {
         neustart_starten(&programm, &eigen);
     }
+    // Gerade umgezogen: das Profil ist frei, WyrmForge übernimmt es.
+    nachfolger_starten(&umzug, false)?;
     Ok(())
+}
+
+/// WyrmForge starten, wenn dieses Profil umgezogen ist. `false` heißt: Quiver
+/// macht selbst weiter.
+fn nachfolger_starten(konfig: &KernKonfig, warten: bool) -> anyhow::Result<bool> {
+    use quiver_client::umzug;
+    let Some(programm) = umzug::nachfolger(&konfig.profil, &konfig.aufstellung) else {
+        return Ok(false);
+    };
+    // Erst der Autostart, dann das Fenster: startet das Gerät neu, soll
+    // WyrmForge dastehen und nicht Quiver.
+    if autostart::aktiv() {
+        let uebergeben = std::process::Command::new(&programm)
+            .arg("--autostart-an")
+            .status()
+            .is_ok_and(|status| status.success());
+        if uebergeben {
+            if let Err(fehler) = autostart::setzen(false) {
+                tracing::warn!("Autostart von Quiver bleibt an: {fehler:#}");
+            }
+        }
+    }
+    let argumente: Vec<String> = std::env::args().skip(1).collect();
+    match umzug::starten(&programm, &argumente) {
+        Ok(mut kind) => {
+            tracing::info!("WyrmForge gestartet (PID {})", kind.id());
+            if warten {
+                kind.wait()?;
+            }
+            Ok(true)
+        }
+        Err(fehler) => {
+            tracing::warn!("WyrmForge lässt sich nicht starten: {fehler}");
+            Ok(false)
+        }
+    }
 }
 
 /// Eine Quiver-App als eigener Prozess (`--app-fenster <id>`, gestartet vom
@@ -205,6 +249,8 @@ fn kernkonfig(mut konfig: KernKonfig, lesen: impl Fn(&str) -> Option<String>) ->
         lesen_alt("QUIVER_PROFILE", "QUIVER_PROFIL").filter(|pfad| !pfad.trim().is_empty())
     {
         konfig.profil = PathBuf::from(pfad.trim());
+        // WyrmForge übernimmt nur das übliche Profil.
+        konfig.umzug_quelle = None;
         // Ein eigenes Profil hat seinen eigenen Tresor.
         konfig.tresor =
             std::sync::Arc::new(quiver_client::DateiTresor::fuer_profil(&konfig.profil));
@@ -246,10 +292,7 @@ fn kopflos(konfig: KernKonfig) -> anyhow::Result<()> {
     let mut modell = kern.modell();
     let getauscht = async move {
         loop {
-            if matches!(
-                modell.borrow_and_update().update,
-                quiver_client::UpdateLage::Getauscht { .. }
-            ) {
+            if modell.borrow_and_update().update.endet() {
                 return;
             }
             if modell.changed().await.is_err() {
@@ -269,6 +312,7 @@ fn kopflos(konfig: KernKonfig) -> anyhow::Result<()> {
     {
         neustart_starten(&programm, &eigen);
     }
+    nachfolger_starten(&konfig, true)?;
     Ok(())
 }
 

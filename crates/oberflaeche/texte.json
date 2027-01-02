@@ -1231,6 +1231,22 @@
     "de": "Zur Installation fragt das System nach deinem Passwort.",
     "en": "To install it, the system will ask for your password."
   },
+  "umzug.titel": {
+    "de": "Quiver heißt jetzt WyrmForge",
+    "en": "Quiver is now WyrmForge"
+  },
+  "umzug.text": {
+    "de": "Jetzt auf WyrmForge {} umziehen? Server, Zugänge, Agenten und Einstellungen kommen mit. Updates gibt es nur noch dort.",
+    "en": "Move to WyrmForge {} now? Your server, credentials, agents and settings come along. Updates are only released there."
+  },
+  "umzug.jetzt": {
+    "de": "Jetzt umziehen",
+    "en": "Move now"
+  },
+  "umzug.fertig": {
+    "de": "WyrmForge {} ist installiert und startet",
+    "en": "WyrmForge {} is installed and starting"
+  },
   "update.titel": {
     "de": "Version {} ist verfügbar",
     "en": "Version {} is available"

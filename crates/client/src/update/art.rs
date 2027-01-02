@@ -266,7 +266,7 @@ pub fn daneben_schreibbar(ziel: &Path) -> bool {
 }
 
 /// Eine Probedatei in diesem Ordner anlegen und wieder entfernen.
-fn probe_schreibbar(ordner: &Path) -> bool {
+pub(crate) fn probe_schreibbar(ordner: &Path) -> bool {
     let probe = ordner.join(format!(".quiver-probe-{}", std::process::id()));
     match std::fs::OpenOptions::new()
         .create_new(true)

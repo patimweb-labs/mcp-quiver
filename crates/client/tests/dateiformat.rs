@@ -190,6 +190,7 @@ async fn alle_dateien_sind_camel_case_und_schreiben_bool() {
         browser: Arc::new(quiver_client::SystemBrowser),
         vorgaben: quiver_client::Vorgaben::default(),
         freigabe_basis: None,
+        umzug_quelle: None,
         aufstellung: quiver_client::update::Aufstellung::nicht_tauschen(),
     })
     .await
